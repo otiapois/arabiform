@@ -107,7 +107,10 @@ export default function ApprovalSealControl({ desk, arabic }: Props) {
       <div className="seal-gallery" role="group" aria-label={copy.gallery} data-testid="seal-preset-gallery">
         {SEAL_PRESET_IDS.map((id) => {
           const preset = BUILT_IN_SEAL_PRESETS[id];
-          const selected = reusable?.labelAr === preset.labelAr && reusable.labelEn === preset.labelEn;
+          const selected = reusable?.version === preset.version
+            && reusable.labelAr === preset.labelAr && reusable.labelEn === preset.labelEn
+            && reusable.geometry === preset.geometry && reusable.ink === preset.ink
+            && reusable.placement === preset.placement && reusable.subline === preset.subline;
           return <button key={id} type="button" className="seal-card" data-testid={`seal-preset-${id}`}
             aria-label={arabic ? `${preset.labelAr} / ${preset.labelEn}` : `${preset.labelEn} / ${preset.labelAr}`}
             aria-pressed={selected} onClick={() => setSeal({ ...preset })}>
