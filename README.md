@@ -169,7 +169,7 @@ The custody manifest records `redactedReview: true` and the names of fields actu
 ### Monochrome print proof
 
 1. In **Fill PDFs**, choose a ready row and turn on **Grayscale print proof** in the PDF preview to see the active page in grayscale. The switch affects what you see on the canvas.
-2. In **Output settings**, select **Emit DeviceGray monochrome print PDFs** to change what ArabiForm draws in the exported files. Mapped text and QR stamps appear black on white (21:1 nominal contrast). Approval seals use dark gray, and watermarks, covers, and trim marks also use DeviceGray. Original template artwork and reused field appearances can still contain color.
+2. In **Output settings**, select **Emit DeviceGray monochrome print PDFs** to change what ArabiForm draws in the exported files. Mapped text and QR stamps appear black on white (21:1 nominal contrast). Approval seals use black, and watermarks, covers, and trim marks also use DeviceGray. Original template artwork and reused field appearances can still contain color.
 
 The output choice is stored in version 15 mapping presets when enabled, and in local batch drafts. Versions 1–14 load with color output. The custody manifest and, for the combined merged PDF, the print-shop certificate can record the proof for the generated drawing. The ratios describe colors against white. Inspect a test print to check the actual result on the intended printer and paper. [PDF drawing and proof fields](docs/subsystems/pdf-engine.md#monochrome-print)
 
@@ -435,7 +435,7 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 #### الطباعة بتدرجات الرمادي
 
 1. في واجهة تعبئة PDF، اختر صفًا جاهزًا وفعّل «معاينة الطباعة بتدرجات الرمادي» لرؤية الصفحة الحالية بالرمادي في المعاينة. يقتصر أثر هذا الخيار على العرض.
-2. من «إعدادات الإخراج»، فعّل «تصدير ملفات PDF أحادية اللون للطباعة (DeviceGray)» لتغيير الألوان التي ترسمها ArabiForm في الملفات الناتجة. يظهر النص المرتبط ورمز QR بالأسود على الأبيض، بنسبة تباين محسوبة قدرها 21 إلى 1. تُرسَم أختام الاعتماد بالرمادي الداكن والعلامات المائية بالرمادي. ويستخدم الغلاف وعلامات القص تدرجات الرمادي أيضًا. قد تظلّ الألوان موجودة في عناصر القالب ومظاهر الحقول التي أُعيد استخدامها.
+2. من «إعدادات الإخراج»، فعّل «تصدير ملفات PDF أحادية اللون للطباعة (DeviceGray)» لتغيير الألوان التي ترسمها ArabiForm في الملفات الناتجة. يظهر النص المرتبط ورمز QR بالأسود على الأبيض، بنسبة تباين محسوبة قدرها 21 إلى 1. تُرسَم أختام الاعتماد بالأسود والعلامات المائية بالرمادي. ويستخدم الغلاف وعلامات القص تدرجات الرمادي أيضًا. قد تظلّ الألوان موجودة في عناصر القالب ومظاهر الحقول التي أُعيد استخدامها.
 
 يُحفَظ وضع الطباعة الأحادية عند تفعيله في الإصدار 15 من إعدادات الربط، وكذلك في مسودّة الدفعة المحلية. تظلّ الألوان هي الإعداد الافتراضي عند تحميل الإصدارات من 1 إلى 14. يمكن مراجعة نسب التباين في بيان الحيازة وشهادة ما قبل الطباعة الخاصة بالملف المدمج. تقيس النسب التباين على خلفية بيضاء. اطبع عيّنة على الطابعة والورق المخصّصَين للدفعة لمراجعة النتيجة. [تفاصيل الرسم وحقول بيانات الطباعة](docs/subsystems/pdf-engine.md#monochrome-print)
 
