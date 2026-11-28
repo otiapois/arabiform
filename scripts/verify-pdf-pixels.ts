@@ -6,6 +6,8 @@ import { decodePDFRawStream, degrees, rgb, PDFArray, PDFCheckBox, PDFDict, PDFDo
 import { unzipSync } from 'fflate';
 import { createAudit, createFlattenedZip, createMergedPdf, createZip, inspectCustomFont, inspectTemplate, preflightRow, type PdfExportRow } from '../src/core/pdf';
 import type { ApprovalSealSettings } from '../src/core/pdf/approval-seal-settings';
+import { BUILT_IN_SEAL_PRESETS, SEAL_INK_HEX, type SealPreset } from '../src/core/pdf/seal-presets';
+import { createStampedPreview } from '../src/core/pdf/exports';
 import type { FieldTypographyMap } from '../src/core/pdf/field-typography';
 import type { MaskPolicy } from '../src/core/shaping/redaction';
 import { inspectRosterWorkbook, makeFilenames, readRoster } from '../src/core/roster';
@@ -1069,6 +1071,45 @@ m20Obstacle.acroField.getWidgets()[0]!.dict.set(key('F'), m20.context.obj(36));
 await assert.rejects(createFlattenedZip([{ ...eastWest, pdfBytes: await m20.save() }], undefined, undefined, m20Qr, m20Seal),
   { code: m20Proof.overlapWithWidget, pageNumber: 1, fieldName: 'UnmappedPrintWidget' });
 
+const m28 = await PDFDocument.create({ updateMetadata: false });
+const m28Units = [1, 2, 1.25, 1.5];
+const m28Name = m28.getForm().createTextField('Record ID');
+const m28Keep = m28.getForm().createTextField('Keep');
+m28Name.setText('00123');
+m28Keep.setText('KEEP 00109');
+for (const [index, userUnit] of m28Units.entries()) {
+  const page = m28.addPage([302, 386]);
+  page.setCropBox(10, 14, 272, 350);
+  page.setTrimBox(25, 29, 242, 320);
+  page.setRotation(degrees(index * 90));
+  if (userUnit !== 1) page.node.set(key('UserUnit'), m28.context.register(m28.context.obj(userUnit)));
+  m28Name.addToPage(page, { x: 112, y: 175, width: 75, height: 24, borderWidth: 1 });
+  m28Keep.addToPage(page, { x: 112, y: 204, width: 75, height: 19, borderWidth: 1 });
+}
+const m28Row = { filename: 'm28-reference.pdf', pdfBytes: await m28.save() };
+const m28Qr = { placement: 'bottom-right', sizePt: 48, payloads: ['arabi-m28-00123'] } as const;
+const m28QrReference = 'm28-qr-reference.pdf';
+await writeFile(resolve(root, m28Row.filename), m28Row.pdfBytes);
+await writeFile(resolve(root, m28QrReference), await createMergedPdf([m28Row], undefined, undefined, undefined, m28Qr));
+const m28Proofs = [];
+for (const [id, preset, widthPt, heightPt, subline] of [
+  ['rectangle', { ...BUILT_IN_SEAL_PRESETS.approved, labelAr: 'مُعْتَمَد', subline: '{{Date}}' }, 126, 54, '2028-02-29'],
+  ['circle', { ...BUILT_IN_SEAL_PRESETS.paid, labelAr: 'مَدْفُوع', subline: '{{BatchId}}' }, 110, 110, '0123abcd-4567ef09'],
+  ['rounded', BUILT_IN_SEAL_PRESETS['certified-copy'], 126, 54, null],
+] as const) {
+  const seal: SealPreset = { ...preset, placement: 'top-left' };
+  const print = { settings: seal, fonts: settings.fonts, context: { date: '2028-02-29', batchId: '0123abcd-4567ef09' } };
+  const spec = { seal, subline, widthPt, heightPt, inkHex: SEAL_INK_HEX[seal.ink], users: m28Units, trimInset: 15,
+    source: m28Row.filename, qrReference: m28QrReference, pdf: `m28-${id}.pdf`, preview: `m28-${id}-preview.pdf`,
+    zip: `m28-${id}.zip` };
+  const preview = await createStampedPreview(m28Row.pdfBytes, print, m28Qr);
+  await compareRawPdf(m28Row.pdfBytes, preview, {}, {});
+  await writeFile(resolve(root, spec.preview), preview);
+  await writeFile(resolve(root, spec.pdf), await createMergedPdf([m28Row], undefined, undefined, undefined, m28Qr, '1-up', print));
+  await writeFile(resolve(root, spec.zip), await createFlattenedZip([m28Row], undefined, undefined, m28Qr, print));
+  m28Proofs.push(spec);
+}
+
 const packetArabic = 'مُحَمَّد سَالِم';
 const packetEnglish = 'Mohammed Salem';
 const packetRoster = Buffer.from(`ID,Arabic Name,English Name,Consent\n00123,${packetArabic},${packetEnglish},yes\n00007,ليلى حسن,Layla Hasan,review\n`);
@@ -1269,5 +1310,5 @@ if (templateRoot) {
   assert(overflow.diagnostics.some((item) => item.field === 'Employee Middle Initial (if any)'));
 }
 
-await writeFile(resolve(root, 'manifest.json'), JSON.stringify({ cases, merged: { pdf: mergedName, rows: staged.map(({ filename }) => filename) }, mixedMerged, m4Merged, coveredMerged, choiceZip, watermarkProofs, qrProofs, impositionProofs, studioProofs, m20Proof, packetProof, m24Proofs, m27Summary, leadingZeros: { csv: ids, xlsx: ids }, m2Templates: m2TemplateResults, publicTemplates: templateResults }, null, 2));
+await writeFile(resolve(root, 'manifest.json'), JSON.stringify({ cases, merged: { pdf: mergedName, rows: staged.map(({ filename }) => filename) }, mixedMerged, m4Merged, coveredMerged, choiceZip, watermarkProofs, qrProofs, impositionProofs, studioProofs, m20Proof, packetProof, m24Proofs, m27Summary, m28Proofs, leadingZeros: { csv: ids, xlsx: ids }, m2Templates: m2TemplateResults, publicTemplates: templateResults }, null, 2));
 console.log(`pdf-lib: ${cases.length} fills verified, 4 protections rejected, CSV/XLSX IDs and ZIP verified (${root}).`);

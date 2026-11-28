@@ -1,4 +1,3 @@
-import ApprovalSealControl from './ApprovalSealControl';
 import { ExportCounts, ExportProgress, SelectedExportScope } from './BatchExportStatus';
 import CustodyPanel from './CustodyPanel';
 import ExportError from './ExportError';
@@ -55,4 +54,4 @@ export function CompletedCustody({ desk, arabic, label }: { desk: Desk; arabic: 
     disabled={emptySubset || desk.exporting} label={label} arabic={arabic} />;
 }
 
-export { ApprovalSealControl, PrintLayout, SplitDownload };
+export { PrintLayout, SplitDownload };

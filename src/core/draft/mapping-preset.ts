@@ -1,5 +1,6 @@
 import { isAlignOverride, type AlignOverride } from '../pdf/alignment';
-import { validateApprovalSealSettings, type ApprovalSealSettings } from '../pdf/approval-seal-settings';
+import { validateLegacyApprovalSealSettings, type LegacyApprovalSealSettings } from '../pdf/approval-seal-settings';
+import { validateSealPreset, type SealPreset } from '../pdf/seal-presets';
 import { isImposition, validateFourUpOptions, type FourUpOptions, type Imposition } from '../pdf/imposition-settings';
 import type { FieldTypographyMap } from '../pdf/field-typography';
 import { isCoverLanguage, validateQrStampSettings, type CoverLanguage, type QrStampSettings } from '../pdf/qr-settings';
@@ -31,20 +32,21 @@ export type MappingPresetV7 = Omit<MappingPresetV6, 'version'> & { version: 7; q
 export type MappingPresetV8 = Omit<MappingPresetV7, 'version'> & { version: 8; imposition: Imposition };
 export type MappingPresetV9 = Omit<MappingPresetV8, 'version'> & { version: 9; groupByColumn: string | null };
 export type MappingPresetV10 = Omit<MappingPresetV9, 'version'> & {
-  version: 10; fieldTypography: FieldTypographyMap; approvalSeal: ApprovalSealSettings | null;
+  version: 10; fieldTypography: FieldTypographyMap; approvalSeal: LegacyApprovalSealSettings | null;
 };
 export type MappingPresetV11 = Omit<MappingPresetV10, 'version'> & {
   version: 11; conditionalRules: ConditionalFieldRule[];
 };
 export type MappingPresetV12 = Omit<MappingPresetV11, 'version'> & FourUpOptions & { version: 12 };
 export type MappingPresetV13 = Omit<MappingPresetV12, 'version'> & { version: 13; schemaRules: RosterSchemaRule[] };
+export type MappingPresetV14 = Omit<MappingPresetV13, 'version' | 'approvalSeal'> & { version: 14; approvalSeal: SealPreset };
 
 export type MappingPreset = (PresetSettings & (
   | { version: 1 }
   | { version: 2; flattenZip: boolean }
   | { version: 3; flattenZip: boolean; includeCoverSheet: boolean }
 )) | MappingPresetV4 | MappingPresetV5 | MappingPresetV6 | MappingPresetV7 | MappingPresetV8 | MappingPresetV9 | MappingPresetV10
-  | MappingPresetV11 | MappingPresetV12 | MappingPresetV13;
+  | MappingPresetV11 | MappingPresetV12 | MappingPresetV13 | MappingPresetV14;
 
 const presetKeys = ['version', 'mapping', 'filenamePattern', 'minFontSize', 'font'];
 
@@ -101,8 +103,9 @@ function validateFieldTypography(value: unknown, mapping: PresetSettings['mappin
 export function validateMappingPreset(data: unknown): MappingPreset | undefined {
   if (!isRecord(data) || (data.version !== 1 && data.version !== 2 && data.version !== 3 && data.version !== 4 && data.version !== 5
     && data.version !== 6 && data.version !== 7 && data.version !== 8 && data.version !== 9 && data.version !== 10 && data.version !== 11
-    && data.version !== 12 && data.version !== 13)
-    || Object.keys(data).length !== presetKeys.length + data.version - 1 + (data.version >= 7 ? 1 : 0) + (data.version >= 10 ? 1 : 0) + (data.version >= 12 ? 1 : 0)
+    && data.version !== 12 && data.version !== 13 && data.version !== 14)
+    || Object.keys(data).length !== presetKeys.length + Math.min(data.version, 13) - 1 + (data.version >= 7 ? 1 : 0)
+      + (data.version >= 10 ? 1 : 0) + (data.version >= 12 ? 1 : 0)
     || !presetKeys.every((key) => Object.hasOwn(data, key))
     || typeof data.filenamePattern !== 'string'
     || typeof data.minFontSize !== 'number' || !Number.isFinite(data.minFontSize)
@@ -155,8 +158,9 @@ export function validateMappingPreset(data: unknown): MappingPreset | undefined 
   const groupedSettings = { ...settingsWithStamps, imposition, groupByColumn } as const;
   if (data.version === 9) return { version: 9, ...groupedSettings };
   const fieldTypography = Object.hasOwn(data, 'fieldTypography') && validateFieldTypography(data.fieldTypography, settings.mapping, virtualMappings);
-  const approvalSeal = Object.hasOwn(data, 'approvalSeal') ? validateApprovalSealSettings(data.approvalSeal) : undefined;
-  if (!fieldTypography || approvalSeal === undefined) return undefined;
+  if (!fieldTypography || !Object.hasOwn(data, 'approvalSeal')) return undefined;
+  const approvalSeal = data.version === 14 ? null : validateLegacyApprovalSealSettings(data.approvalSeal);
+  if (approvalSeal === undefined) return undefined;
   const typographySettings = { ...groupedSettings, fieldTypography, approvalSeal };
   if (data.version === 10) return { version: 10, ...typographySettings };
   const conditionalRules = Object.hasOwn(data, 'conditionalRules') && readConditionalRules(data.conditionalRules);
@@ -167,5 +171,8 @@ export function validateMappingPreset(data: unknown): MappingPreset | undefined 
   const fourUpSettings = { ...typographySettings, conditionalRules, ...fourUp };
   if (data.version === 12) return { version: 12, ...fourUpSettings };
   const schemaRules = Object.hasOwn(data, 'schemaRules') && readRosterSchemaRules(data.schemaRules);
-  return schemaRules ? { version: 13, ...fourUpSettings, schemaRules } : undefined;
+  if (!schemaRules) return undefined;
+  if (data.version === 13) return { version: 13, ...fourUpSettings, schemaRules };
+  const sealPreset = validateSealPreset(data.approvalSeal);
+  return sealPreset ? { version: 14, ...fourUpSettings, schemaRules, approvalSeal: sealPreset } : undefined;
 }

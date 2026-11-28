@@ -52,11 +52,40 @@
      - **Optional print QR stamp** — `qr-stamp.ts` generates a local QR Code in Byte mode with versions 1–6 and error correction M, using Reed–Solomon error correction and mask scoring. The capacity is 106 ASCII bytes, or 105 UTF-8 bytes with ECI assignment 26 for non-ASCII text. The encoder uses pure TypeScript and no QR dependency. [Roster pattern contract](roster-mapper.md#qr-payload-patterns)
        - The four displayed corner anchors place a black vector matrix on a white 36–72 pt square, including the four-module quiet zone. Pick geometry in physical points using the visible page box, page rotation, and the 9 pt safe margin. Reject insufficient space or any overlap between the full white square and a visible form widget.
        - Use the same record payload for each page in that record. Stamp only the record pages of merged PDFs and flattened ZIP members. A disabled placement is `none`. Invalid payloads or placement errors stop the requested stamped output before download. Check finder patterns, the complete module grid, quiet zone, and inset in the 4× raster verification.
-     - **Optional print approval seal** — `approval-seal.ts` places a double-line vector frame with an English label, an Arabic label, and a Gregorian issue date in a displayed page corner. Each label allows up to 32 Unicode code points. The bundled Noto fonts shape the seal text. The placement uses a 126 × 44 pt box and a 9 pt inset from the visible page edges, accounting for page rotation and `/UserUnit`.
-       - Use the same print rendering path for flattened ZIP members, merged PDFs, split merged PDFs, and the explicit seal preview. Apply the seal to the record pages before imposition. Covers and editable ZIP members are outside the seal scope. The seal is page artwork. Digital signatures and issuer authentication require separate evidence.
-       - Report `approval-seal-invalid-settings`, `approval-seal-page-too-small`, `approval-seal-widget-overlap`, `approval-seal-qr-overlap`, or `approval-seal-text-unrenderable` as appropriate. Test the full seal box against visible AcroForm widgets and the complete QR rectangle. A failure stops the requested preview or print output before delivery. Include the source page and conflicting field when available. [Workbench settings](web-preview-seo.md#workbench-ux-standards)
+     - **Optional print approval seal** — The reusable library offers bilingual vector seals with three frame shapes, four ink colors and an optional subline. The legacy double-border seal retains its explicit Gregorian issue date. Both use the same print placement and collision guard. [Seal presets and placement](#approval-seal-presets)
      - **Untouched Field Invariance** — Individual editable PDFs preserve raw `/V`, `/AS`, and `/AP` for unmapped widgets and fields. Flattened exports paint the active widget appearances into the page and remove interactive form widgets. They fail if a visible widget is missing the required appearance. The 4× pixel comparison covers the fixture exports, and testing a new PDF reader or printer still requires opening a sample there.
      - **Audit Report** — Export deterministic `.json` and `.csv` preflight audit logs with original row number, filename, status, field font sizes, and flag reasons. With grouping active, both formats add `zipPath` for the planned individual member. In `'all-ready'` mode the audit includes every row, including flagged rows. In `'selected-subset'` mode it includes only the selected passing rows, and an empty subset fails with `empty-export`. Both formats keep the existing diagnostic shape. Choice flags include the legal values and labels. Diagnostic page numbers are available to preview navigation. CSV escapes formula-like cell prefixes, including Unicode compatibility forms and prefixes after leading whitespace or formatting controls. JSON retains exact strings.
+
+## Approval seal presets
+
+`seal-presets.ts` defines five built-ins. Each starts in the displayed bottom-right corner with the subline off.
+
+| ID | English | العربية |
+| --- | --- | --- |
+| `approved` | APPROVED | معتمد |
+| `confidential` | CONFIDENTIAL | سري للغاية |
+| `draft` | DRAFT | مسودة |
+| `paid` | PAID | مدفوع |
+| `certified-copy` | CERTIFIED COPY | صورة طبق الأصل |
+
+A portable seal preset is a UTF-8 JSON object of at most 4,096 bytes. It carries the following seven required keys. The import rejects invalid values and extra or duplicate keys before applying settings.
+
+| Key | Allowed value |
+| --- | --- |
+| `version` | The number `1` |
+| `labelAr`, `labelEn` | Nonblank single-line labels, each up to 32 Unicode code points |
+| `geometry` | `rectangular-double-border`, `rounded-badge`, or `circular-ring` |
+| `ink` | `deep-navy`, `forest-green`, `crimson-red`, or `charcoal` |
+| `placement` | `top-left`, `top-right`, `bottom-left`, or `bottom-right` in the page's displayed orientation |
+| `subline` | `null` for off, the literal `{{Date}}`, or the literal `{{BatchId}}` |
+
+`{{Date}}` resolves to the batch's Gregorian date in `YYYY-MM-DD` form. The workbench uses the local batch date. The CLI uses `--date` when supplied and uses the current UTC date by default. `{{BatchId}}` joins the first eight hexadecimal characters of the template SHA-256 and the first eight of the roster SHA-256 with a hyphen. The file stores the token so the value can be recomputed for a later batch. Mapping preset version 14 stores the version 1 seal object in `approvalSeal`. Versions 10–13 retain the legacy `approvalSeal` with `labelAr`, `labelEn`, `placement` and `issueDate`. Versions 1–9 load with the seal off. [CLI example and mapping precedence](cli-automation.md#approval-seal-walkthrough--تجربة-أختام-الاعتماد)
+
+The vector renderer fits each line from the visible bounds of its shaped glyphs using the bundled Noto fonts. It checks the complete seal footprint in physical points using the effective `/MediaBox`, `/CropBox`, `/Rotate` and `/UserUnit`. A reusable seal also respects `/TrimBox` when present. Both rectangular frames use a 126 × 54 pt footprint and the circular ring uses a 110 × 110 pt footprint. All three use a 9 pt inset from the effective printable box. The legacy seal uses 126 × 44 pt and the same inset from the visible box. Visible and printable AcroForm widgets, including unmapped widgets, and the full QR rectangle with its quiet zone are obstacles.
+
+The selected-row preview, flattened ZIP members, and merged or split print PDFs use the shared guard. Invalid settings, insufficient page space, widget overlap, QR overlap, and unrenderable text produce `approval-seal-invalid-settings`, `approval-seal-page-too-small`, `approval-seal-widget-overlap`, `approval-seal-qr-overlap`, and `approval-seal-text-unrenderable` respectively. Failures stop the requested print output before delivery, with the source page and field name when available. Apply the seal to record pages before imposition. Editable ZIP members retain interactive fields, and covers remain outside the seal scope. A digital signature or proof of issuer identity requires separate evidence. [Workbench settings](web-preview-seo.md#workbench-ux-standards)
+
+يُحفظ الختم وحده في ملف JSON بترميز UTF-8 وبالإصدار 1، أو ضمن إعدادات الربط بالإصدار 14. تبقى إعدادات الربط السابقة قابلة للاستيراد، بما فيها ختم الإصدار القديم بتاريخ ثابت. تُحسب حدود الختم بحسب مساحة الصفحة الظاهرة ودورانها ووحدة القياس فيها. يتوقّف تصدير الطباعة قبل تسليم الملفات إذا تجاوز الختم المساحة الآمنة أو تداخل مع حقل ظاهر أو معدّ للطباعة أو مع مساحة رمز QR. يظهر الختم على صفحات السجلات في نسخ الطباعة، وتبقى الحقول التفاعلية في النسخ القابلة للتعديل. [خطوات استخدام المكتبة](../../README.md#مكتبة-أختام-الاعتماد)
 
 ## Offline email dispatch pack
 
@@ -119,7 +148,7 @@
 
 - `src/core/template/diff-migrator.ts` inspects both PDFs with the AcroForm intake guards. A signed, encrypted, XFA, flat or unreadable source blocks comparison. Each successful comparison records the SHA-256 of each original PDF's exact bytes. Equal field structures can have different byte fingerprints.
 - Compare canonical names and field kinds, widget sizes, text `/MaxLen`, and dropdown or radio export options. Pair repeated widgets by 1-based page and order on that page. Report width and height for both sides and their deltas in physical PDF points, using the widget rectangle and page `/UserUnit`. Rotation and cropping alone do not change the measured rectangle dimensions. Removed fields, kind changes, widgets that shrink or become unavailable, fields that become read-only or unusable, lower character limits and removed choice entries flag breaking changes.
-- Use the v1–v13 preset decoder. Keep compatible same-name references and apply explicit old-to-new field names. Validate the source and target fields, compatible widget kinds, unique target assignments, and conditional choice actions against the available export values. Rewrite field mapping keys, per-field overrides and conditional rule targets while preserving rule order, preset version and unaffected settings. Carry v13 roster rules through unchanged. Unresolved PDF field references block the migrated preset.
+- Use the v1–v14 preset decoder. Keep compatible same-name references and apply explicit old-to-new field names. Validate the source and target fields, compatible widget kinds, unique target assignments, and conditional choice actions against the available export values. Rewrite field mapping keys, per-field overrides and conditional rule targets while preserving rule order, preset version and unaffected settings, including roster rules and seal settings. Unresolved PDF field references block the migrated preset.
 - Write deterministic CSV and JSON reports for a completed comparison. The version 1 JSON includes the status, structural changes, preset status, applied renames, diagnostics and both hashes. Report field metadata, without saved field contents or roster data. A structural warning can accompany a valid migrated preset. Run the revised template and the chosen roster through the normal fill preflight to check actual glyph fit, character limits and choice values before exporting PDFs. [CLI arguments and files](cli-automation.md#modes-and-output--الأوضاع-والمخرجات)
 
 ## Batch PDF comparison and delta reprints

@@ -57,6 +57,50 @@ Expect two A4 sheets in `arabiform-merged.pdf` with the cover off, and a separat
 
 مع إيقاف الغلاف، يحتوي `arabiform-merged.pdf` على ورقتَي A4، وتصدر شهادة منفصلة من صفحة واحدة باسم `print-shop-certificate.pdf`. للتحقّق من الملف عند تسليمه، احسب بصمة SHA-256 لملف PDF المدمج وطابقها مع بصمة المخرَج الكاملة المطبوعة في الشهادة. تخصّ نتيجة فحص الملاءمة الحقول المرتبطة في الصفوف المدرجة. الشهادة غير موقّعة.
 
+## Approval seal walkthrough / تجربة أختام الاعتماد
+
+Run from the source checkout with the synthetic visitor badge fixture. Use a fresh output directory for each command. The first command adds the built-in **APPROVED / معتمد** seal in the displayed bottom-right corner.
+
+نفّذ الأوامر من مجلد الشفرة المصدرية مع عيّنة بطاقات الزائر الاصطناعية. استخدم مجلد إخراج جديدًا لكل أمر. يضع الأمر الأول ختم «معتمد / APPROVED» في الزاوية اليمنى السفلى كما تظهر على الصفحة.
+
+```sh
+npm run arabiform-cli -- --mode fill --template ./fixtures/m24/visitor-badge.pdf --roster ./fixtures/m24/visitor-roster.csv --strict --seal-preset approved --out-dir ./arabiform-demo/seal-approved
+```
+
+A clean run exits `0`. Open `arabiform-merged.pdf` or a PDF in `arabiform-flattened.zip` to see the seal. Use `arabiform-editable.zip` when you need the interactive form fields.
+
+يخرج التشغيل السليم بالرمز `0`. افتح `arabiform-merged.pdf` أو أحد ملفات `arabiform-flattened.zip` لترى الختم. استخدم `arabiform-editable.zip` إذا احتجت إلى حقول النموذج التفاعلية.
+
+Save the following as `./arabiform-seal-preset.json` in UTF-8, or export a seal from **Output settings**. This preset uses a circular ring and a date subline.
+
+احفظ المثال التالي بترميز UTF-8 في `./arabiform-seal-preset.json`، أو صدّر قالب ختم من **إعدادات الإخراج**. يستخدم المثال حلقة دائرية ويضع التاريخ في السطر الإضافي.
+
+```json
+{
+  "version": 1,
+  "labelAr": "مُعْتَمَد",
+  "labelEn": "APPROVED",
+  "geometry": "circular-ring",
+  "ink": "forest-green",
+  "placement": "bottom-left",
+  "subline": "{{Date}}"
+}
+```
+
+```sh
+npm run arabiform-cli -- --mode fill --template ./fixtures/m24/visitor-badge.pdf --roster ./fixtures/m24/visitor-roster.csv --strict --seal-preset ./arabiform-seal-preset.json --date 2026-11-28 --out-dir ./arabiform-demo/seal-custom
+```
+
+For a deliberate collision, enable the custody QR with the built-in seal. With no mapping preset, both use the bottom-right corner. Expect exit `2`, `approval-seal-qr-overlap` in JSON on stderr, and no batch artifacts in the fresh output path. Choose a different corner in the seal JSON to resolve the conflict.
+
+لتجربة تعارض الموضع، فعّل رمز QR للحيازة مع الختم المضمّن. عند عدم تمرير إعدادات الربط، يستخدم الاثنان الزاوية اليمنى السفلى. يُتوقّع رمز الخروج `2` وظهور `approval-seal-qr-overlap` في JSON على مخرج الأخطاء القياسي، دون إنشاء ملفات للدفعة في مسار الإخراج الجديد. لحلّ التعارض، اختر زاوية مختلفة في ملف JSON للختم.
+
+```sh
+npm --silent run arabiform-cli -- --mode fill --template ./fixtures/m24/visitor-badge.pdf --roster ./fixtures/m24/visitor-roster.csv --strict --seal-preset approved --qr --out-dir ./arabiform-demo/seal-collision
+```
+
+[Seal JSON schema, all five built-ins, and print geometry](pdf-engine.md#approval-seal-presets)
+
 ## Email drafts and review masks / مسودات البريد وحجب القيم
 
 Save this fictional roster as `./arabiform-dispatch.csv` in UTF-8. Use a fresh output directory for each run. The bundled clinic PDF has mapped `Name`, `ID`, and `Consent` fields.
@@ -236,14 +280,15 @@ Open `batch-diff-audit.json` for saved values and archive SHA-256 hashes. Use `b
 | `--old <pdf>` / `--new <pdf>` | The original and revised AcroForm PDFs for `diff-template`. | مسارا قالبَي AcroForm القديم والجديد في `diff-template`. |
 | `--previous <zip>` / `--next <zip>` | The previous and new PDF batch ZIPs for `diff-batch`. | مسارا أرشيفَي ZIP السابق والجديد لملفات PDF في `diff-batch`. |
 | `--roster <csv-or-xlsx>` | Source roster for `preflight`, `fill`, or `packet`. All templates in `packet` use the same roster. | جدول البيانات المصدر في `preflight` أو `fill` أو `packet` بصيغة CSV أو Excel. تستخدم جميع قوالب `packet` الجدول نفسه. |
-| `--preset <json>` | A workbench mapping preset (versions 1–13) to reuse in `preflight` or `fill`, or migrate in `diff-template`. | ملف إعدادات الربط من واجهة العمل (الإصدارات 1 إلى 13) لاستخدامه في `preflight` أو `fill`، أو ترحيله في `diff-template`. |
+| `--preset <json>` | A workbench mapping preset (versions 1–14) to reuse in `preflight` or `fill`, or migrate in `diff-template`. | ملف إعدادات الربط من واجهة العمل (الإصدارات 1 إلى 14) لاستخدامه في `preflight` أو `fill`، أو ترحيله في `diff-template`. |
+| `--seal-preset <id\|json-path>` | In `fill`, use a built-in ID (`approved`, `confidential`, `draft`, `paid`, `certified-copy`) or a local version 1 seal JSON. This overrides the seal saved with `--preset`. | في `fill`، اختر معرّف ختم مضمّن (`approved` أو `confidential` أو `draft` أو `paid` أو `certified-copy`) أو مرّر ملف JSON محليًا لختم بالإصدار 1. يُستخدم هذا الختم مكان الختم المحفوظ في `--preset`. |
 | `--rename-map <json>` | Optional old-to-new field name map for `diff-template`. Requires `--preset`. | ملف JSON اختياري يربط أسماء الحقول القديمة بالجديدة في `diff-template`. يتطلّب `--preset`. |
 | `--mappings <json>` | Optional ordered JSON array of field-to-header maps or `null` for `packet`. Supply one entry per template. | قائمة JSON اختيارية تحتوي على تعريف ربط الحقول بعناوين الأعمدة، أو على `null`، لكل قالب في `packet`. اتّبع ترتيب القوالب. |
 | `--sheet <name>` | Exact visible Excel worksheet name for `preflight`, `fill`, or `packet`. By default, load the first visible worksheet. | اسم ورقة العمل الظاهرة في `preflight` أو `fill` أو `packet` كما كُتب في ملف Excel. تُحمَّل أول ورقة ظاهرة افتراضيًا. |
 | `--sheet-base64url <name>` | Encoded equivalent of `--sheet` for shells that have trouble passing a worksheet name. Use canonical UTF-8 base64url with no padding. Supply just one of the two forms. | بديل مرمّز لـ `--sheet` عندما يصعب تمرير اسم الورقة عبر واجهة الأوامر. استخدم UTF-8 بترميز base64url القياسي دون حشو، واختر إحدى الصيغتين. |
 | `--group-by <header>` | Exact roster header for `preflight`, `fill`, or `packet`. Plans one folder per value, including `_Ungrouped` for blanks. Single-template preflight diagnostics record the member paths. | اسم عمود الجدول حرفيًا في `preflight` أو `fill` أو `packet`. يحدّد مجلدًا لكل قيمة ومجلد `_Ungrouped` للقيم الفارغة. تسجّل تقارير فحص القالب الواحد مسارات الملفات. |
 | `--group-by-base64url <header>` | Encoded equivalent of `--group-by`. Use canonical UTF-8 base64url with no padding. Supply just one of the two forms. | بديل مرمّز لـ `--group-by`. استخدم UTF-8 بترميز base64url القياسي دون حشو، واختر إحدى الصيغتين. |
-| `--date YYYY-MM-DD` | Date for virtual roster values and print cover dates in `preflight` or `fill`. The default is the current UTC date. Pin the date to repeat a run with date-based fields or a cover. | تاريخ القيم المحسوبة وأغلفة الطباعة في `preflight` أو `fill`. التاريخ الافتراضي هو اليوم بالتوقيت العالمي UTC. حدّده عند تكرار دفعة تستخدم التاريخ في الحقول أو الغلاف. |
+| `--date YYYY-MM-DD` | Date for virtual roster values, print covers and the reusable seal's `{{Date}}` subline in `fill`. In `preflight`, it sets the virtual date. The default is the current UTC date. | تاريخ القيم المحسوبة وغلاف الطباعة وسطر الختم `{{Date}}` في `fill`. في `preflight` يحدّد التاريخ المحسوب. التاريخ الافتراضي هو اليوم بالتوقيت العالمي UTC. |
 | `--strict` | For `fill`, exit `2` with JSON diagnostics on stderr and write no output files if any row fails preflight. | في `fill`، يكتب تفاصيل الإخفاق بصيغة JSON إلى مخرج الأخطاء القياسي ويخرج بالرمز `2` دون إنشاء ملفات إذا أخفق أي صف. |
 | `--dispatch-eml <header>` | In `fill`, choose the exact single-address recipient column, and add the drafts and ledgers. Supply both template flags below. | في `fill`، حدّد عنوان العمود الذي يضمّ عنوان بريد واحدًا لكل مستلم، وأنشئ المسودات والسجلات. مرّر خيارَي القوالب أدناه معًا. |
 | `--dispatch-cc <header>` | Optional exact column for one Cc address per ready row. Blank cells omit Cc. Requires `--dispatch-eml`. | عمود اختياري بعنوان مطابق حرفيًا لعنوان نسخة واحد لكل صف جاهز. تُترك النسخة عند فراغ الخلية. يتطلّب `--dispatch-eml`. |
@@ -273,9 +318,9 @@ In Fill PDFs, save a mapping preset after checking the source template and works
 
 في واجهة تعبئة PDF، احفظ إعدادات الربط بعد فحص القالب وورقة العمل. افتح «أمر التشغيل المحلي» بجوار أزرار الإعدادات لنسخ أمر التعبئة الصارم. استبدل مسارات المثال واحفظ تعديلات المتصفح في الجدول المصدر قبل تشغيل الأمر. تُربط حقول النص وخانات الاختيار تلقائيًا عند عدم تمرير ملف إعدادات. لتعبئة القوائم المنسدلة أو مجموعات أزرار الاختيار، اربط أعمدتها في واجهة العمل ومرّر ملف الإعدادات. يحدّد الملف ربط الحقول والخط المضمّن والحد الأدنى لحجم الخط ونمط تسمية الملفات وإعدادات الطباعة المحفوظة. يجب أن تتوفّر الحقول وعناوين الأعمدة المربوطة في الملفات المقدّمة. يتوقّف التشغيل عند عدم تطابقها.
 
-Version 10 reuses the text fields’ numeral, line height, and inner padding settings and the optional bilingual approval seal. With `--preset`, both `preflight` and `fill` use the same field fit checks as the workbench. The seal’s placement is checked when `fill` prepares the print output. It appears on flattened ZIP members and merged print pages, including 2-up when selected. If the seal collides with a visible field or QR stamp, the page is too small, or the text cannot be rendered, `fill` exits with code `2` before writing the batch artifacts. [Print seal contract](pdf-engine.md#responsibilities)
+Version 10 reuses the text fields’ numeral, line height, and inner padding settings and the legacy bilingual approval seal with a fixed issue date. With `--preset`, both `preflight` and `fill` use the same field fit checks as the workbench. `fill` checks the seal when preparing the print output. [Print seal contract](pdf-engine.md#approval-seal-presets)
 
-يعيد الإصدار 10 استخدام إعدادات الأرقام وارتفاع السطر والحاشية الداخلية للحقول النصية، وختم الاعتماد الثنائي اللغة عند تفعيله. مع `--preset` يستخدم `preflight` و`fill` فحوص ملاءمة النص نفسها المستخدمة في واجهة العمل. يُفحص موضع الختم عندما يجهّز `fill` مخرجات الطباعة. يظهر الختم في ملفات ZIP المسطّحة وصفحات PDF المدمجة، بما فيها تخطيط سجلّين لكل ورقة عند اختياره. إذا تداخل الختم مع حقل مرئي أو رمز QR، أو ضاقت مساحة الصفحة، أو تعذّر رسم النص، يتوقّف `fill` برمز الخروج `2` قبل كتابة ملفات الدفعة. [قواعد ختم الطباعة](pdf-engine.md#responsibilities)
+يعيد الإصدار 10 استخدام إعدادات الأرقام وارتفاع السطر والحاشية الداخلية للحقول النصية، وختم الاعتماد الثنائي اللغة السابق بتاريخ إصدار ثابت. مع `--preset` يستخدم `preflight` و`fill` فحوص ملاءمة النص نفسها المستخدمة في واجهة العمل. يُفحص الختم عندما يجهّز `fill` مخرجات الطباعة. [قواعد ختم الطباعة](pdf-engine.md#approval-seal-presets)
 
 Version 11 extends those settings with ordered conditional rules. Both modes apply the first matching rule per mapped field to the supplied roster before numeral formatting and PDF fit checks. A bad rule reference or choice flags the row with a field diagnostic. Preflight CSV stores `ruleApplied` as JSON inside a CSV cell, and the JSON audit and CLI row results store it as an array. Presets from versions 1–10 continue to use their existing behavior. [Rule and column semantics](roster-mapper.md#conditional-field-rules)
 
@@ -288,6 +333,10 @@ Version 12 saves `imposition`, `fourUpOrder` and `centerCutGuides` along with th
 Version 13 stores `schemaRules`. Both modes check the rules against the current CSV headers or selected Excel worksheet. If a missing header is also mapped to a PDF field, the CLI stops during intake with `preset-source-mismatch`. For an unmapped rule column that is missing or a cell that fails, both modes flag the row and expose the rule and reason under `schemaDiagnostics` in the CSV and JSON audits. Versions 1–12 still load, with data validation off. [Roster schema contract](roster-mapper.md#roster-schema-validation)
 
 يحفظ الإصدار 13 قواعد التحقّق في `schemaRules`. يفحص الوضعان عناوين CSV أو ورقة Excel المختارة. إذا غاب عنوان عمود مرتبط بحقل PDF، يتوقّف التشغيل عند قراءة المدخلات مع `preset-source-mismatch`. إذا غاب عنوان عمود تستخدمه قاعدة وحدها أو أخفقت خلية في الفحص، يحدّد الوضعان الصف ويعرضان القاعدة وسبب الإخفاق في `schemaDiagnostics` في تقريرَي CSV وJSON. تظلّ الإصدارات من 1 إلى 12 قابلة للاستيراد، وتبدأ دون قواعد تحقّق. [تفاصيل قواعد التحقّق](roster-mapper.md#roster-schema-validation)
+
+Version 14 stores reusable seal settings as a version 1 object in `approvalSeal`. Versions 1–13 remain valid. The standalone `--seal-preset` flag is for `fill` and replaces any seal saved in the mapping preset for the current run. The seal appears on flattened ZIP records and merged print records, including 2-up and 4-up. If the standalone JSON is malformed, too large, or invalid, or the seal cannot fit the page or its border or would intersect a visible field or the QR footprint, `fill` reports JSON diagnostics to stderr and exits `2` before writing output. The placement guard applies with or without `--strict`. Missing files and invalid command usage follow the regular exit `1` behavior. [Seal schema and placement](pdf-engine.md#approval-seal-presets)
+
+يحفظ الإصدار 14 إعدادات الختم القابل لإعادة الاستخدام في `approvalSeal` بالإصدار 1. تظلّ إصدارات الربط من 1 إلى 13 صالحة. يُستخدم `--seal-preset` مع `fill` ويحلّ محلّ أي ختم محفوظ في إعدادات الربط للدفعة الحالية. يظهر الختم في سجلات ZIP المسطّحة وسجلات PDF المدمجة للطباعة، بما فيها تخطيطات السجلَّين والسجلات الأربعة. إذا كان ملف JSON المستقل تالفًا أو كبيرًا أكثر من الحدّ أو غير صالح، أو ضاقت مساحة الصفحة أو الإطار، أو تداخل الختم مع حقل ظاهر أو مساحة رمز QR، يكتب `fill` تفاصيل JSON إلى مخرج الأخطاء القياسي ويخرج بالرمز `2` دون كتابة المخرجات. يُفحص الموضع سواء استُخدم `--strict` أم حُذف. تستخدم أخطاء الوسائط والملفات المفقودة رمز الخروج المعتاد `1`. [صيغة الختم وفحص الموضع](pdf-engine.md#approval-seal-presets)
 
 An explicit flag overrides the corresponding preset value. `--sheet` and `--date` apply to this run. `--cover` and `--qr` enable their settings. To turn a saved option off, update the preset in the workbench. Each export includes both ZIP variants regardless of the preset's ZIP preference. Selected rows, inline edits, local custom fonts, cover source fingerprints and saved batch drafts stay outside the mapping preset.
 
@@ -303,9 +352,9 @@ Fill needs an editable AcroForm with supported fields. Intake blocks signed, enc
 | `1` | Invalid command arguments or file I/O error. | وسائط أمر غير صالحة أو خطأ في قراءة الملفات أو كتابتها. |
 | `2` | Flagged or blocked result. `preflight` writes row or intake diagnostics. `fill --strict` writes no files on preflight failure. Without `--strict`, `fill` can export ready rows and still exit `2`. An `extract` that finds blocked files or schema differences writes spreadsheets and the audit before exiting `2`. A mismatching or unknown verification result also exits `2`. | نتيجة تتضمّن تنبيهًا أو منعًا. يكتب `preflight` تفاصيل الصفوف أو سبب رفض المدخلات. يخرج `fill --strict` دون كتابة ملفات عند إخفاق الفحص. قد يصدّر `fill` دون `--strict` الصفوف الجاهزة مع رمز الخروج `2`. يكتب `extract` الجدولين وتقرير التدقيق ويخرج بالرمز `2` إذا تعذّرت قراءة ملفات أو اختلفت بنية الحقول بينها. يخرج التحقّق أيضًا بالرمز `2` عند اختلاف البايتات أو غياب نتيجة مطابقة. |
 
-The CLI writes result JSON to stdout. When `fill` is blocked, including when zero rows are ready, it writes diagnostic JSON to stderr. Run `preflight` separately to save the diagnostic files. `packet` writes a `clean` result to stdout with exit `0`, or a `flagged` result to stdout with exit `2` when some recipients are held and others export. If every recipient is held or the inputs block the batch, `packet` writes diagnostics to stderr, exits `2`, and writes no packet files. Invalid arguments, malformed JSON inputs, and file I/O errors also use stderr and exit `1`.
+The CLI writes result JSON to stdout. When `fill` is blocked, including when zero rows are ready, it writes diagnostic JSON to stderr. Run `preflight` separately to save row-fit diagnostic files. `packet` writes a `clean` result to stdout with exit `0`, or a `flagged` result to stdout with exit `2` when some recipients are held and others export. If every recipient is held or the inputs block the batch, `packet` writes diagnostics to stderr, exits `2`, and writes no packet files. Invalid arguments, malformed JSON in other inputs, and file I/O errors also use stderr and exit `1`.
 
-تكتب الأداة نتائج JSON إلى المخرج القياسي. عند توقّف `fill`، بما في ذلك غياب أي صف جاهز، تكتب تفاصيل JSON إلى مخرج الأخطاء القياسي. شغّل `preflight` وحده لحفظ ملفات الفحص. يكتب `packet` نتيجة `clean` إلى المخرج القياسي ويخرج بالرمز `0`، أو يكتب `flagged` ويخرج بالرمز `2` عند تصدير بعض الحزم مع توقّف حزم أخرى. إذا توقّفت كل الحزم أو منعت المدخلات معالجة الدفعة، يكتب `packet` التفاصيل إلى مخرج الأخطاء ويخرج بالرمز `2` دون كتابة ملفات حزم. وتُكتب أخطاء الوسائط أو صيغة JSON أو التعامل مع الملفات إلى مخرج الأخطاء مع رمز الخروج `1`.
+تكتب الأداة نتائج JSON إلى المخرج القياسي. عند توقّف `fill`، بما في ذلك غياب أي صف جاهز، تكتب تفاصيل JSON إلى مخرج الأخطاء القياسي. شغّل `preflight` وحده لحفظ ملفات فحص الصفوف. يكتب `packet` نتيجة `clean` إلى المخرج القياسي ويخرج بالرمز `0`، أو يكتب `flagged` ويخرج بالرمز `2` عند تصدير بعض الحزم مع توقّف حزم أخرى. إذا توقّفت كل الحزم أو منعت المدخلات معالجة الدفعة، يكتب `packet` التفاصيل إلى مخرج الأخطاء ويخرج بالرمز `2` دون كتابة ملفات حزم. تُكتب أخطاء الوسائط أو صيغة ملفات JSON الأخرى أو التعامل مع الملفات إلى مخرج الأخطاء مع رمز الخروج `1`.
 
 `diff-template` exits `0` for a completed comparison without breaking changes or migration blockers. It exits `2` when either PDF fails intake, the comparison finds breaking changes such as a smaller widget, or preset migration is blocked. A completed comparison still writes both reports. It can also write a migrated preset with exit `2` if its references are valid and structural warnings remain. A blocked PDF intake produces no report files. Use `preflight` separately to check the roster.
 

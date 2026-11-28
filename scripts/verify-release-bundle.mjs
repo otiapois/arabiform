@@ -86,7 +86,8 @@ function checkHeaders() {
   }
   const policy = headers.get('content-security-policy') ?? ''
   const directives = policy.split(';').map(value => value.trim().split(/\s+/)).filter(([key]) => key)
-  for (const [name, sources] of [['default-src', "'self'"], ['connect-src', "'none'"], ['worker-src', "'self'"], ['form-action', "'none'"]]) {
+  for (const [name, sources] of [['default-src', "'self'"], ['connect-src', "'none'"],
+    ['script-src', "'self' 'wasm-unsafe-eval'"], ['worker-src', "'self'"], ['form-action', "'none'"]]) {
     const matches = directives.filter(([key]) => key.toLowerCase() === name)
     requireCheck(matches.length === 1 && matches[0].slice(1).join(' ') === sources, '_headers requires ' + name + ' ' + sources)
   }
