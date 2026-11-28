@@ -4,6 +4,7 @@ import { sha256, type CustodySources } from '../audit/custody';
 import type { ExportScope } from '../worker/row-selection';
 import type { Imposition } from './imposition-settings';
 import { addCoverText, createCoverTextLayout } from './merge-cover';
+import { PRINT_GRAY, type MonochromeProof } from './monochrome';
 import type { FontBytes } from './shaping';
 import { key, loadPdf } from './template';
 
@@ -11,7 +12,7 @@ export const PRINT_CERTIFICATE_FILENAME = 'print-shop-certificate.pdf';
 
 export interface PrintCertificateNames { templateName: string; rosterName: string; outputName: string }
 
-export interface PrintPreflightReceipt {
+export interface PrintPreflightReceipt extends Partial<MonochromeProof> {
   sources: CustodySources;
   mergedPdfSha256: string;
   readyCount: number;
@@ -62,11 +63,14 @@ export async function createPrintCertificate(
     throw new Error('print-certificate-output-mismatch');
   }
   const inventory = embeddedFontNames(merged);
+  const { monochromeProof, colorSpace, contrastRatios } = receipt;
+  const colorMode = monochromeProof ? 'monochrome-print' : undefined;
 
   const certificate = await PDFDocument.create({ updateMetadata: false });
   certificate.setTitle('ArabiForm Print-Shop Preflight Certificate');
   // Keep exact Unicode source names in the subject even when a bundled face cannot paint them.
-  certificate.setSubject(JSON.stringify({ ...names, embeddedFonts: inventory }));
+  certificate.setSubject(JSON.stringify({ ...names, embeddedFonts: inventory,
+    ...(monochromeProof && { monochromeProof, colorSpace, contrastRatios }) }));
   certificate.registerFontkit(fontkit);
   const [arabic, latin] = await Promise.all([
     certificate.embedFont(fonts.arabic, { subset: false, customName: 'NotoNaskhArabic-Regular' }),
@@ -82,8 +86,8 @@ export async function createPrintCertificate(
   const paired = (en: string, ar: string, size: number, gap = 6) => {
     const english = layout(en, size, width / 2, 'ltr');
     const arabic = layout(ar, size, width / 2, 'rtl');
-    addCoverText(page, english, left, top, width / 2, 'ltr', resources);
-    addCoverText(page, arabic, left + width / 2, top, width / 2, 'rtl', resources);
+    addCoverText(page, english, left, top, width / 2, 'ltr', resources, colorMode);
+    addCoverText(page, arabic, left + width / 2, top, width / 2, 'rtl', resources, colorMode);
     top -= Math.max(english.height, arabic.height) + gap;
   };
   const value = (text: string, size: number, mode: 'filename' | 'ltr' = 'ltr', fallback?: string) => {
@@ -94,12 +98,13 @@ export async function createPrintCertificate(
       if (!fallback || !(error instanceof Error) || error.message !== 'cover-sheet-unsupported-text') throw error;
       measured = layout(fallback, size, width, 'ltr');
     }
-    addCoverText(page, measured, left, top, width, 'ltr', resources);
+    addCoverText(page, measured, left, top, width, 'ltr', resources, colorMode);
     top -= measured.height + 5;
   };
   const divider = () => {
     top -= 6;
-    page.drawLine({ start: { x: left, y: top }, end: { x: left + width, y: top }, color: grayscale(0.6), thickness: 0.45 });
+    page.drawLine({ start: { x: left, y: top }, end: { x: left + width, y: top },
+      color: grayscale(monochromeProof ? PRINT_GRAY.text : 0.6), thickness: 0.45 });
     top -= 13;
   };
   const { sources, readyCount, excludedCount, exportScope, imposition, pageCount, coverPages, minimumMappedFontPt } = receipt;
@@ -133,6 +138,25 @@ export async function createPrintCertificate(
     paired('Minimum rendered mapped text', 'أصغر حجم للنص المعين بعد التوزيع', 10);
     if (minimumMappedFontPt === undefined) paired('No mapped text ink', 'لا يوجد حبر لنص معين', 10);
     else value(`${Number(minimumMappedFontPt.toFixed(4))} pt`, 11);
+    if (monochromeProof && contrastRatios) {
+      divider();
+      paired('DeviceGray print proof', 'إثبات الطباعة بتدرج الرمادي', 12);
+      paired('Generated ink on white paper', 'الحبر المنشأ على ورق أبيض', 9);
+      const labels = {
+        text: ['Text', 'النص'], qr: ['QR', 'رمز الاستجابة السريعة'], seal: ['Seal', 'الختم'],
+        watermark: ['Watermark', 'العلامة المائية'], coverRule: ['Cover rules', 'خطوط الغلاف'],
+        trimMarks: ['Trim marks', 'علامات القص'], centerCutGuides: ['Center guides', 'أدلة القص الوسطية'],
+      } as const;
+      const ratios = Object.entries(labels).flatMap(([name, [en, ar]]) => {
+        const ratio = contrastRatios[name as keyof typeof labels];
+        return ratio === undefined ? [] : [[en, ar, `${Number(ratio.toFixed(2))}:1`] as const];
+      });
+      for (let index = 0; index < ratios.length; index += 2) {
+        const pair = ratios.slice(index, index + 2);
+        paired(pair.map(([en, , ratio]) => `${en} ${ratio}`).join(' · '),
+          pair.map(([, ar, ratio]) => `${ar} ${ratio}`).join(' · '), 9, 3);
+      }
+    }
   } catch (error) {
     throw new Error('print-certificate-layout-overflow', { cause: error });
   }

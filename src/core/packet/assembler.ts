@@ -3,6 +3,7 @@ import { sha256 } from '../audit/custody';
 import { planGroupedOutput, validateGroupingPlan } from '../export/grouping';
 import { PdfIntakeError, preflightRow, preparePacketFormPreflight } from '../pdf';
 import { appendFlattenedForm, createGeneratedZip } from '../pdf/exports';
+import { createMonochromeProof } from '../pdf/monochrome';
 import { autoMap, inspectRosterWorkbook, planFilenames, readRoster, type RosterRow, type RosterSheet } from '../roster';
 import { physicalFilenameColumns } from '../roster/filenames';
 import { localVirtualDate, virtualFilenameToken } from '../roster/virtual-columns';
@@ -41,7 +42,7 @@ function planDocuments(sources: PacketManifest['sources']['templates'], cover: b
 }
 
 export async function preflightPacket(input: PacketInput, options: PacketRunOptions = {}): Promise<PacketPreflightResult> {
-  const { templates, groupByColumn, includeCover = false, fonts, localDate = localVirtualDate(new Date()) } = input;
+  const { templates, groupByColumn, includeCover = false, fonts, colorMode, localDate = localVirtualDate(new Date()) } = input;
   const { signal, onProgress } = options;
   signal?.throwIfAborted();
   if (templates.length < 2 || templates.length > 4) {
@@ -120,7 +121,7 @@ export async function preflightPacket(input: PacketInput, options: PacketRunOpti
   let cover: PDFDocument | undefined;
   if (includeCover) {
     try {
-      cover = await createPacketCover(documents, fonts);
+      cover = await createPacketCover(documents, fonts, colorMode);
     } catch (error) {
       if (!(error instanceof Error) || !/^cover-sheet-/.test(error.message)) throw error;
       return { status: 'blocked', issues: [{ code: error.message, message: 'Review the cover document titles and run preflight again.' }] };
@@ -177,7 +178,7 @@ export async function preflightPacket(input: PacketInput, options: PacketRunOpti
           if (cover) packet.addPage((await packet.copyPages(cover, [0]))[0]!);
           for (const { bytes, values, source } of prepared) {
             signal?.throwIfAborted();
-            const { pdfBytes } = await preflightRow(bytes, values(row), { fonts });
+            const { pdfBytes } = await preflightRow(bytes, values(row), { fonts, colorMode });
             if (!pdfBytes) throw new Error('packet-render-failed');
             if (await appendFlattenedForm(packet, pdfBytes) !== source.pageCount) throw new Error('packet-page-count-mismatch');
           }
@@ -187,6 +188,7 @@ export async function preflightPacket(input: PacketInput, options: PacketRunOpti
       signal?.throwIfAborted();
       const manifest: PacketManifest = {
         version: 1, kind: 'arabiform-packet-custody',
+        ...createMonochromeProof(colorMode),
         sources: { templates: forms.map(({ source }) => ({ ...source })), roster: { ...rosterSource } },
         ...(groupByColumn !== undefined && { groupByColumn }),
         outputs: zip.entries.map(({ bytes, sha256 }, index) => {

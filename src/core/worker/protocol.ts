@@ -5,6 +5,7 @@ import type { GroupingPlan } from '../export/grouping';
 import type { PrintEstimateRequest, PrintJobEstimate } from '../export/print-estimator';
 import type { FourUpOptions, Imposition, PreflightOptions, RowPreflightResult } from '../pdf';
 import type { ApprovalSealProblem, ApprovalSealSettings } from '../pdf/approval-seal-settings';
+import type { ColorMode, MonochromeProof } from '../pdf/monochrome';
 import type { BatchQrPrintRequest, CoverLanguage } from '../pdf/qr-settings';
 import type { WatermarkSettings } from '../pdf/watermark-settings';
 import type { PrintCertificateNames } from '../pdf/print-certificate';
@@ -36,9 +37,9 @@ export type MergeCoverSheet = {
   coverLanguage?: CoverLanguage; locale: 'en' | 'ar'; templateName: string; filenames: readonly string[];
   includeCustody?: boolean; exportedAt?: string;
 };
-export type PreviewPrintOptions = { approvalSeal?: ApprovalSealSettings; qrStamp?: BatchQrPrintRequest };
+export type PreviewPrintOptions = { approvalSeal?: ApprovalSealSettings; qrStamp?: BatchQrPrintRequest; watermark?: WatermarkSettings; colorMode?: ColorMode };
 
-type IndividualZipRequest = { filenames: readonly string[]; flattenZip?: boolean; watermark?: WatermarkSettings;
+type IndividualZipRequest = { filenames: readonly string[]; flattenZip?: boolean;
   rowSelection?: RowSelection; grouping?: GroupingPlan } & PreviewPrintOptions;
 
 export type DispatchRequest = IndividualZipRequest & {
@@ -55,15 +56,15 @@ export type BatchCommand =
   | ({ phase: 'estimate' } & PrintEstimateRequest)
   | ({ phase: 'zip' } & IndividualZipRequest)
   | ({ phase: 'dispatch' } & DispatchRequest)
-  | ({ phase: 'merged'; coverSheet?: MergeCoverSheet; watermark?: WatermarkSettings; rowSelection?: RowSelection; imposition?: Imposition; fourUp?: FourUpOptions } & PreviewPrintOptions)
-  | ({ phase: 'split'; grouping: GroupingPlan; coverSheet?: MergeCoverSheet; watermark?: WatermarkSettings; rowSelection?: RowSelection; imposition?: Imposition; fourUp?: FourUpOptions } & PreviewPrintOptions)
+  | ({ phase: 'merged'; coverSheet?: MergeCoverSheet; rowSelection?: RowSelection; imposition?: Imposition; fourUp?: FourUpOptions } & PreviewPrintOptions)
+  | ({ phase: 'split'; grouping: GroupingPlan; coverSheet?: MergeCoverSheet; rowSelection?: RowSelection; imposition?: Imposition; fourUp?: FourUpOptions } & PreviewPrintOptions)
   | { phase: 'certificate'; merged: Pick<BatchMergedResult, 'bytes' | 'mergedPdfSha256'>; names: PrintCertificateNames };
 
 export type BatchRequest = BatchCommand & { id: number };
 export interface BatchPreflightResult { rows: BatchRowResult[]; custody: CustodySources; spotlight: BoundaryRowSpotlight }
-export interface BatchZipResult { bytes: Uint8Array; entries: CustodyEntry[]; groupByColumn?: string; qrRecords?: CustodyQrRecord[]; redactedFields?: string[] }
-export interface BatchMergedResult { bytes: Uint8Array; mergedPdfSha256: string; qrRecords?: CustodyQrRecord[]; redactedFields?: string[] }
-export interface BatchSplitResult { bytes: Uint8Array; groupByColumn: string; groups: GroupedCustodyEntry[]; qrRecords?: readonly CustodyQrRecord[]; redactedFields?: string[] }
+export interface BatchZipResult extends Partial<MonochromeProof> { bytes: Uint8Array; entries: CustodyEntry[]; groupByColumn?: string; qrRecords?: CustodyQrRecord[]; redactedFields?: string[] }
+export interface BatchMergedResult extends Partial<MonochromeProof> { bytes: Uint8Array; mergedPdfSha256: string; qrRecords?: CustodyQrRecord[]; redactedFields?: string[] }
+export interface BatchSplitResult extends Partial<MonochromeProof> { bytes: Uint8Array; groupByColumn: string; groups: GroupedCustodyEntry[]; qrRecords?: readonly CustodyQrRecord[]; redactedFields?: string[] }
 export type BatchDispatchResult = DispatchPackResult & { pdfZip?: BatchZipResult };
 export type BatchResult = BatchPreflightResult | BatchZipResult | BatchMergedResult | BatchSplitResult | BatchDispatchResult | PrintJobEstimate | Uint8Array | undefined;
 export type BatchResponse = { id: number } & (

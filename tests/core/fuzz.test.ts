@@ -35,16 +35,18 @@ import { maskText } from '../../src/core/shaping/redaction';
 import { suggestBatchFontSize } from '../../src/core/pdf/batch-font-suggestion';
 import { CAPACITY_SAMPLE_LIMIT, inspectTemplateCapacities } from '../../src/core/pdf/capacity-inspector';
 import { createGeneratedZip } from '../../src/core/pdf/exports';
-import { fourUpLayout, impositionLayout, TRIM_MARK_WEIGHT, trimMarkLines } from '../../src/core/pdf/imposition';
+import { fourUpLayout, imposeRecordPages, impositionLayout, TRIM_MARK_WEIGHT, trimMarkLines } from '../../src/core/pdf/imposition';
 import { recordAtSlot, sheetForRecord, type FourUpOptions } from '../../src/core/pdf/imposition-settings';
 import { createPrintCertificate } from '../../src/core/pdf/print-certificate';
 import { inspectPrintMargins } from '../../src/core/pdf/margin-preflight';
-import { coverTableLayout, paginateCoverRows } from '../../src/core/pdf/merge-cover';
+import { coverTableLayout, paginateCoverRows, prependMergeCover } from '../../src/core/pdf/merge-cover';
+import { createMonochromeProof, grayContrastAgainstPaper } from '../../src/core/pdf/monochrome';
 import { encodeQr, resolveQrPayload } from '../../src/core/pdf/qr-encoder';
-import { qrStampLayout } from '../../src/core/pdf/qr-stamp';
+import { prepareQrStamp, qrStampLayout } from '../../src/core/pdf/qr-stamp';
+import { prepareSealHarfBuzz } from '../../src/core/pdf/seal-harfbuzz';
 import type { RectangleBounds } from '../../src/core/pdf/template';
 import { createShaper, fitText } from '../../src/core/pdf/shaping';
-import { watermarkLayout } from '../../src/core/pdf/watermark';
+import { preparePrintStamp, watermarkLayout } from '../../src/core/pdf/watermark';
 import { selectBoundaryRows } from '../../src/core/preflight/spotlight';
 import { createBatchProcessor } from '../../src/core/worker/batch';
 import { conditionalRuleColumns, prepareConditionalFields, type ConditionalFieldRule } from '../../src/core/rules/conditional-fields';
@@ -58,6 +60,7 @@ import { inspectTemplateDiff, migrateTemplatePreset } from '../../src/core/templ
 import { prepareRosterSchema } from '../../src/core/validation/roster-schema';
 
 import { proveQrMatrix } from './qr-proof';
+import { chromaticOperator, monochromeFixture, pageOperators, pdfOperators, textWidgetStream } from './m29-proof';
 
 const seed = 0x4a216d32;
 const encoder = new TextEncoder();
@@ -66,6 +69,122 @@ const key = PDFName.of;
 let acceptedCases = 0;
 let discardedCases = 0;
 let failedProperties = 0;
+
+describe('seeded M29 DeviceGray PDF operators and print settings', () => {
+  const colorMode = 'monochrome-print';
+  const names = fc.constantFrom('مُحَمَّد سَالِم', 'سَلْمَى بِنْت يَاسِين', 'Maryam Salem', 'ليلى Office A', 'بَنِي يَمَن');
+  const fontsReady = Promise.all([readFile('public/fonts/NotoNaskhArabic-Regular.ttf'), readFile('public/fonts/NotoSans-Regular.ttf')])
+    .then(([arabic, latin]) => ({ arabic, latin }));
+
+  it('checks 1,000 saved mapped appearances against colored source widgets and rotates the unchanged stock', async () => {
+    const fonts = await fontsReady;
+    await verify(fc.asyncProperty(names, fc.integer({ min: 0, max: 99999 }), fc.integer({ min: 0, max: 99 }),
+      fc.constantFrom(0, 90, 180, 270), async (Name, id, green, rotation) => {
+        const source = await monochromeFixture({ colored: true, color: green / 100, rotation });
+        const values = { Name, ID: String(id).padStart(5, '0') };
+        const filled = await preflightRow(source, values, { fonts, colorMode });
+        expect(filled.status).toBe('pass');
+        const [original, rendered] = await Promise.all([source, filled.pdfBytes!].map((bytes) => PDFDocument.load(bytes)));
+        expect(pageOperators(rendered!)).toBe(pageOperators(original!));
+        expect(textWidgetStream(rendered!, 'Keep').getContents()).toEqual(textWidgetStream(original!, 'Keep').getContents());
+        for (const field of Object.keys(values)) {
+          const appearance = pdfOperators(textWidgetStream(rendered!, field));
+          expect(appearance).not.toMatch(chromaticOperator);
+          expect(appearance).toMatch(/^1 g$/m);
+          const gray = /^(\d+(?:\.\d+)?) g$/gm;
+          const ink = Number([...appearance.matchAll(gray)].at(-1)![1]);
+          expect(grayContrastAgainstPaper(ink)).toBeGreaterThanOrEqual(7);
+        }
+      }), 1000);
+  });
+
+  it('checks 500 stamped vector streams across QR values, seal shapes and translucent watermark settings', async () => {
+    const fonts = await fontsReady;
+    const arabicLayout = await prepareSealHarfBuzz(fonts);
+    await verify(fc.asyncProperty(fc.constantFrom(...SEAL_PRESET_IDS), fc.constantFrom(...SEAL_GEOMETRIES), fc.constantFrom(...SEAL_INKS),
+      fc.integer({ min: 8, max: 30 }), fc.integer({ min: 0, max: 99999 }), fc.constantFrom(0, 90, 180, 270),
+      async (id, geometry, ink, density, value, rotation) => {
+        const doc = await PDFDocument.create({ updateMetadata: false });
+        const page = doc.addPage([410, 530]);
+        page.setRotation(degrees(rotation));
+        const qr = prepareQrStamp({ placement: 'bottom-right', sizePt: 56, payloads: ['M29-' + value] })([page], 0);
+        const seal = prepareApprovalSeal({ ...BUILT_IN_SEAL_PRESETS[id], geometry, ink, placement: 'top-left' }, fonts,
+          undefined, arabicLayout, colorMode);
+        await seal.paint(doc, seal.layout([page], qr.footprints));
+        const sealContent = pageOperators(doc);
+        expect(sealContent).not.toMatch(chromaticOperator);
+        const sealGray = Number(/^([.\d]+) G$/m.exec(sealContent)![1]);
+        expect(grayContrastAgainstPaper(sealGray)).toBeGreaterThanOrEqual(10);
+        const opacity = density / 100;
+        await preparePrintStamp({ kind: 'draft-ar', angle: 45, opacity }, fonts, colorMode)(doc);
+        expect(pageOperators(doc).slice(sealContent.length)).toMatch(/^0\.25 g$/m);
+        const beforeQr = pageOperators(doc);
+        qr.paint([page]);
+        const qrContent = pageOperators(doc).slice(beforeQr.length);
+        expect(qrContent).not.toMatch(chromaticOperator);
+        expect([...qrContent.matchAll(/^([.\d]+) g$/gm)].map((match) => Number(match[1]))).toEqual([1, 0]);
+        const proof = createMonochromeProof(colorMode, { seal: true, qr: true, watermark: opacity })!;
+        const composite = 1 - 0.75 * opacity;
+        const expected = 1.05 / (((composite + 0.055) / 1.055) ** 2.4 + 0.05);
+        expect(proof.contrastRatios.qr).toBe(21);
+        expect(proof.contrastRatios.watermark).toBeCloseTo(expected, 13);
+      }), 500);
+  });
+
+  it('checks 500 cover streams and roundtrips v1–v15 settings', async () => {
+    const fonts = await fontsReady;
+    await verify(fc.asyncProperty(fc.constantFrom('en' as const, 'ar' as const, 'bilingual' as const), fc.integer({ min: 0, max: 99999 }), fc.boolean(),
+      async (locale, id, mono) => {
+        const doc = await PDFDocument.create({ updateMetadata: false });
+        doc.addPage();
+        const filename = `M29-${id}.pdf`;
+        const options = { locale, templateName: filename, exportedAt: '2028-02-29', preflight: { fonts },
+          flagged: 0, skipped: 0, rowNumbers: [1] };
+        expect(await prependMergeCover(doc, [{ filename, pageCount: 1 }], options, undefined, undefined, colorMode)).toBe(1);
+        const content = pageOperators(doc);
+        expect(content).not.toMatch(chromaticOperator);
+        expect(content).toMatch(/^0 g$/m);
+        expect(content).toMatch(/^0\.35 G$/m);
+
+        const v1 = { version: 1, mapping: { ID: 'ID' }, filenamePattern: filename, minFontSize: 8, font: 'auto' };
+        const v2 = { ...v1, version: 2, flattenZip: true };
+        const v3 = { ...v2, version: 3, includeCoverSheet: true };
+        const v4 = { ...v3, version: 4, alignOverrides: {} };
+        const v5 = { ...v4, version: 5, watermark: { kind: 'none' } };
+        const v6 = { ...v5, version: 6, virtualMappings: {} };
+        const v7 = { ...v6, version: 7, qrStamp: { placement: 'none' }, coverLanguage: locale };
+        const v8 = { ...v7, version: 8, imposition: '2-up' };
+        const v9 = { ...v8, version: 9, groupByColumn: null };
+        const v10 = { ...v9, version: 10, fieldTypography: {}, approvalSeal: null };
+        const v11 = { ...v10, version: 11, conditionalRules: [] };
+        const v12 = { ...v11, version: 12, fourUpOrder: 'sequential', centerCutGuides: false };
+        const v13 = { ...v12, version: 13, schemaRules: [] };
+        const v14 = { ...v13, version: 14, approvalSeal: BUILT_IN_SEAL_PRESETS.approved };
+        const v15 = { ...v14, version: 15, colorMode: mono ? colorMode : 'color' };
+        for (const preset of [v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15]) {
+          expect(validateMappingPreset(JSON.parse(JSON.stringify(preset)))).toEqual(preset);
+        }
+      }), 500);
+  });
+
+  it('checks 500 generated 2-up/4-up sheet streams for native gray trim and center guides', async () => {
+    await verify(fc.asyncProperty(fc.integer({ min: 290, max: 680 }), fc.integer({ min: 290, max: 760 }),
+      fc.constantFrom('2-up' as const, '4-up' as const), fc.boolean(), async (width, height, imposition, centerCutGuides) => {
+        const doc = await PDFDocument.create({ updateMetadata: false });
+        const page = doc.addPage([width, height]);
+        page.drawRectangle({ x: 10, y: 20, width: 40, height: 30 });
+        const geometry: Awaited<ReturnType<typeof inspectTemplate>>['pages'] = [{
+          printBounds: [0, 0, width, height], rotation: 0, width, height, userUnit: 1, visibleBox: { x: 0, y: 0, width, height },
+        }];
+        const options = imposition === '4-up' ? { fourUpOrder: 'sequential', centerCutGuides } as const : undefined;
+        const imposed = await imposeRecordPages(doc, geometry, imposition, options);
+        const content = pageOperators(imposed.doc);
+        expect(content).not.toMatch(chromaticOperator);
+        expect(content).toMatch(/^0\.35 G$/m);
+        expect(/^0\.55 G$/m.test(content)).toBe(imposition === '4-up' && centerCutGuides);
+      }), 500);
+  });
+});
 
 vi.setConfig({ testTimeout: 180_000 });
 
@@ -92,7 +211,7 @@ async function verify<T extends unknown[]>(property: IAsyncProperty<T>, numRuns:
 afterAll(() => {
   console.info(`fast-check seed ${seed}: ${acceptedCases} total accepted cases, ${discardedCases} discarded, ${failedProperties} failed properties.`);
   expect(discardedCases).toBe(0);
-  expect(acceptedCases).toBeGreaterThanOrEqual(58_296);
+  expect(acceptedCases).toBeGreaterThanOrEqual(60_796);
 });
 
 describe('M28 reusable vector seal presets', () => {

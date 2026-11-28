@@ -1,10 +1,11 @@
 import { MERGED_CUSTODY_FILENAME, sha256, type CustodyEntry, type CustodySources, type CustodyVariant } from '../audit/custody';
 import { isSafeGroupedPdfPath } from '../export/grouping';
+import type { MonochromeProof } from '../pdf/monochrome';
 import { filenameKey, isSafePdfFilename } from '../roster/filenames';
 import { custodyBatchDigestPrefix, parseCustodyQrPayload, type CustodyQrRecord } from './records';
 
 interface ReceiptPdf { filename: string; path?: string; sha256: string; bytes?: number; variant?: CustodyVariant }
-export interface VerifiedCustodyManifest {
+export interface VerifiedCustodyManifest extends Partial<MonochromeProof> {
   readonly sources: Readonly<CustodySources>;
   readonly outputs: readonly Readonly<ReceiptPdf>[];
   readonly qrRecords: readonly Readonly<CustodyQrRecord>[];
@@ -78,12 +79,20 @@ export async function parseCustodyManifest(json: string): Promise<VerifiedCustod
     return invalid();
   }
   if (!isObject(data) || !hasOnlyKeys(data, ['version', 'templateSha256', 'rosterSha256', 'sheetName', 'exportScope', 'selectedRowNumbers',
-    'entries', 'flattenedEntries', 'mergedPdfSha256', 'groupByColumn', 'groups', 'qrRecords', 'redactedReview', 'redactedFields', 'attachmentVariant'])) return invalid();
+    'entries', 'flattenedEntries', 'mergedPdfSha256', 'groupByColumn', 'groups', 'qrRecords', 'redactedReview', 'redactedFields', 'attachmentVariant',
+    'monochromeProof', 'colorSpace', 'contrastRatios'])) return invalid();
   const { version, templateSha256, rosterSha256, sheetName, exportScope, selectedRowNumbers, entries, flattenedEntries,
-    mergedPdfSha256, groupByColumn, groups, qrRecords, redactedReview, redactedFields, attachmentVariant } = data;
+    mergedPdfSha256, groupByColumn, groups, qrRecords, redactedReview, redactedFields, attachmentVariant,
+    monochromeProof, colorSpace, contrastRatios } = data;
   if (version !== 1 && version !== 2 || !isDigest(templateSha256) || !isDigest(rosterSha256)
     || (sheetName !== undefined && (typeof sheetName !== 'string' || !sheetName.length || /[\p{Cc}\p{Cs}]/u.test(sheetName)))
     || (groupByColumn !== undefined && (typeof groupByColumn !== 'string' || !groupByColumn.trim()))) return invalid();
+  const hasProof = monochromeProof !== undefined || colorSpace !== undefined || contrastRatios !== undefined;
+  if (hasProof && (monochromeProof !== true || colorSpace !== 'DeviceGray' || !isObject(contrastRatios)
+    || !hasOnlyKeys(contrastRatios, ['text', 'qr', 'seal', 'watermark', 'coverRule', 'trimMarks', 'centerCutGuides'])
+    || !Object.hasOwn(contrastRatios, 'text')
+    || Object.entries(contrastRatios).some(([name, ratio]) => typeof ratio !== 'number' || !Number.isFinite(ratio) || ratio > 21
+      || ratio < (name === 'text' || name === 'qr' ? 7 : name === 'seal' ? 10 : 1)))) return invalid();
   const hasReview = redactedReview !== undefined || redactedFields !== undefined;
   if (hasReview && (redactedReview !== true || !Array.isArray(redactedFields) || !redactedFields.length
     || redactedFields.some((field) => typeof field !== 'string' || !field.length) || new Set(redactedFields).size !== redactedFields.length)) return invalid();
@@ -179,6 +188,7 @@ export async function parseCustodyManifest(json: string): Promise<VerifiedCustod
     }
   }
   return { sources, outputs, qrRecords: records, batchDigestPrefix,
+    ...(hasProof && { monochromeProof: true, colorSpace: 'DeviceGray', contrastRatios: contrastRatios as MonochromeProof['contrastRatios'] }),
     ...(hasReview && { redactedReview: true, redactedFields: redactedFields as string[] }) };
 }
 

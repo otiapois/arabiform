@@ -2,6 +2,7 @@ import type { FourUpOptions, Imposition } from '../pdf';
 import type { GroupingPlan } from '../export/grouping';
 import type { PrintEstimateRequest, PrintJobEstimate } from '../export/print-estimator';
 import { ApprovalSealError, type ApprovalSealSettings } from '../pdf/approval-seal-settings';
+import type { ColorMode } from '../pdf/monochrome';
 import type { BatchQrPrintRequest } from '../pdf/qr-settings';
 import type { WatermarkSettings } from '../pdf/watermark-settings';
 import type { PrintCertificateNames } from '../pdf/print-certificate';
@@ -61,14 +62,14 @@ export function createBatchWorker() {
     preflight: (input: BatchInput, onProgress?: ProgressListener) => send({ phase: 'preflight', input }, onProgress) as Promise<BatchPreflightResult>,
     preview: (rowIndex: number, options?: PreviewPrintOptions) => send({ phase: 'preview', rowIndex, ...options }) as Promise<Uint8Array | undefined>,
     estimate: (request: PrintEstimateRequest) => send({ phase: 'estimate', ...request }) as Promise<PrintJobEstimate>,
-    zip: (filenames: readonly string[], onProgress?: ProgressListener, flattenZip = false, watermark?: WatermarkSettings, rowSelection?: RowSelection, qrStamp?: BatchQrPrintRequest, grouping?: GroupingPlan, approvalSeal?: ApprovalSealSettings) =>
-      send({ phase: 'zip', filenames, flattenZip, watermark, rowSelection, qrStamp, grouping, approvalSeal }, onProgress) as Promise<BatchZipResult>,
+    zip: (filenames: readonly string[], onProgress?: ProgressListener, flattenZip = false, watermark?: WatermarkSettings, rowSelection?: RowSelection, qrStamp?: BatchQrPrintRequest, grouping?: GroupingPlan, approvalSeal?: ApprovalSealSettings, colorMode?: ColorMode) =>
+      send({ phase: 'zip', filenames, flattenZip, watermark, rowSelection, qrStamp, grouping, approvalSeal, ...(colorMode && { colorMode }) }, onProgress) as Promise<BatchZipResult>,
     dispatch: (request: DispatchRequest, onProgress?: ProgressListener) =>
       send({ ...request, phase: 'dispatch' }, onProgress) as Promise<BatchDispatchResult>,
-    merged: (onProgress?: ProgressListener, coverSheet?: MergeCoverSheet, watermark?: WatermarkSettings, rowSelection?: RowSelection, qrStamp?: BatchQrPrintRequest, imposition?: Imposition, approvalSeal?: ApprovalSealSettings, fourUp?: FourUpOptions) =>
-      send({ phase: 'merged', coverSheet, watermark, rowSelection, qrStamp, imposition, approvalSeal, ...(fourUp && { fourUp }) }, onProgress) as Promise<BatchMergedResult>,
-    split: (grouping: GroupingPlan, onProgress?: ProgressListener, coverSheet?: MergeCoverSheet, watermark?: WatermarkSettings, rowSelection?: RowSelection, qrStamp?: BatchQrPrintRequest, imposition?: Imposition, approvalSeal?: ApprovalSealSettings, fourUp?: FourUpOptions) =>
-      send({ phase: 'split', grouping, coverSheet, watermark, rowSelection, qrStamp, imposition, approvalSeal, ...(fourUp && { fourUp }) }, onProgress) as Promise<BatchSplitResult>,
+    merged: (onProgress?: ProgressListener, coverSheet?: MergeCoverSheet, watermark?: WatermarkSettings, rowSelection?: RowSelection, qrStamp?: BatchQrPrintRequest, imposition?: Imposition, approvalSeal?: ApprovalSealSettings, fourUp?: FourUpOptions, colorMode?: ColorMode) =>
+      send({ phase: 'merged', coverSheet, watermark, rowSelection, qrStamp, imposition, approvalSeal, ...(fourUp && { fourUp }), ...(colorMode && { colorMode }) }, onProgress) as Promise<BatchMergedResult>,
+    split: (grouping: GroupingPlan, onProgress?: ProgressListener, coverSheet?: MergeCoverSheet, watermark?: WatermarkSettings, rowSelection?: RowSelection, qrStamp?: BatchQrPrintRequest, imposition?: Imposition, approvalSeal?: ApprovalSealSettings, fourUp?: FourUpOptions, colorMode?: ColorMode) =>
+      send({ phase: 'split', grouping, coverSheet, watermark, rowSelection, qrStamp, imposition, approvalSeal, ...(fourUp && { fourUp }), ...(colorMode && { colorMode }) }, onProgress) as Promise<BatchSplitResult>,
     certificate: ({ bytes, mergedPdfSha256 }: Pick<BatchMergedResult, 'bytes' | 'mergedPdfSha256'>, names: PrintCertificateNames) =>
       send({ phase: 'certificate', merged: { bytes, mergedPdfSha256 }, names }) as Promise<Uint8Array>,
     dispose: () => stop(new DOMException('Batch canceled', 'AbortError')),

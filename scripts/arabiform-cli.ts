@@ -98,7 +98,7 @@ async function loadJob(command: Exclude<CliCommand, { mode: 'help' }>, date: str
       renameMapJson: renameMapBytes ? utf8.decode(renameMapBytes) : undefined } };
   }
   if (command.mode === 'packet') {
-    const { outDir, templates, roster, mappings, sheet, groupBy, cover } = command;
+    const { outDir, templates, roster, mappings, sheet, groupBy, cover, monochromePrint } = command;
     nativePath(outDir);
     const [templateFiles, rosterBytes, fonts, mappingsBytes] = await Promise.all([
       readPdfFiles(templates), readLocal(roster), loadFonts(), mappings && readLocal(mappings),
@@ -106,7 +106,8 @@ async function loadJob(command: Exclude<CliCommand, { mode: 'help' }>, date: str
     return { outDir, job: { mode: 'packet',
       input: { templates: templateFiles.map(({ filename, bytes }) => ({ name: filename, bytes })),
         roster: { name: basename(roster), bytes: rosterBytes, sheetName: sheet },
-        fonts, groupByColumn: groupBy, includeCover: cover, localDate: date },
+        fonts, groupByColumn: groupBy, includeCover: cover, localDate: date,
+        ...(monochromePrint && { colorMode: 'monochrome-print' }) },
       mappingsJson: mappingsBytes ? new TextDecoder('utf-8', { fatal: true }).decode(mappingsBytes) : undefined,
     } };
   }

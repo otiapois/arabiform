@@ -103,18 +103,20 @@ export function createBatchProcessor() {
         ...command, ...printSource, rows: results, custody, exportedAt: localVirtualDate(new Date()),
       });
     }
+    const { colorMode = input.options.colorMode } = command;
     const getPdfBytes = async (index: number) => {
-      const { pdfBytes } = await preflightRow(input.template, input.rows[index]!, input.options);
+      const { pdfBytes } = await preflightRow(input.template, input.rows[index]!, { ...input.options, colorMode });
       if (!pdfBytes) throw new Error('batch-render-failed');
       return pdfBytes;
     };
     const approvalSeal = command.approvalSeal === undefined ? undefined : { settings: command.approvalSeal, fonts: input.options.fonts,
       context: { date: input.localDate, batchId: custody.templateSha256.slice(0, 8) + '-' + custody.rosterSha256.slice(0, 8) } };
+    const watermark = command.watermark && { settings: command.watermark, fonts: input.options.fonts };
     if (phase === 'preview') {
       if (results[command.rowIndex]?.status !== 'pass') return undefined;
-      if (!approvalSeal) return getPdfBytes(command.rowIndex);
+      if (!approvalSeal && !watermark && !(colorMode === 'monochrome-print' && command.qrStamp)) return getPdfBytes(command.rowIndex);
       const { qrStamp } = await selectPrintQr(command.qrStamp, results.length, custody, [command.rowIndex + 1]);
-      return createStampedPreview(await getPdfBytes(command.rowIndex), approvalSeal, qrStamp);
+      return createStampedPreview(await getPdfBytes(command.rowIndex), approvalSeal, qrStamp, colorMode, watermark);
     }
 
     const individualZip = phase === 'zip' || phase === 'dispatch';
@@ -147,14 +149,13 @@ export function createBatchProcessor() {
     if (grouping) validateGroupingPlan(grouping, results.length);
     const outputRows = (rowNumbers: readonly number[], names: readonly string[]) =>
       rowNumbers.map((number, index) => ({ filename: names[index]!, getPdfBytes: () => getPdfBytes(number - 1) }));
-    const watermark = command.watermark && { settings: command.watermark, fonts: input.options.fonts };
     const { qrStamp, qrRecords } = await selectPrintQr(!individualZip || command.flattenZip ? command.qrStamp : undefined,
       results.length, custody, selectedRowNumbers);
     if (individualZip) {
       const paths = grouping && selectedRowNumbers.map((number) => grouping.rows[number - 1]!.zipPath);
       const ready = outputRows(selectedRowNumbers,
         selectedRowNumbers.map((number) => grouping?.rows[number - 1]?.filename ?? command.filenames[number - 1] ?? ''));
-      const zip = await createGeneratedZip(ready, progress, command.flattenZip, watermark, qrStamp, paths, approvalSeal);
+      const zip = await createGeneratedZip(ready, progress, command.flattenZip, watermark, qrStamp, paths, approvalSeal, colorMode);
       const pdfZip = { ...zip, ...(grouping && { groupByColumn: grouping.groupByColumn }), ...(qrRecords && { qrRecords }),
         ...(redactedFields && { redactedFields }) };
       if (phase !== 'dispatch' || !dispatch || !prepared) return pdfZip;
@@ -162,6 +163,7 @@ export function createBatchProcessor() {
         ...(command.flattenZip ? { attachmentVariant: 'flattened', flattenedEntries: zip.entries }
           : { attachmentVariant: 'editable', entries: zip.entries }),
         groupByColumn: grouping?.groupByColumn, qrRecords, redactedFields,
+        monochromeProof: zip.monochromeProof, colorSpace: zip.colorSpace, contrastRatios: zip.contrastRatios,
       }, scope);
       const pack = await dispatch.createDispatchPack(prepared, zip, { redactedFields, custodyManifest });
       return pack.status === 'ready' && command.includePdfZip ? { ...pack, pdfZip } : pack;
@@ -171,12 +173,13 @@ export function createBatchProcessor() {
       const groups = planSplitPrint(context, command.grouping).map(({ filenames, ...group }) => ({
         ...group, rows: outputRows(group.rowNumbers, filenames),
       }));
-      return createSplitMergedZip(groups, custody, scope, command.grouping.groupByColumn, progress, watermark, qrStamp, command.imposition, qrRecords, approvalSeal, command.fourUp, redactedFields);
+      return createSplitMergedZip(groups, custody, scope, command.grouping.groupByColumn, progress, watermark, qrStamp, command.imposition,
+        qrRecords, approvalSeal, command.fourUp, redactedFields, colorMode);
     }
     const combined = planCombinedPrint(context);
     const imposition = command.imposition ?? '1-up';
-    const { bytes, coverPages, pageCount, recordScales } = await createMergedPrint(outputRows(combined.rowNumbers, combined.filenames),
-      progress, combined.cover, watermark, qrStamp, imposition, approvalSeal, command.fourUp);
+    const { bytes, coverPages, pageCount, recordScales, ...proof } = await createMergedPrint(outputRows(combined.rowNumbers, combined.filenames),
+      progress, combined.cover, watermark, qrStamp, imposition, approvalSeal, command.fourUp, colorMode);
     const mergedPdfSha256 = await sha256(bytes);
     let minimum = Infinity;
     let mappedInkOutsidePrint = false;
@@ -186,9 +189,9 @@ export function createBatchProcessor() {
       if (outside) mappedInkOutsidePrint = true;
     }
     lastMergedReceipt = { sources: custody, mergedPdfSha256, readyCount: selectedRowNumbers.length, excludedCount: results.length - selectedRowNumbers.length,
-      exportScope: scope.exportScope, imposition, pageCount, coverPages, mappedInkOutsidePrint,
+      exportScope: scope.exportScope, imposition, pageCount, coverPages, mappedInkOutsidePrint, ...proof,
       ...(Number.isFinite(minimum) && { minimumMappedFontPt: minimum }) };
-    return { bytes, mergedPdfSha256, ...(qrRecords && { qrRecords }), ...(redactedFields && { redactedFields }) };
+    return { bytes, mergedPdfSha256, ...proof, ...(qrRecords && { qrRecords }), ...(redactedFields && { redactedFields }) };
   }
 
   return (command: BatchCommand, notify: ProgressListener) => {
