@@ -207,6 +207,40 @@ npm run arabiform-cli -- --mode fill --template ./fixtures/m26/gcc-payroll.pdf -
 
 يخرج `preflight` بالرمز `2` ويحفظ تفاصيل الإخفاق في CSV وJSON. يخرج `fill --strict` بالرمز `2` دون كتابة ملفات. لتجربة تشغيل ناجح، انسخ ملف CSV إلى `./arabiform-demo/payroll-corrected.csv`. اضبط `IBAN` في الصف الثاني على `SA31 0000 0000 0000 0001 0001`، و`Effective Date` في الصف الثالث على `2026-02-28`. احفظ الملف بترميز UTF-8 وأبقِ معرّفات `EmployeeID` نصوصًا بالأصفار البادئة. أعد تشغيل الأمرين مع ملف `--roster` المصحّح ومجلّدَي إخراج جديدين. يخرج كلاهما بالرمز `0` عند اجتياز الصفوف الثلاثة الفحص.
 
+## Lookup table walkthrough / تجربة ربط جدول البحث
+
+To try the same local join with `preflight`, `fill`, or `packet`, save these two synthetic tables in UTF-8. Keep the key columns as text if you create them in Excel. `001` and `1` are different keys. Names and keys retain their original characters, leading zeros, and whitespace.
+
+لتجربة الربط المحلي نفسه في `preflight` أو `fill` أو `packet`، احفظ الجدولَين الاصطناعيَّين التاليَين بترميز UTF-8. عند إنشائهما في Excel، احفظ أعمدة المفاتيح بصيغة نصية. `001` و`1` مفتاحان مختلفان. تبقى المحارف والأصفار البادئة والمسافات في الأسماء والمفاتيح كما هي.
+
+`./employees.csv`
+
+```csv
+Badge ID,Name,DeptCode
+00123,ليلى حسن,001
+00007,آدم صالح,1
+```
+
+`./departments.csv`
+
+```csv
+Code,Department,Signatory
+001,الموارد البشرية,أمينة علي
+1,العيادة,مريم حسن
+```
+
+```sh
+npm run arabiform-cli -- --mode preflight --template ./fixtures/m24/visitor-badge.pdf --roster ./employees.csv --lookup-table ./departments.csv --join-primary-key DeptCode --join-lookup-key Code --out-dir ./arabiform-demo/lookup-preflight
+```
+
+The sample adds `Lookup.Department` and `Lookup.Signatory`. Use those exact column names when mapping fields in a compatible template. For `fill` with a saved mapping, pass `--preset` and use a new output directory. For `packet`, pass two to four templates and, if needed, a `--mappings` file with the joined column names. If a generated header already exists in the primary file, the join tries `Lookup2.`, `Lookup3.`, and so on. To use Excel instead, pass the workbook path. `--sheet` selects an exact visible tab in the primary workbook and `--lookup-sheet` selects one in the lookup workbook. Each workbook defaults to its own first visible worksheet.
+
+تضيف العينة العمودَين `Lookup.Department` و`Lookup.Signatory`. استخدم هذين الاسمَين حرفيًا عند ربط الحقول في قالب متوافق. في `fill`، مرّر الإعدادات المحفوظة مع `--preset` واختر مجلد إخراج جديدًا. في `packet`، مرّر من قالبَين إلى أربعة، واستخدم `--mappings` عند الحاجة لتمرير أسماء الأعمدة الناتجة. إذا كان الاسم الناتج موجودًا في الجدول الأساسي، تجرّب الأداة `Lookup2.` ثم `Lookup3.` وهكذا. لاستخدام Excel، مرّر مسار المصنّف. يختار `--sheet` ورقة ظاهرة باسمها الحرفي في المصنّف الأساسي، ويختار `--lookup-sheet` ورقة ظاهرة في مصنّف البحث. يبدأ كلّ مصنّف بأول ورقة ظاهرة فيه.
+
+A duplicate or empty lookup key holds the whole batch. Diagnostics in `lookupIssues` identify the source rows and exact key. An unmatched primary row also holds the batch by default. If blank joined fields are expected, add `--allow-unmatched-lookup`. The CLI retains those primary rows and records their count as `lookupJoin.unmatchedKeysCount`. Ordinary PDF preflight rules still apply to those rows. A join hold exits `2` before PDF or ZIP output. Use `preflight` to save intake diagnostics without attempting export. [Join rules](roster-mapper.md#relational-lookup-join)
+
+يوقف تكرار مفتاح في جدول البحث أو وجود مفتاح فارغ فيه الدفعة كاملة. يعرض `lookupIssues` صفوف المصدر وقيمة المفتاح حرفيًا. ويوقف وجود صف أساسي بلا تطابق الدفعة افتراضيًا. إذا كان ترك الحقول المضافة فارغة مقبولًا، أضف `--allow-unmatched-lookup`. تُبقي الأداة هذه الصفوف وتسجّل عددها في `lookupJoin.unmatchedKeysCount`، وتظلّ قواعد فحص PDF المعتادة سارية عليها. عند منع الربط يكون رمز الخروج `2` قبل إنتاج PDF أو ZIP. استخدم `preflight` لحفظ تفاصيل فحص المدخلات دون محاولة التصدير. [قواعد الربط](roster-mapper.md#relational-lookup-join)
+
 ## Packet walkthrough / تجربة تجميع الحزم
 
 Save the following JSON as `./packet-mappings.json` in UTF-8 without a byte order mark. Each object maps PDF field names to exact headers in the shared roster. The array follows the order of the repeated `--template` arguments. Use `null` in a slot to auto-map the text and checkbox fields of that template. Omit `--mappings` to auto-map every template. Each template needs at least one mapping. Fields left out of an explicit mapping keep their original visible appearances in print.
@@ -295,6 +329,11 @@ Open `batch-diff-audit.json` for saved values and archive SHA-256 hashes. Use `b
 | `--old <pdf>` / `--new <pdf>` | The original and revised AcroForm PDFs for `diff-template`. | مسارا قالبَي AcroForm القديم والجديد في `diff-template`. |
 | `--previous <zip>` / `--next <zip>` | The previous and new PDF batch ZIPs for `diff-batch`. | مسارا أرشيفَي ZIP السابق والجديد لملفات PDF في `diff-batch`. |
 | `--roster <csv-or-xlsx>` | Source roster for `preflight`, `fill`, or `packet`. All templates in `packet` use the same roster. | جدول البيانات المصدر في `preflight` أو `fill` أو `packet` بصيغة CSV أو Excel. تستخدم جميع قوالب `packet` الجدول نفسه. |
+| `--lookup-table <csv-or-xlsx>` | Secondary lookup file for `preflight`, `fill`, or `packet`. Supply both key flags. | ملف البحث الثاني في `preflight` أو `fill` أو `packet`. مرّر خيارَي المفتاح معه. |
+| `--lookup-sheet <name>` | Exact visible worksheet in the lookup XLSX file. Defaults to its first visible worksheet. | اسم ورقة العمل الظاهرة في مصنّف البحث كما كُتب فيه. تُفتح أول ورقة ظاهرة افتراضيًا. |
+| `--join-primary-key <header>` | Exact column header in the primary roster. Required with `--lookup-table`. | عنوان عمود المفتاح حرفيًا في الجدول الأساسي. مطلوب مع `--lookup-table`. |
+| `--join-lookup-key <header>` | Exact column header in the lookup table. Required with `--lookup-table`. | عنوان عمود المفتاح حرفيًا في جدول البحث. مطلوب مع `--lookup-table`. |
+| `--allow-unmatched-lookup` | Retain unmatched primary rows with empty joined cells and count them in the preflight audit. Duplicate lookup keys still block. | يُبقي صفوف الجدول الأساسي التي لم تطابق مفتاحًا، ويترك الخلايا المضافة فارغة ويسجّل العدد في تقرير الفحص. يظلّ تكرار مفاتيح البحث سببًا لإيقاف الدفعة. |
 | `--preset <json>` | A workbench mapping preset (versions 1–15) to reuse in `preflight` or `fill`, or migrate in `diff-template`. | ملف إعدادات الربط من واجهة العمل (الإصدارات 1 إلى 15) لاستخدامه في `preflight` أو `fill`، أو ترحيله في `diff-template`. |
 | `--seal-preset <id\|json-path>` | In `fill`, use a built-in ID (`approved`, `confidential`, `draft`, `paid`, `certified-copy`) or a local version 1 seal JSON. This overrides the seal saved with `--preset`. | في `fill`، اختر معرّف ختم مضمّن (`approved` أو `confidential` أو `draft` أو `paid` أو `certified-copy`) أو مرّر ملف JSON محليًا لختم بالإصدار 1. يُستخدم هذا الختم مكان الختم المحفوظ في `--preset`. |
 | `--rename-map <json>` | Optional old-to-new field name map for `diff-template`. Requires `--preset`. | ملف JSON اختياري يربط أسماء الحقول القديمة بالجديدة في `diff-template`. يتطلّب `--preset`. |
@@ -330,7 +369,7 @@ Use a relative path beneath the current directory, such as `./inputs/template.pd
 
 ## Presets, limits and exit codes / إعدادات الربط والحدود ورموز الخروج
 
-In Fill PDFs, save a mapping preset after checking the source template and worksheet. Open **Local CLI command** beside the preset controls to copy a strict fill command. Replace the example paths and save any browser edits in the source roster before running it. Without a preset, the CLI auto-maps text and checkbox fields. To fill dropdowns or radio groups, map their columns in the workbench and pass the saved preset. The preset supplies the mapping, bundled font, minimum size, output name pattern and print settings. Mapped fields and headers must exist in the supplied files. A mismatch blocks the run.
+In Fill PDFs, save a mapping preset after checking the source template and worksheet. For a single roster, open **Local CLI command** beside the preset controls to copy a strict fill command. With a lookup attached, enter the lookup flags from the walkthrough above. Replace the example paths and save any browser edits in the source roster before running it. Without a preset, the CLI auto-maps text and checkbox fields. To fill dropdowns or radio groups, map their columns in the workbench and pass the saved preset. The preset supplies the mapping, bundled font, minimum size, output name pattern and print settings. Mapped fields and headers must exist in the supplied files. A mismatch blocks the run.
 
 في واجهة تعبئة PDF، احفظ إعدادات الربط بعد فحص القالب وورقة العمل. افتح «أمر التشغيل المحلي» بجوار أزرار الإعدادات لنسخ أمر التعبئة الصارم. استبدل مسارات المثال واحفظ تعديلات المتصفح في الجدول المصدر قبل تشغيل الأمر. تُربط حقول النص وخانات الاختيار تلقائيًا عند عدم تمرير ملف إعدادات. لتعبئة القوائم المنسدلة أو مجموعات أزرار الاختيار، اربط أعمدتها في واجهة العمل ومرّر ملف الإعدادات. يحدّد الملف ربط الحقول والخط المضمّن والحد الأدنى لحجم الخط ونمط تسمية الملفات وإعدادات الطباعة المحفوظة. يجب أن تتوفّر الحقول وعناوين الأعمدة المربوطة في الملفات المقدّمة. يتوقّف التشغيل عند عدم تطابقها.
 
@@ -381,6 +420,10 @@ The CLI writes result JSON to stdout. When `fill` is blocked, including when zer
 يخرج `diff-batch` بالرمز `0` عند اكتمال المقارنة، حتى عند وجود ملفات معدّلة أو مضافة أو محذوفة. ويخرج بالرمز `2` دون كتابة ملفات المقارنة إذا رُفض أحد الأرشيفَين أو أحد محتوياتهما. تستخدم أخطاء الوسائط أو التعامل مع الملفات الرمز `1`.
 
 ## Custody checks / التحقّق من بيان الحيازة
+
+For an active lookup join, `custody-manifest.json` in `fill` and the print-shop certificate record the original `rosterSha256` and `lookupTableSha256`. They include `sheetName` and `lookupSheetName` for XLSX sources, including the default visible worksheets. Each digest covers the entire original file. The packet manifest carries both sources under `sources.roster` and `sources.lookupTable`, each with its own `sha256` and `sheetName` for XLSX. Successful receipts record the column pair, unmatched policy, and unmatched primary-row count in `lookupJoin`. [Receipt fields](pdf-engine.md#custody-manifest)
+
+عند استخدام جدول بحث، يسجّل `custody-manifest.json` في `fill` وشهادة ما قبل الطباعة بصمتَي الملفَّين الأصليَّين في `rosterSha256` و`lookupTableSha256`. يسجّلان اسم ورقة Excel في `sheetName` واسم ورقة البحث في `lookupSheetName`، ويشمل ذلك الأوراق الظاهرة المختارة افتراضيًا. تغطّي كل بصمة الملف الأصلي كاملًا. يدرج بيان الحزم المصدرَين في `sources.roster` و`sources.lookupTable`، ولكلّ منهما `sha256` الخاص به و`sheetName` عند استخدام Excel. تسجّل البيانات الناجحة عمودَي المفتاح وسياسة الصفوف غير المطابقة وعددها في `lookupJoin`. [حقول البيان](pdf-engine.md#custody-manifest)
 
 `fill` writes an unsigned version 2 receipt with source hashes, original row numbers, and SHA-256 for the final PDF bytes. `entries` covers the editable ZIP members, `flattenedEntries` covers the flattened members, and `mergedPdfSha256` covers the merged print PDF. A grouped member records its `zipPath`. An explicit Excel sheet selection is recorded in `sheetName`. The CLI also reads earlier version 1 batch receipts. Keep a trusted copy of the receipt separately if you need to compare a delivered file later.
 

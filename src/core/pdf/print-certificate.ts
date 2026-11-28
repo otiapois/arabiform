@@ -10,7 +10,7 @@ import { key, loadPdf } from './template';
 
 export const PRINT_CERTIFICATE_FILENAME = 'print-shop-certificate.pdf';
 
-export interface PrintCertificateNames { templateName: string; rosterName: string; outputName: string }
+export interface PrintCertificateNames { templateName: string; rosterName: string; outputName: string; lookupTableName?: string }
 
 export interface PrintPreflightReceipt extends Partial<MonochromeProof> {
   sources: CustodySources;
@@ -64,12 +64,15 @@ export async function createPrintCertificate(
   }
   const inventory = embeddedFontNames(merged);
   const { monochromeProof, colorSpace, contrastRatios } = receipt;
+  const { sources } = receipt;
+  const { rosterSha256, sheetName, lookupTableSha256, lookupSheetName, lookupJoin } = sources;
   const colorMode = monochromeProof ? 'monochrome-print' : undefined;
 
   const certificate = await PDFDocument.create({ updateMetadata: false });
   certificate.setTitle('ArabiForm Print-Shop Preflight Certificate');
   // Keep exact Unicode source names in the subject even when a bundled face cannot paint them.
   certificate.setSubject(JSON.stringify({ ...names, embeddedFonts: inventory,
+    ...(lookupTableSha256 && { rosterSha256, sheetName, lookupTableSha256, lookupSheetName, lookupJoin }),
     ...(monochromeProof && { monochromeProof, colorSpace, contrastRatios }) }));
   certificate.registerFontkit(fontkit);
   const [arabic, latin] = await Promise.all([
@@ -107,7 +110,7 @@ export async function createPrintCertificate(
       color: grayscale(monochromeProof ? PRINT_GRAY.text : 0.6), thickness: 0.45 });
     top -= 13;
   };
-  const { sources, readyCount, excludedCount, exportScope, imposition, pageCount, coverPages, minimumMappedFontPt } = receipt;
+  const { readyCount, excludedCount, exportScope, imposition, pageCount, coverPages, minimumMappedFontPt } = receipt;
   try {
     paired('ArabiForm', 'شهادة فحص المطبعة', 21, 8);
     paired('Print-Shop Preflight Certificate', 'فحص محلي للملف الجاهز للطباعة', 14);
@@ -116,13 +119,15 @@ export async function createPrintCertificate(
     paired('Mapped text ink-fit preflight', 'فحص احتواء حبر النص في الحقول المعينة', 10);
     paired('Artwork, trim and press output excluded', 'لا يشمل الرسم أو القص أو ناتج المطبعة', 9);
     divider();
-    for (const [en, ar, filename, digest] of [
+    for (const [en, ar, filename, digest, worksheet] of [
       ['Source template', 'قالب المصدر', names.templateName, sources.templateSha256],
-      ['Source roster', 'القائمة المصدرية', names.rosterName, sources.rosterSha256],
+      ['Source roster', 'القائمة المصدرية', names.rosterName, rosterSha256, lookupTableSha256 ? sheetName : undefined],
+      ...(lookupTableSha256 ? [['Source lookup table', 'جدول البحث المصدري', names.lookupTableName, lookupTableSha256, lookupSheetName] as const] : []),
       ['Print-ready PDF', 'الملف الجاهز للطباعة', names.outputName, receipt.mergedPdfSha256],
     ] as const) {
       paired(en, ar, 11);
-      value(filename, 11, 'filename', '[Filename cannot be displayed]');
+      if (filename !== undefined) value(filename, 11, 'filename', '[Filename cannot be displayed]');
+      if (worksheet !== undefined) value(`Worksheet ${worksheet}`, 9, 'filename', '[Worksheet name cannot be displayed]');
       value(`SHA-256 ${digest}`, 10);
       top -= 9;
     }

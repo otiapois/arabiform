@@ -2,6 +2,7 @@ import type { FieldDiagnostic } from '../pdf';
 import type { FontBytes } from '../pdf/shaping';
 import type { ColorMode, MonochromeProof } from '../pdf/monochrome';
 import type { RosterWarning } from '../roster';
+import type { LookupIssue, LookupJoinAudit, LookupJoinOptions, LookupRosterInput } from '../roster/lookup-join';
 
 export interface PacketTemplate {
   bytes: Uint8Array | ArrayBuffer;
@@ -12,7 +13,8 @@ export interface PacketTemplate {
 
 export interface PacketInput {
   templates: readonly PacketTemplate[];
-  roster: { bytes: Uint8Array | ArrayBuffer; name: string; sheetName?: string };
+  roster: LookupRosterInput;
+  lookup?: LookupRosterInput & LookupJoinOptions;
   fonts: FontBytes;
   groupByColumn?: string;
   filenamePattern?: string;
@@ -59,9 +61,11 @@ export interface PacketManifest extends Partial<MonochromeProof> {
   sources: {
     templates: (PacketFingerprint & { templateIndex: number; name: string; title: string; pageCount: number })[];
     roster: PacketFingerprint & { name: string; sheetName?: string };
+    lookupTable?: PacketFingerprint & { name: string; sheetName?: string };
   };
   outputs: (PacketFingerprint & { rowNumber: number; filename: string; path: string; pageCount: number; documents: PacketDocument[] })[];
   groupByColumn?: string;
+  lookupJoin?: LookupJoinAudit;
 }
 
 export interface PacketOutput {
@@ -71,5 +75,6 @@ export interface PacketOutput {
 }
 
 export type PacketPreflightResult =
-  | { status: 'blocked'; issues: PacketIssue[] }
-  | { status: 'checked'; rows: PacketRow[]; ready: number; flagged: number; assemble: (options?: PacketRunOptions) => Promise<PacketOutput> };
+  | { status: 'blocked'; issues: PacketIssue[]; lookupJoin?: LookupJoinAudit; lookupIssues?: LookupIssue[] }
+  | { status: 'checked'; rows: PacketRow[]; ready: number; flagged: number; lookupJoin?: LookupJoinAudit; lookupIssues?: LookupIssue[];
+    assemble: (options?: PacketRunOptions) => Promise<PacketOutput> };

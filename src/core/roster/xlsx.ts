@@ -192,7 +192,7 @@ export function inspectWorkbook(
           }
           return [column, value];
         }));
-        return { values, warnings };
+        return { values, warnings, sourceRowNumber: sourceRow };
       }) };
     };
     return {

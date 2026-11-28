@@ -71,7 +71,7 @@ export default function Hygiene({ desk, arabic }: { desk: ReturnType<typeof useW
     columns: [], normalizeSpaces: true, find: '', replace: '', matchCase: true,
   });
   const [notice, setNotice] = useState<{ kind: 'applied' | 'undone'; revision: number }>();
-  const sheet = desk.sheet!;
+  const sheet = desk.primarySheet!;
   const preview = useMemo(() => expanded && operation.columns.length
     ? engine?.previewRosterHygiene({ ...sheet, rows: desk.rows }, operation) : undefined,
   [engine, expanded, operation, sheet, desk.rows]);

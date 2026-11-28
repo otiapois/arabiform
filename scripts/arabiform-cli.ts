@@ -98,30 +98,33 @@ async function loadJob(command: Exclude<CliCommand, { mode: 'help' }>, date: str
       renameMapJson: renameMapBytes ? utf8.decode(renameMapBytes) : undefined } };
   }
   if (command.mode === 'packet') {
-    const { outDir, templates, roster, mappings, sheet, groupBy, cover, monochromePrint } = command;
+    const { outDir, templates, roster, mappings, sheet, groupBy, cover, monochromePrint, lookup } = command;
     nativePath(outDir);
-    const [templateFiles, rosterBytes, fonts, mappingsBytes] = await Promise.all([
-      readPdfFiles(templates), readLocal(roster), loadFonts(), mappings && readLocal(mappings),
+    const [templateFiles, rosterBytes, fonts, mappingsBytes, lookupBytes] = await Promise.all([
+      readPdfFiles(templates), readLocal(roster), loadFonts(), mappings && readLocal(mappings), lookup && readLocal(lookup.name),
     ]);
     return { outDir, job: { mode: 'packet',
       input: { templates: templateFiles.map(({ filename, bytes }) => ({ name: filename, bytes })),
         roster: { name: basename(roster), bytes: rosterBytes, sheetName: sheet },
+        ...(lookup && lookupBytes && { lookup: { ...lookup, name: basename(lookup.name), bytes: lookupBytes } }),
         fonts, groupByColumn: groupBy, includeCover: cover, localDate: date,
         ...(monochromePrint && { colorMode: 'monochrome-print' }) },
       mappingsJson: mappingsBytes ? new TextDecoder('utf-8', { fatal: true }).decode(mappingsBytes) : undefined,
     } };
   }
   if (command.mode === 'preflight' || command.mode === 'fill') {
-    const { template, roster, preset, outDir } = command.files;
+    const { template, roster, preset, outDir, lookup } = command.files;
     // Validate platform-specific path spelling even when a strict job will emit no files.
     nativePath(outDir);
     const seal = command.mode === 'fill' ? command.sealPreset : undefined;
-    const [templateBytes, rosterBytes, fonts, presetBytes, sealPresetJson] = await Promise.all([
+    const [templateBytes, rosterBytes, fonts, presetBytes, sealPresetJson, lookupBytes] = await Promise.all([
       readLocal(template), readLocal(roster), loadFonts(), preset && readLocal(preset),
       seal && 'path' in seal ? readSealPresetFile(seal.path) : undefined,
+      lookup && readLocal(lookup.name),
     ]);
     return { outDir, job: { mode: command.mode, command, sources: {
       template: templateBytes, roster: rosterBytes, templateName: basename(template), rosterName: basename(roster),
+      ...(lookup && lookupBytes && { lookup: { name: basename(lookup.name), bytes: lookupBytes } }),
       presetJson: presetBytes ? new TextDecoder('utf-8', { fatal: true }).decode(presetBytes) : undefined, sealPresetJson, fonts, date,
     } } };
   }

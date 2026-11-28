@@ -23,6 +23,7 @@ import type { FillTemplate, FlatSource, MigratedTemplate } from './fill-template
 import type { FontMode, restorePresetSettings } from './presets';
 import { errorCode, saveDownload } from './resources';
 import type { CellState, RosterSource } from './roster-source';
+import type { LoadedLookup, LookupAttachment } from './lookup-source';
 import type { planReviewOutput } from './RedactedReview';
 
 type PdfEngine = typeof import('../core/pdf');
@@ -45,7 +46,7 @@ const samplePatterns = {
 };
 export type SampleWorkflow = keyof typeof samplePatterns;
 export const sampleWorkflows = Object.keys(samplePatterns) as SampleWorkflow[];
-export type FillSample = SampleWorkflow | 'conditional' | 'payroll';
+export type FillSample = SampleWorkflow | 'conditional' | 'payroll' | 'lookup';
 
 type CustomFont = { status: 'loading' } | { status: 'invalid'; maxMiB?: number } | {
   status: 'ready'; family: string; bytes: Uint8Array;
@@ -71,10 +72,11 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
   const [template, setTemplate] = useState<FillTemplate>();
   const [flatSource, setFlatSource] = useState<FlatSource>();
   const [roster, setRoster] = useState<RosterSource>();
+  const [lookup, setLookup] = useState<LookupAttachment>();
   const [sample, setSample] = useState<{ workflow: FillSample; notice: string }>();
   const [busy, setBusy] = useState({ pdf: false, roster: false });
   const [errors, setErrors] = useState<{ pdf?: string; roster?: string }>({});
-  const request = useRef({ pdf: 0, roster: 0, preset: 0, customFont: 0, draft: 0 });
+  const request = useRef({ pdf: 0, roster: 0, lookup: 0, preset: 0, customFont: 0, draft: 0 });
   const [mappingSettings, setMappingSettings] = useState<MappingSettings>({
     fromPreset: false, values: {},
   });
@@ -82,7 +84,7 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
   const [conditionalRules, setConditionalRules] = useState(emptyRules);
   const [schemaRules, setSchemaRules] = useState(emptySchema);
   const [cellState, setCellState] = useState<CellState>({ edits: {}, hygiene: [], revision: 0 });
-  const { edits, hygiene, undo, undoExpired, revision: cellRevision } = cellState;
+  const { edits: storedEdits, hygiene, undo, undoExpired, revision: cellRevision } = cellState;
   const [selected, setSelected] = useState(0);
   const [requestedPage, setRequestedPage] = useState<number>();
   const [fieldSelection, setFieldSelection] = useState<FieldSelection>();
@@ -108,7 +110,14 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
   const [presetCodec, setPresetCodec] = useState<typeof import('./presets')>();
   const [publication, publishBatch] = useState<BatchPublication>();
 
-  const sheet = roster?.sheet;
+  const primarySheet = lookup && roster?.lookupPrimary ? roster.lookupPrimary.sheet : roster?.sheet;
+  const ordinaryPositions = lookup ? undefined : roster?.lookupPrimary?.ordinaryPositions;
+  const edits = useMemo(() => ordinaryPositions ? roster!.views.projectEdits(storedEdits, ordinaryPositions) : storedEdits,
+    [roster, storedEdits, ordinaryPositions]);
+  const joined = useMemo(() => lookup?.status === 'loaded' ? lookup.source.evaluate(lookup, primarySheet, edits) : undefined,
+    [lookup, primarySheet, edits]);
+  const sheet = joined?.result.status === 'ready' ? joined.result.sheet : primarySheet;
+  const lookupInput = joined?.input;
   const templateFields = template?.info.fields ?? emptyFields;
   const fields = useMemo(() => templateFields.filter((field) =>
     !field.readOnly && (field.kind === 'text' || field.kind === 'checkbox' || Boolean(field.choices?.length))),
@@ -137,8 +146,8 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
   }, [review, mapping, virtualMappings]);
   const protectedColumns = useMemo(() => maskPolicies && review?.sourceColumns(maskPolicies,
     Object.entries(mapping), conditionalRules), [review, maskPolicies, mapping, conditionalRules]);
-  const rows = useMemo(() => sheet && roster ? roster.views.effectiveRows(sheet.rows, mapping, edits, conditionalRules, schemaRules) : emptyRows,
-    [sheet, roster, mapping, edits, conditionalRules, schemaRules]);
+  const rows = useMemo(() => sheet && roster ? roster.views.effectiveRows(sheet.rows, mapping, edits, conditionalRules, schemaRules,
+    lookupInput?.primaryKeyColumn) : emptyRows, [sheet, roster, mapping, edits, conditionalRules, schemaRules, lookupInput]);
   const presetWarnings = useMemo(() => mappingSettings.fromPreset
     ? presetCodec?.presetMismatches(mappingSettings.values, pattern, template ? fields.map(({ name }) => name) : undefined,
       sheet?.headers, mappingSettings.virtual, template ? fields.filter(({ kind }) => kind === 'text').map(({ name }) => name) : undefined,
@@ -157,15 +166,16 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
     template && !roster.virtual.validateVirtualTemplate(column, template)));
   const hasMapping = conditionalRules.length > 0 || Object.keys(virtualMappings).length > 0 || fields.some((field) => Boolean(mapping[field.name]));
   const fontBlocked = customFont?.status === 'loading' || customFont?.status === 'invalid';
-  const batch = useMemo(() => template && roster && rows.length && (hasMapping || schemaRules.length) && !fontBlocked && !virtualTemplateBlocked
+  const batch = useMemo(() => template && roster && rows.length && (!lookup || lookupInput) && (hasMapping || schemaRules.length) && !fontBlocked && !virtualTemplateBlocked
     ? { template: template.bytes, templateName: template.name, roster: roster.bytes, rosterName: roster.name,
-      sheetName: roster.explicitSheet ? roster.sheetName : undefined,
+      sheetName: lookupInput || roster.explicitSheet ? roster.sheetName : undefined,
+      ...(lookupInput && lookup?.status === 'loaded' && { lookup: lookupInput, lookupTableName: lookup.source.name }),
       rows, mapping, virtualMappings, localDate: roster.localDate,
       resolveVirtualMapping: roster.virtual.resolveVirtualMapping, alignOverrides, fieldTypography, maskPolicies, minFontSize, font,
       customFont: customFont?.status === 'ready' ? customFont.bytes : undefined,
       conditional: conditionalRules.length ? { rules: conditionalRules, columns: sheet!.headers } : undefined,
       schema: schemaRules.length ? { rules: schemaRules, columns: sheet!.headers } : undefined }
-    : null, [template, roster, rows, mapping, virtualMappings, alignOverrides, fieldTypography, maskPolicies, minFontSize, font, customFont, hasMapping, fontBlocked, virtualTemplateBlocked, conditionalRules, schemaRules, sheet]);
+    : null, [template, roster, lookup, lookupInput, rows, mapping, virtualMappings, alignOverrides, fieldTypography, maskPolicies, minFontSize, font, customFont, hasMapping, fontBlocked, virtualTemplateBlocked, conditionalRules, schemaRules, sheet]);
   const reviewOutput = protectedColumns && review?.planOutput(protectedColumns, pattern, groupByColumn, qrStamp);
   const plannedPattern = reviewOutput?.pattern ?? pattern;
   const groupProtected = Boolean(reviewOutput?.groupProtected);
@@ -289,6 +299,7 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
     const openedAt = new Date();
     invalidate(true);
     setRoster(undefined);
+    resetPrimaryKey();
     setSample(undefined);
     resetRows(!roster);
     setErrors((current) => ({ ...current, roster: undefined }));
@@ -308,6 +319,7 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
     const selectedSample = workflow ?? 'workshop';
     const pdfId = ++request.current.pdf;
     const rosterId = ++request.current.roster;
+    const lookupId = ++request.current.lookup;
     const openedAt = new Date();
     const presetId = ++request.current.preset;
     invalidate(true);
@@ -321,7 +333,7 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
       setCustomFont(undefined);
       setMinFontSize(8);
       setFont('auto');
-      if (workflow !== 'payroll') setPattern(samplePatterns[workflow === 'conditional' ? 'clinic' : workflow]);
+      if (workflow !== 'payroll' && workflow !== 'lookup') setPattern(samplePatterns[workflow === 'conditional' ? 'clinic' : workflow]);
       setFlattenZip(false);
       setColorMode('color');
       setGroupByColumn(null);
@@ -340,15 +352,17 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
     setFlatSource(undefined);
     setFieldSelection(undefined);
     setRoster(undefined);
+    setLookup(undefined);
     setSample(undefined);
     setErrors({});
     setBusy({ pdf: true, roster: true });
     try {
       const { loadSampleWorkflow } = await import('./workflow-loader');
-      const { template, roster, notice, rules, restoredSettings } = await loadSampleWorkflow(selectedSample, openedAt, locale);
+      const { template, roster, notice, rules, restoredSettings, lookup: sampleLookup } = await loadSampleWorkflow(selectedSample, openedAt, locale);
       if (request.current.pdf === pdfId) setTemplate(template);
       if (request.current.roster === rosterId) setRoster(roster);
       if (request.current.pdf === pdfId && request.current.roster === rosterId) {
+        if (request.current.lookup === lookupId) setLookup(sampleLookup);
         setSample({ workflow: selectedSample, notice });
         if (request.current.preset === presetId) {
           if (rules) setConditionalRules(rules);
@@ -370,8 +384,31 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
     invalidate(true);
     request.current.preset++;
     resetRows(true);
+    resetPrimaryKey();
     setFieldSelection(undefined);
     setRoster({ ...roster, ...roster.workbook.select(name), explicitSheet: true, remapMissing: true });
+  }
+
+  function resetPrimaryKey() {
+    setLookup((current) => current?.status === 'loaded'
+      ? { ...current, primaryKeyColumn: '', unmatchedPolicy: 'block-unmatched' } : current);
+  }
+
+  function changeLookup(next: LookupAttachment | undefined) {
+    request.current.draft++;
+    invalidate(true);
+    if (roster?.lookupPrimary && Boolean(lookup) !== Boolean(next)) {
+      const projected = roster.views.projectSelection(roster.lookupPrimary.ordinaryPositions, Boolean(next), selected, rowSelection);
+      setSelected(projected.selected);
+      setRowSelection(projected.rowSelection);
+    }
+    setLookup(next);
+  }
+
+  function beginLookup(name: string) {
+    const id = ++request.current.lookup;
+    changeLookup({ status: 'loading', name });
+    return (loaded: LookupAttachment) => { if (id === request.current.lookup) setLookup(loaded); };
   }
 
   function changeMapping(field: string, column: string) {
@@ -438,21 +475,21 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
   }
 
   function editCell(row: number, column: string, value: string) {
-    if (!roster) return;
+    if (!roster?.sheet?.headers.includes(column)) return;
     recheck();
-    setCellState((current) => roster.views.editCell(current, row, column, value));
+    setCellState((current) => roster.views.editCell(current, ordinaryPositions?.[row] ?? row, column, value));
   }
 
   function restoreRowEdit(row: number, original: Record<string, string> | undefined) {
     if (!roster || edits[row] === original) return;
     recheck();
-    setCellState((current) => roster.views.restoreRowEdit(current, row, original));
+    setCellState((current) => roster.views.restoreRowEdit(current, ordinaryPositions?.[row] ?? row, original));
   }
 
   function applyHygiene(operation: HygieneOperation, preview: HygienePreview) {
     if (!roster || !preview.affectedCells || exportLocked()) return;
     recheck();
-    setCellState((current) => roster.views.applyHygiene(current, operation, preview));
+    setCellState((current) => roster.views.applyHygiene(current, operation, preview, ordinaryPositions));
   }
 
   function undoHygiene() {
@@ -577,11 +614,17 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
     setPresetError(false);
     setPresetCodec(codec);
     restoreSettings(codec.restorePresetSettings(draft.settings));
-    setCellState((current) => ({ edits: draft.edits, hygiene: draft.hygiene, revision: current.revision + 1 }));
+    const draftEdits = ordinaryPositions ? roster!.views.projectEdits(draft.edits, ordinaryPositions, true) : draft.edits;
+    setCellState((current) => ({ edits: draftEdits, hygiene: draft.hygiene, revision: current.revision + 1 }));
   }
 
   return {
     template, flatSource, roster, sample, busy, errors, sheet, rows, templateFields, fields, mapping, alignOverrides, changeAlignment,
+    primarySheet, lookup, lookupResult: joined?.result, beginLookup,
+    changeLookupSettings: (settings: Partial<Omit<LoadedLookup, 'status'>>) => {
+      if (lookup?.status === 'loaded') changeLookup({ ...lookup, ...settings });
+    },
+    removeLookup: () => { request.current.lookup++; changeLookup(undefined); },
     fieldTypography, changeFieldTypography, maskPolicies, changeMaskPolicy, protectedColumns,
     reviewFilenameFallback: plannedPattern !== pattern, groupProtected, qrProtected,
     approvalSeal, changeApprovalSeal: changeOutput((value: ApprovalSealSettings | null, valid: boolean) => setApprovalSeal({ value, valid })),

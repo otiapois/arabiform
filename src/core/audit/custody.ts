@@ -1,11 +1,21 @@
 import type { ExportScope } from '../worker/row-selection';
 import type { MonochromeProof } from '../pdf/monochrome';
 import type { CustodyQrRecord } from '../custody/records';
+import { lookupJoinAudit, type LookupJoinAudit, type LookupJoinOptions } from '../roster/lookup-join';
 
 export interface CustodySources {
   templateSha256: string;
   rosterSha256: string;
   sheetName?: string;
+  lookupTableSha256?: string;
+  lookupSheetName?: string;
+  lookupJoin?: LookupJoinAudit;
+}
+
+export interface CustodyLookupInput extends LookupJoinOptions {
+  bytes: Uint8Array | ArrayBuffer;
+  sheetName?: string;
+  unmatchedKeysCount: number;
 }
 
 export interface CustodyEntry {
@@ -50,13 +60,16 @@ export async function sha256(bytes: Uint8Array | ArrayBuffer): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-export async function hashCustodySources(template: Uint8Array | ArrayBuffer, roster: Uint8Array | ArrayBuffer, sheetName?: string): Promise<CustodySources> {
-  const [templateSha256, rosterSha256] = await Promise.all([sha256(template), sha256(roster)]);
-  return { templateSha256, rosterSha256, ...(sheetName !== undefined && { sheetName }) };
+export async function hashCustodySources(template: Uint8Array | ArrayBuffer, roster: Uint8Array | ArrayBuffer, sheetName?: string,
+  lookup?: CustodyLookupInput): Promise<CustodySources> {
+  const [templateSha256, rosterSha256, lookupTableSha256] = await Promise.all([sha256(template), sha256(roster), lookup && sha256(lookup.bytes)]);
+  return { templateSha256, rosterSha256, ...(sheetName !== undefined && { sheetName }),
+    ...(lookup && { lookupTableSha256, ...(lookup.sheetName !== undefined && { lookupSheetName: lookup.sheetName }),
+      lookupJoin: lookupJoinAudit(lookup, lookup.unmatchedKeysCount) }) };
 }
 
 export function createCustodyManifest(
-  { templateSha256, rosterSha256, sheetName }: CustodySources,
+  { templateSha256, rosterSha256, sheetName, lookupTableSha256, lookupSheetName, lookupJoin }: CustodySources,
   { entries, flattenedEntries, mergedPdfSha256, groupByColumn, groups, qrRecords, redactedFields, attachmentVariant,
     monochromeProof, colorSpace, contrastRatios }: CustodyOutputs = {},
   scope?: ExportScope,
@@ -64,6 +77,7 @@ export function createCustodyManifest(
   const manifest: CustodyManifest = {
     version: flattenedEntries && attachmentVariant === undefined ? 2 : 1, templateSha256, rosterSha256,
     ...(sheetName !== undefined && { sheetName }),
+    ...(lookupTableSha256 !== undefined && { lookupTableSha256, lookupSheetName, lookupJoin }),
     ...(monochromeProof && { monochromeProof, colorSpace, contrastRatios }),
     ...(scope && { exportScope: scope.exportScope, selectedRowNumbers: scope.selectedRowNumbers }),
     ...(redactedFields?.length && { redactedReview: true, redactedFields: [...new Set(redactedFields)] }),

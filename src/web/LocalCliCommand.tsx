@@ -15,6 +15,7 @@ const en = {
   copy: 'Copy command',
   copied: 'Command copied.',
   copyFailed: 'Clipboard unavailable. The command is selected for manual copying.',
+  lookup: 'A lookup table is attached. Run the local CLI with both sources, both key columns, and any selected worksheets.',
 };
 
 const ar: typeof en = {
@@ -30,6 +31,7 @@ const ar: typeof en = {
   copy: 'انسخ الأمر',
   copied: 'تم نسخ الأمر.',
   copyFailed: 'تعذّر الوصول إلى الحافظة. حُدّد نص الأمر لنسخه يدويًا.',
+  lookup: 'جدول البحث مرفق. عند تشغيل سطر الأوامر، حدّد الملفين وعمودي المفتاح وأوراق العمل التي اخترتها.',
 };
 
 function nameArgument(flag: '--sheet' | '--group-by', value: string): string {
@@ -70,6 +72,8 @@ export default function LocalCliCommand({ desk, arabic }: { desk: ReturnType<typ
       setNotice({ command, text: labels.copyFailed });
     }
   }
+
+  if (desk.lookup) return <p className="quiet cli-command-content" role="status">{labels.lookup}</p>;
 
   return (
     <div className="cli-command-content">

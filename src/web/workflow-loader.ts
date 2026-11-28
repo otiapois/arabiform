@@ -5,6 +5,7 @@ import type { FillSample, SampleWorkflow } from './useWorkbench';
 import { inspectFillTemplate, type FillTemplate } from './fill-template-source';
 import type { restorePresetSettings } from './presets';
 import type { RosterSource } from './roster-source';
+import type { LookupAttachment } from './lookup-source';
 
 // The sample-* chunks contain individual fixture bytes; this module only selects one of them.
 const samples = {
@@ -24,11 +25,16 @@ type LoadedSample = {
   template: FillTemplate;
   roster: RosterSource;
   notice: string;
+  lookup?: LookupAttachment;
   rules?: ConditionalFieldRule[];
   restoredSettings?: ReturnType<typeof restorePresetSettings>;
 };
 
 export async function loadSampleWorkflow(workflow: FillSample, openedAt: Date, locale: 'en' | 'ar'): Promise<LoadedSample> {
+  if (workflow === 'lookup') {
+    const { loadLookupDemo } = await import('./lookup-demo');
+    return loadLookupDemo(openedAt, locale);
+  }
   if (workflow === 'payroll') {
     const { loadPayrollDemo } = await import('./payroll-demo');
     return loadPayrollDemo(openedAt, locale);

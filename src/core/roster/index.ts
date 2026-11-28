@@ -10,11 +10,13 @@ export interface RosterWarning {
   code: RosterWarningCode;
   source: { row: number; column: string };
   formulaHasCachedValue?: boolean;
+  sourceTable?: 'lookup';
 }
 
 export interface RosterRow {
   values: Record<string, string>;
   warnings: RosterWarning[];
+  sourceRowNumber?: number;
 }
 
 export interface RosterSheet {
@@ -69,7 +71,10 @@ export function inspectRosterWorkbook(input: Uint8Array | ArrayBuffer): RosterWo
   return inspectWorkbook(input instanceof Uint8Array ? input : new Uint8Array(input), rosterHeaders, aliasGroups, normalize);
 }
 
-export async function readRoster(input: Uint8Array | ArrayBuffer, filename: string, options?: { sheetName?: string }): Promise<Roster> {
+export async function readRoster(input: Uint8Array | ArrayBuffer, filename: string, options?: {
+  sheetName?: string;
+  preserveExplicitEmptyRows?: boolean;
+}): Promise<Roster> {
   if (/\.xlsx$/i.test(filename)) {
     const workbook = inspectRosterWorkbook(input);
     return { sheets: options?.sheetName === undefined
@@ -77,13 +82,31 @@ export async function readRoster(input: Uint8Array | ArrayBuffer, filename: stri
   }
   if (!/\.csv$/i.test(filename)) throw new Error('unsupported-roster');
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
-  const parsed = Papa.parse<string[]>(decodeCsv(bytes), { dynamicTyping: false, skipEmptyLines: true });
-  // Papa reports delimiter uncertainty for legitimate single-column CSVs.
-  if (parsed.errors.some((error) => error.code !== 'UndetectableDelimiter')) throw new Error('invalid-csv');
-  const [first, ...data] = parsed.data;
-  const headers = rosterHeaders(first ?? []);
-  if (data.some((row) => row.length > headers.length)) throw new Error('invalid-csv');
-  const rows = data.map((row) => ({ values: Object.fromEntries(headers.map((header, column) => [header, row[column] ?? ''])), warnings: [] }));
+  const source = decodeCsv(bytes);
+  // Papa ignores the first BOM and reports record offsets in that same string.
+  const csv = source.replace(/^\uFEFF/, '');
+  const dialect = Papa.parse<string[]>(source, { preview: 1, skipEmptyLines: true }).meta;
+  const rows: RosterRow[] = [];
+  let headers: string[] | undefined;
+  let cursor = 0;
+  let line = 1;
+  Papa.parse<string[]>(source, { delimiter: dialect.delimiter, newline: dialect.linebreak as '\r' | '\n' | '\r\n', dynamicTyping: false,
+    step({ data, errors, meta }) {
+      if (errors.length) throw new Error('invalid-csv');
+      const record = csv.slice(cursor, meta.cursor);
+      const sourceRowNumber = line;
+      cursor = meta.cursor;
+      line += record.match(/\r\n|\r|\n/g)?.length ?? 0;
+      if (data.length === 1 && data[0] === '' && !(headers && options?.preserveExplicitEmptyRows && record.startsWith('"'))) return;
+      if (!headers) {
+        headers = rosterHeaders(data);
+        return;
+      }
+      if (data.length > headers.length) throw new Error('invalid-csv');
+      rows.push({ values: Object.fromEntries(headers.map((header, column) => [header, data[column] ?? ''])), warnings: [], sourceRowNumber });
+    },
+  });
+  if (!headers) throw new Error('invalid-roster-headers');
   return { sheets: [{ name: 'CSV', headers, rows }] };
 }
 

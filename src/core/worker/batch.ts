@@ -19,7 +19,7 @@ import { resolveRowSelection } from './row-selection';
 export const BATCH_CHUNK_SIZE = 25;
 type ProgressListener = (progress: BatchProgress) => void;
 
-type RowInputs = Omit<BatchInput, 'roster' | 'sheetName'>;
+type RowInputs = Omit<BatchInput, 'roster' | 'sheetName' | 'lookup'>;
 
 async function preflightBatch(input: RowInputs, progress: (completed: number, total: number) => void) {
   const { rows, template, options, conditional, schema } = input;
@@ -78,10 +78,11 @@ export function createBatchProcessor() {
     if (phase === 'preflight') {
       if (preflightStarted) throw new Error('batch-already-started');
       preflightStarted = true;
-      const { roster, sheetName, ...input } = command.input;
+      const { roster, sheetName, lookup, ...input } = command.input;
+      if (lookup && lookup.unmatchedKeysCount > 0 && lookup.unmatchedPolicy !== 'allow-blank') throw new Error('unmatched-primary-key');
       const { renderRows, ...preflight } = await preflightBatch(input, progress);
-      const custody = await hashCustodySources(input.template, roster, sheetName);
-      const checked = { ...preflight, custody };
+      const custody = await hashCustodySources(input.template, roster, sheetName, lookup);
+      const checked = { ...preflight, custody, ...(custody.lookupJoin && { lookupJoin: custody.lookupJoin }) };
       retained = { input: { template: input.template, options: input.options, rows: renderRows,
         localDate: input.localDate ?? localVirtualDate(new Date()) }, checked };
       return checked;

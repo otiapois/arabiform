@@ -37,6 +37,7 @@ const en = {
   missingFields: 'Missing or read-only PDF fields',
   missingColumns: 'Missing roster columns',
   virtualGroup: 'Virtual columns (computed locally)',
+  lookupGroup: 'Lookup columns (joined locally)',
   virtualTemplate: 'Text around the value (optional)',
   virtualTemplateHelp: 'Leave blank for the value alone. Include {token} once to add text around it.',
   virtualTemplateError: 'Use {token} exactly once and remove any other tokens.',
@@ -65,6 +66,7 @@ const ar: typeof en = {
   missingFields: 'حقول PDF مفقودة أو للقراءة فقط',
   missingColumns: 'أعمدة مفقودة في الجدول',
   virtualGroup: 'أعمدة افتراضية (تُحسب محليًا)',
+  lookupGroup: 'أعمدة جدول البحث (مرتبطة محليًا)',
   virtualTemplate: 'نص حول القيمة (اختياري)',
   virtualTemplateHelp: 'اتركه فارغًا لإدراج القيمة وحدها. أضف {token} مرة واحدة لإحاطة القيمة بنص.',
   virtualTemplateError: 'استخدم {token} مرة واحدة فقط واحذف أي رموز أخرى.',
@@ -124,9 +126,11 @@ export default function MappingRows({ desk, language }: {
   const rows = useRef<HTMLDivElement>(null);
   const focusingFromCanvas = useRef(false);
   const selection = desk.fieldSelection;
-  const headers = desk.sheet?.headers;
+  const headers = desk.roster?.sheet?.headers;
+  const joinedColumns = desk.lookupResult?.status === 'ready' ? desk.lookupResult.joinedColumns : undefined;
+  const effectiveHeaders = desk.sheet?.headers;
   let virtualPrefix = '@';
-  while (headers?.some((header) => VIRTUAL_COLUMNS.some((id) => header === virtualPrefix + id))) virtualPrefix += '@';
+  while (effectiveHeaders?.some((header) => VIRTUAL_COLUMNS.some((id) => header === virtualPrefix + id))) virtualPrefix += '@';
   const virtualOptions = new Map(VIRTUAL_COLUMNS.map((id) => [virtualPrefix + id, id]));
 
   useEffect(() => {
@@ -190,6 +194,9 @@ export default function MappingRows({ desk, language }: {
                     onChange={(event) => choose(event.currentTarget.value)}>
                     <option value="">{copy.unmapped}</option>
                     {headers?.map((column) => <option key={column} value={column}>{column}</option>)}
+                    {!!joinedColumns?.length && <optgroup label={copy.lookupGroup}>
+                      {joinedColumns.map(({ column }) => <option key={column} value={column}>{column}</option>)}
+                    </optgroup>}
                     {field.kind === 'text' && <optgroup label={copy.virtualGroup}>
                       {Array.from(virtualOptions, ([value, id]) => (
                         <option key={id} value={value} data-virtual-column={id}>{copy.virtualLabels[id]}</option>

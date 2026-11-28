@@ -10,7 +10,7 @@ describe('roster ingest', () => {
     expect(workbook.sheetNames).toEqual(['Summary', 'Roster_AR']);
     expect(workbook.readSheet()).toEqual({
       name: 'Summary', headers: ['Topic', 'Value'], rows: [
-        { values: { Topic: 'Synthetic Sample', Value: 'Open Roster_AR for the print rows' }, warnings: [] },
+        { values: { Topic: 'Synthetic Sample', Value: 'Open Roster_AR for the print rows' }, warnings: [], sourceRowNumber: 2 },
       ],
     });
     const roster = workbook.readSheet('Roster_AR');
@@ -77,9 +77,9 @@ describe('roster ingest', () => {
     const xlsx = zipSync(Object.fromEntries(Object.entries(parts).map(([name, xml]) => [name, strToU8(xml)])));
     const { sheets: [sheet] } = await readRoster(xlsx, 'roster.xlsx');
     expect(sheet!.rows).toEqual([
-      { values: { ID: '00007', Name: 'بَنِي يَمَن\n&#10;' }, warnings: [] },
-      { values: { ID: '123', Name: '' }, warnings: [{ column: 'ID', source: { row: 3, column: 'A' }, code: 'excel-numeric-identifier-warning' }] },
-      { values: { ID: '1.23457E+11', Name: '' }, warnings: [{ column: 'ID', source: { row: 4, column: 'A' }, code: 'excel-scientific-notation-warning' }] },
+      { values: { ID: '00007', Name: 'بَنِي يَمَن\n&#10;' }, warnings: [], sourceRowNumber: 2 },
+      { values: { ID: '123', Name: '' }, warnings: [{ column: 'ID', source: { row: 3, column: 'A' }, code: 'excel-numeric-identifier-warning' }], sourceRowNumber: 3 },
+      { values: { ID: '1.23457E+11', Name: '' }, warnings: [{ column: 'ID', source: { row: 4, column: 'A' }, code: 'excel-scientific-notation-warning' }], sourceRowNumber: 4 },
     ]);
   });
 
@@ -92,12 +92,12 @@ describe('roster ingest', () => {
     const xlsx = zipSync(Object.fromEntries(Object.entries(parts).map(([name, xml]) => [name, strToU8(xml)])));
     const { sheets: [sheet] } = await readRoster(xlsx, 'consent.xlsx');
     expect(sheet!.rows).toEqual([
-      { values: { ID: '1.23457E+11', Approval: '0' }, warnings: [
+      { values: { ID: '1.23457E+11', Approval: '0' }, sourceRowNumber: 8, warnings: [
         { column: 'ID', source: { row: 8, column: 'A' }, code: 'excel-scientific-notation-warning' },
         { column: 'ID', source: { row: 8, column: 'A' }, code: 'excel-formula-warning', formulaHasCachedValue: true },
         { column: 'Approval', source: { row: 8, column: 'B' }, code: 'excel-formula-warning', formulaHasCachedValue: true },
       ] },
-      { values: { ID: '', Approval: '' }, warnings: [
+      { values: { ID: '', Approval: '' }, sourceRowNumber: 12, warnings: [
         { column: 'Approval', source: { row: 12, column: 'B' }, code: 'excel-formula-warning', formulaHasCachedValue: false },
       ] },
     ]);

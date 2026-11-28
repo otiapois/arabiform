@@ -205,7 +205,8 @@ function planMergeCover(
     const valueWidth = panelWidth - labelWidth - 10;
     const { fonts, minFontSize = DEFAULT_MIN_FONT_SIZE, preferredFont = 'auto', customFont } = preflight;
     const footer = custody && layout(
-      `Template SHA-256 ${custody.templateSha256.slice(0, CUSTODY_PREFIX_LENGTH)}   ·   Roster SHA-256 ${custody.rosterSha256.slice(0, CUSTODY_PREFIX_LENGTH)}`,
+      `Template SHA-256 ${custody.templateSha256.slice(0, CUSTODY_PREFIX_LENGTH)}   ·   Roster SHA-256 ${custody.rosterSha256.slice(0, CUSTODY_PREFIX_LENGTH)}`
+        + (custody.lookupTableSha256 ? `   ·   Lookup SHA-256 ${custody.lookupTableSha256.slice(0, CUSTODY_PREFIX_LENGTH)}` : ''),
       8, WIDTH, 'ltr');
     const panels = panelLocales.map((language, index) => {
       const panel = labels[language === 'ar' ? 'ar' : 'en'];

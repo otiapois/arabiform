@@ -13,10 +13,12 @@ import { resolveQrPayload } from '../pdf/qr-encoder';
 import { DEFAULT_QR_SIZE_PT, type BatchQrPrintRequest } from '../pdf/qr-settings';
 import { BUILT_IN_SEAL_PRESETS, parseSealPreset } from '../pdf/seal-presets';
 import type { FontBytes } from '../pdf/shaping';
-import { PACKET_MANIFEST_FILENAME, PACKET_ZIP_FILENAME, preflightPacket, type PacketInput } from '../packet/assembler';
+import { PACKET_MANIFEST_FILENAME, PACKET_ZIP_FILENAME, preflightPacket, readPacketRoster, type PacketInput } from '../packet/assembler';
 import { PdfIntakeError } from '../pdf/template';
 import { autoMap, inspectRosterWorkbook, planFilenames, readRoster, type RosterSheet } from '../roster';
 import { filenameKey, physicalFilenameColumns } from '../roster/filenames';
+import { joinLookup, lookupJoinAudit, type LookupIssue, type LookupJoinAudit, type LookupRosterInput } from '../roster/lookup-join';
+import type { CustodyLookupInput } from '../audit/custody';
 import { resolveVirtualMapping } from '../roster/virtual-columns';
 import { reviewFilenamePattern, reviewSourceColumns } from '../shaping/redaction';
 import { generateStudioTemplate } from '../studio/templates';
@@ -33,6 +35,7 @@ type BatchSources = {
   roster: Uint8Array;
   templateName: string;
   rosterName: string;
+  lookup?: Omit<LookupRosterInput, 'sheetName'>;
   presetJson?: string;
   sealPresetJson?: Uint8Array;
   fonts: FontBytes;
@@ -130,8 +133,10 @@ async function runPacket(input: PacketInput, mappingsJson?: string): Promise<Cli
   if (checked.status === 'blocked') {
     return { exitCode: 2, report: { ...checked, ready: 0, flagged: 0 }, artifacts: [], diagnostic: true };
   }
-  const { ready, flagged, rows } = checked;
-  const report = { status: flagged ? 'flagged' : 'clean', ready, flagged, ...(flagged > 0 && { rows }) };
+  const { ready, flagged, rows, lookupJoin, lookupIssues } = checked;
+  const report = { status: flagged ? 'flagged' : 'clean', ready, flagged,
+    ...((flagged > 0 || lookupJoin && rows.some(({ sourceWarnings }) => sourceWarnings.length)) && { rows }),
+    ...(lookupJoin && { lookupJoin, lookupIssues }) };
   if (!ready) return { exitCode: 2, report, artifacts: [], diagnostic: true };
   const { zipBytes, manifestJson } = await checked.assemble();
   return { exitCode: flagged ? 2 : 0, report, artifacts: [
@@ -180,10 +185,37 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
       if (/[\p{Cc}\p{Cs}]/u.test(name)) return blockedBatch(mode, 'invalid-sheet-name', 'The worksheet name contains unsupported characters.');
       sheet = workbook.readSheet(name);
     } else {
-      sheet = (await readRoster(sources.roster, sources.rosterName)).sheets[0]!;
+      sheet = (await readRoster(sources.roster, sources.rosterName, { preserveExplicitEmptyRows: Boolean(files.lookup) })).sheets[0]!;
     }
   } catch (error) {
     return blockedBatch(mode, errorMessage(error), 'Check the roster format, headers, and selected worksheet.');
+  }
+  let lookupProof: CustodyLookupInput | undefined;
+  let lookupJoin: LookupJoinAudit | undefined;
+  let lookupIssues: LookupIssue[] | undefined;
+  if (files.lookup) {
+    const source = sources.lookup;
+    if (!source) return blockedBatch(mode, 'missing-lookup-source', 'Supply the selected lookup table file.');
+    let lookupSheet: RosterSheet;
+    try {
+      lookupSheet = await readPacketRoster({ ...source, sheetName: files.lookup.sheetName }, true);
+    } catch (error) {
+      return blockedBatch(mode, errorMessage(error), 'Check the lookup table format, headers, and selected visible worksheet.');
+    }
+    const joined = joinLookup(sheet, lookupSheet, files.lookup);
+    lookupJoin = lookupJoinAudit(files.lookup, joined.unmatchedKeysCount);
+    lookupIssues = joined.issues;
+    if (joined.status === 'blocked') {
+      const report = { status: 'blocked', ready: 0, flagged: 0, lookupJoin, lookupIssues,
+        issues: [{ code: 'lookup-join-blocked', message: 'Correct the lookup key and relationship issues before exporting PDFs.' }] };
+      return { exitCode: 2, report, diagnostic: true, artifacts: mode === 'preflight' ? [
+        { name: 'arabiform-preflight.csv', data: Papa.unparse([['status', 'code', 'detail', 'unmatchedKeysCount'],
+          ...lookupIssues.map(({ code, ...detail }) => ['blocked', code, JSON.stringify(detail), joined.unmatchedKeysCount])], { escapeFormulae: true }) + '\r\n' },
+        { name: 'arabiform-preflight.json', data: json(report) },
+      ] : [] };
+    }
+    lookupProof = { bytes: source.bytes, ...lookupJoin, ...(/\.xlsx$/i.test(source.name) && { sheetName: lookupSheet.name }) };
+    sheet = joined.sheet;
   }
   const { rows, headers } = sheet;
   if (!rows.length) return blockedBatch(mode, 'empty-roster', 'Add at least one data row to the selected roster.');
@@ -226,7 +258,8 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
   const cells = rows.map(({ values }) => values);
   const run = createBatchProcessor();
   const checked = await run({ phase: 'preflight', input: {
-    template: sources.template, roster: sources.roster, sheetName: files.sheet, localDate,
+    template: sources.template, roster: sources.roster, sheetName: xlsx && lookupProof ? sheet.name : files.sheet, localDate,
+    ...(lookupProof && { lookup: lookupProof }),
     rows: rows.map(({ values }, index) => Object.fromEntries([
       ...actualMappings.map(([field, column]) => [field, values[column]!]),
       ...virtualMappings.map(([field, binding]) => [field, resolveVirtualMapping(binding, index + 1, localDate)]),
@@ -246,12 +279,14 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
   }));
   const report = {
     status: flagged ? 'flagged' : 'clean', ready, flagged, ...(xlsx && { sheet: sheet.name }),
+    ...(lookupJoin && { lookupJoin, lookupIssues }),
     ...(missingFilenameColumns.length && { warnings: [{ code: 'missing-filename-columns', columns: missingFilenameColumns }] }),
-    ...(mode === 'preflight' || flagged > 0 || conditionalRules || schemaRules ? { rows: reportedRows } : {}),
+    ...(mode === 'preflight' || flagged > 0 || conditionalRules || schemaRules
+      || lookupJoin && rows.some(({ warnings }) => warnings.length) ? { rows: reportedRows } : {}),
   };
   const exitCode = flagged ? 2 : 0;
   if (mode === 'preflight') {
-    const { csv } = createAudit(reportedRows, undefined, { schemaEnabled: Boolean(schemaRules) });
+    const { csv } = createAudit(reportedRows, undefined, { schemaEnabled: Boolean(schemaRules), lookupJoin });
     return { exitCode, report, artifacts: [
       { name: 'arabiform-preflight.csv', data: csv }, { name: 'arabiform-preflight.json', data: json(report) },
     ] };
@@ -330,7 +365,8 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
     if (command.printCertificate) {
       const { PRINT_CERTIFICATE_FILENAME } = await import('../pdf/print-certificate');
       const { templateName, rosterName } = sources;
-      const certificate = await run({ phase: 'certificate', merged, names: { templateName, rosterName, outputName: MERGED_CUSTODY_FILENAME } }, idle) as Uint8Array;
+      const certificate = await run({ phase: 'certificate', merged, names: { templateName, rosterName, outputName: MERGED_CUSTODY_FILENAME,
+        ...(lookupProof && sources.lookup && { lookupTableName: sources.lookup.name }) } }, idle) as Uint8Array;
       artifacts.push({ name: PRINT_CERTIFICATE_FILENAME, data: certificate });
     }
     return { exitCode, report, artifacts };

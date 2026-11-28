@@ -49,6 +49,8 @@ export type BatchSettings = {
   roster: Uint8Array;
   rosterName: string;
   sheetName?: string;
+  lookup?: BatchInput['lookup'];
+  lookupTableName?: string;
   rows: readonly RosterRow[];
   mapping: Record<string, string>;
   virtualMappings: Record<string, VirtualColumnMapping>;
@@ -192,8 +194,9 @@ export function useBatch(batch: BatchSettings | null, selected: number, output: 
       }
       const { buildDownload } = await import('./batch-exports');
       if (!currentExport()) return;
-      const names = kind === 'certificate' ? { templateName: batch.templateName, rosterName: batch.rosterName } : undefined;
-      const download = await buildDownload(kind, client, trackProgress(client), batch, results, output, exportScope, currentExport, mergedCache, names);
+      const names = kind === 'certificate' ? { templateName: batch.templateName, rosterName: batch.rosterName,
+        ...(batch.lookupTableName && { lookupTableName: batch.lookupTableName }) } : undefined;
+      const download = await buildDownload(kind, client, trackProgress(client), batch, results, output, exportScope, currentExport, mergedCache, names, current?.custody?.lookupJoin);
       if (download && currentExport()) {
         const { data, filename, mime, digests } = download;
         saveDownload(data, filename, mime);
