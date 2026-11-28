@@ -54,6 +54,7 @@ import { resolveRowSelection, type RowSelection } from '../../src/core/worker/ro
 import { inspectRosterWorkbook, makeFilenames, planFilenames, readRoster, type RosterSheet } from '../../src/core/roster';
 import { filenameKey } from '../../src/core/roster/filenames';
 import { applyRosterHygiene, previewRosterHygiene } from '../../src/core/roster/hygiene';
+import { joinLookup } from '../../src/core/roster/lookup-join';
 import { localVirtualDate, resolveVirtualColumn, resolveVirtualMapping, VIRTUAL_COLUMNS, virtualFilenameToken } from '../../src/core/roster/virtual-columns';
 import { generateStudioTemplate, STUDIO_ACCENT_PALETTES, STUDIO_HEADER_LANGUAGES, STUDIO_TEMPLATE_IDS } from '../../src/core/studio/templates';
 import { inspectTemplateDiff, migrateTemplatePreset } from '../../src/core/template/diff-migrator';
@@ -61,6 +62,7 @@ import { prepareRosterSchema } from '../../src/core/validation/roster-schema';
 
 import { proveQrMatrix } from './qr-proof';
 import { chromaticOperator, monochromeFixture, pageOperators, pdfOperators, textWidgetStream } from './m29-proof';
+import { lookupCsv, lookupWorkbook } from './m30-lookup-proof';
 
 const seed = 0x4a216d32;
 const encoder = new TextEncoder();
@@ -211,7 +213,65 @@ async function verify<T extends unknown[]>(property: IAsyncProperty<T>, numRuns:
 afterAll(() => {
   console.info(`fast-check seed ${seed}: ${acceptedCases} total accepted cases, ${discardedCases} discarded, ${failedProperties} failed properties.`);
   expect(discardedCases).toBe(0);
-  expect(acceptedCases).toBeGreaterThanOrEqual(60_796);
+  expect(acceptedCases).toBeGreaterThanOrEqual(63_296);
+});
+
+describe('seeded M30 exact roster lookup across CSV and Excel', () => {
+  it('checks 2,500 mixed source joins, global duplicate holds and immutable prefixed columns', async () => {
+    const variants = fc.record({
+      key: fc.constantFrom('أ', 'أ', 'é', 'é', ' 007 ', '٠٠٧', '۰۰۷', '__proto__', 'constructor', 'Ｄ７', 'قسم', 'مُوَقِّع'),
+      department: fc.constantFrom('الموارد البشرية', 'شُؤُونُ الطُّلَّابِ', 'Corporate Services', 'Legal, Records', 'Quality "A"', 'Line\r\nTwo'),
+      prefixDepth: fc.integer({ min: 0, max: 3 }),
+      problem: fc.constantFrom('clean', 'missing', 'duplicate', 'empty'),
+      order: fc.boolean(),
+      reuse: fc.integer({ min: 1, max: 4 }),
+      firstRow: fc.integer({ min: 2, max: 100 }),
+      rowGap: fc.integer({ min: 2, max: 21 }),
+    });
+    await verify(fc.asyncProperty(variants, async ({ key: unicode, department, prefixDepth, problem, order, reuse, firstRow, rowGap }) => {
+      const collisions = Array.from({ length: prefixDepth }, (_, index) => `Lookup${index ? index + 1 : ''}.Department`);
+      const tail = collisions.map((_, index) => 'Primary ' + index);
+      const list = ['007', '7', unicode];
+      const ordered = order ? [...list].reverse() : list;
+      const primaryCells = [['Code', 'ID', ...collisions], ...[...ordered, ...Array<string>(reuse).fill(unicode),
+        ...(problem === 'missing' ? ['unknown', 'unknown', ''] : [])].map((value, index) => [value, '00' + index, ...tail])];
+      const lookupCells = [['Key', 'Department'], ['7', 'Seven'], [unicode, department], ['007', 'Zero seven'],
+        ...(problem === 'duplicate' ? [['unused', 'a'], ['unused', 'b'], ['unused', 'c']] : problem === 'empty' ? [['', 'blank']] : [])];
+      const sheet = (cells: string[][], name: string) => lookupWorkbook(name,
+        cells.map((values, index) => ({ number: firstRow + index * rowGap, values })));
+      const primaryCsv = (await readRoster(lookupCsv(primaryCells), 'primary.csv')).sheets[0]!;
+      const lookupXlsx = inspectRosterWorkbook(sheet(lookupCells, 'الأقسام')).readSheet();
+      const primaryXlsx = inspectRosterWorkbook(sheet(primaryCells, 'الموظفون')).readSheet();
+      const lookupCsvSheet = (await readRoster(lookupCsv(lookupCells), 'lookup.csv')).sheets[0]!;
+      const expected = new Map([['007', 'Zero seven'], ['7', 'Seven'], [unicode, department]]);
+      const column = `Lookup${prefixDepth ? prefixDepth + 1 : ''}.Department`;
+      for (const [primary, lookup] of [[primaryCsv, lookupXlsx], [primaryXlsx, lookupCsvSheet]] as const) {
+        const original = primary.rows.map(({ values }) => Object.freeze(values));
+        Object.freeze(primary.headers);
+        const options = { primaryKeyColumn: 'Code', lookupKeyColumn: 'Key' };
+        const checked = joinLookup(primary, lookup, options);
+        expect(checked.status).toBe(problem === 'clean' ? 'ready' : 'blocked');
+        expect(checked.unmatchedKeysCount).toBe(problem === 'missing' ? 3 : 0);
+        const allowed = joinLookup(primary, lookup, { ...options, unmatchedPolicy: 'allow-blank' });
+        if (problem === 'duplicate') {
+          expect(allowed.status).toBe('blocked');
+          expect(allowed.issues).toMatchObject([{ code: 'duplicate-lookup-key', key: 'unused',
+            rowNumbers: lookup.rows.slice(-3).map(({ sourceRowNumber }) => sourceRowNumber) }]);
+          continue;
+        }
+        if (problem === 'empty') {
+          expect(allowed.status).toBe('blocked');
+          expect(allowed.issues).toMatchObject([{ code: 'empty-lookup-key', key: '', rowNumber: lookup.rows.at(-1)!.sourceRowNumber }]);
+          continue;
+        }
+        if (allowed.status !== 'ready') throw new Error('Expected a usable left join');
+        expect(allowed.sheet.headers).toEqual([...primaryCells[0]!, column]);
+        expect(allowed.sheet.rows.map(({ values }) => values)).toEqual(original.map((value) => ({ ...value, [column]: expected.get(value.Code!) ?? '' })));
+        expect(primary.rows.map(({ values }) => Object.values(values))).toEqual(primaryCells.slice(1));
+        expect(allowed.sheet.rows.map(({ sourceRowNumber }) => sourceRowNumber)).toEqual(primary.rows.map(({ sourceRowNumber }) => sourceRowNumber));
+      }
+    }), 2_500);
+  }, 180_000);
 });
 
 describe('M28 reusable vector seal presets', () => {

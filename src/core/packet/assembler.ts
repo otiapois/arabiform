@@ -6,6 +6,7 @@ import { appendFlattenedForm, createGeneratedZip } from '../pdf/exports';
 import { createMonochromeProof } from '../pdf/monochrome';
 import { autoMap, inspectRosterWorkbook, planFilenames, readRoster, type RosterRow, type RosterSheet } from '../roster';
 import { physicalFilenameColumns } from '../roster/filenames';
+import { joinLookup, lookupJoinAudit, type LookupIssue, type LookupJoinAudit } from '../roster/lookup-join';
 import { localVirtualDate, virtualFilenameToken } from '../roster/virtual-columns';
 import { createPacketCover } from './cover';
 import type { PacketDocument, PacketInput, PacketIssue, PacketManifest, PacketPreflightResult, PacketRow, PacketRunOptions } from './types';
@@ -19,7 +20,7 @@ const unsafeText = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u;
 const snapshot = (bytes: Uint8Array | ArrayBuffer) => bytes instanceof Uint8Array ? Uint8Array.from(bytes) : new Uint8Array(bytes.slice(0));
 const yieldToHost = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
-export async function readPacketRoster({ bytes, name, sheetName }: PacketInput['roster']): Promise<RosterSheet> {
+export async function readPacketRoster({ bytes, name, sheetName }: PacketInput['roster'], preserveExplicitEmptyRows = false): Promise<RosterSheet> {
   if (!name.trim() || unsafeText.test(name)) throw new Error('invalid-roster-name');
   if (/\.xlsx$/i.test(name)) {
     const workbook = inspectRosterWorkbook(bytes);
@@ -29,7 +30,7 @@ export async function readPacketRoster({ bytes, name, sheetName }: PacketInput['
     return workbook.readSheet(selected);
   }
   if (sheetName !== undefined) throw new Error('sheet-requires-xlsx');
-  return (await readRoster(bytes, name)).sheets[0]!;
+  return (await readRoster(bytes, name, { preserveExplicitEmptyRows })).sheets[0]!;
 }
 
 function planDocuments(sources: PacketManifest['sources']['templates'], cover: boolean): PacketDocument[] {
@@ -49,6 +50,7 @@ export async function preflightPacket(input: PacketInput, options: PacketRunOpti
     return { status: 'blocked', issues: [{ code: 'packet-template-count', message: 'Supply 2 to 4 ordered AcroForm templates.' }] };
   }
   const roster = { ...input.roster, bytes: snapshot(input.roster.bytes) };
+  const lookup = input.lookup && { ...input.lookup, bytes: snapshot(input.lookup.bytes) };
   const initial = templates.map((template, index) => ({
     bytes: snapshot(template.bytes), templateIndex: index + 1, name: template.name,
     title: template.title ?? template.name.replace(/\.pdf$/i, ''), mapping: template.mapping && Object.entries(template.mapping),
@@ -86,10 +88,27 @@ export async function preflightPacket(input: PacketInput, options: PacketRunOpti
 
   let sheet: RosterSheet;
   try {
-    sheet = await readPacketRoster(roster);
+    sheet = await readPacketRoster(roster, Boolean(lookup));
   } catch (error) {
     const code = error instanceof Error ? error.message : 'invalid-roster';
     return { status: 'blocked', issues: [{ code, message: 'Check the roster file and selected worksheet.' }] };
+  }
+  let lookupSheet: RosterSheet | undefined;
+  let lookupJoin: LookupJoinAudit | undefined;
+  let lookupIssues: LookupIssue[] | undefined;
+  if (lookup) {
+    try {
+      lookupSheet = await readPacketRoster(lookup, true);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : 'invalid-roster';
+      return { status: 'blocked', issues: [{ code, message: 'Check the lookup table file and selected visible worksheet.' }] };
+    }
+    const joined = joinLookup(sheet, lookupSheet, lookup);
+    lookupJoin = lookupJoinAudit(lookup, joined.unmatchedKeysCount);
+    lookupIssues = joined.issues;
+    if (joined.status === 'blocked') return { status: 'blocked', issues: [{ code: 'lookup-join-blocked',
+      message: 'Correct the lookup key and relationship issues before assembling packets.' }], lookupJoin, lookupIssues };
+    sheet = joined.sheet;
   }
   const { rows, headers } = sheet;
   if (!rows.length) return { status: 'blocked', issues: [{ code: 'empty-roster', message: 'Add at least one data row to the selected roster.' }] };
@@ -160,10 +179,13 @@ export async function preflightPacket(input: PacketInput, options: PacketRunOpti
   signal?.throwIfAborted();
   const rosterSource = { name: roster.name, bytes: roster.bytes.byteLength, sha256: await sha256(roster.bytes),
     ...(/\.xlsx$/i.test(roster.name) && { sheetName: sheet.name }) };
+  const lookupTable = lookup && { name: lookup.name, bytes: lookup.bytes.byteLength, sha256: await sha256(lookup.bytes),
+    ...(/\.xlsx$/i.test(lookup.name) && { sheetName: lookupSheet!.name }) };
   signal?.throwIfAborted();
 
   return {
     status: 'checked', rows: checked, ready: readyRows.length, flagged: checked.length - readyRows.length,
+    ...(lookupJoin && { lookupJoin, lookupIssues }),
     async assemble({ onProgress, signal }: PacketRunOptions = {}) {
       signal?.throwIfAborted();
       if (!readyRows.length) throw new Error('empty-export');
@@ -189,7 +211,8 @@ export async function preflightPacket(input: PacketInput, options: PacketRunOpti
       const manifest: PacketManifest = {
         version: 1, kind: 'arabiform-packet-custody',
         ...createMonochromeProof(colorMode),
-        sources: { templates: forms.map(({ source }) => ({ ...source })), roster: { ...rosterSource } },
+        sources: { templates: forms.map(({ source }) => ({ ...source })), roster: { ...rosterSource }, ...(lookupTable && { lookupTable }) },
+        ...(lookupJoin && { lookupJoin }),
         ...(groupByColumn !== undefined && { groupByColumn }),
         outputs: zip.entries.map(({ bytes, sha256 }, index) => {
           const { rowNumber, filename, path } = readyRows[index]!;

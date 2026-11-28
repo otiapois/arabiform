@@ -5,8 +5,10 @@ export interface CustodyQrRecord {
   payload: string;
 }
 
-export async function custodyBatchDigestPrefix({ templateSha256, rosterSha256, sheetName }: CustodySources): Promise<string> {
-  const identity = JSON.stringify(['ArabiForm custody QR v1', templateSha256, rosterSha256, sheetName ?? null]);
+export async function custodyBatchDigestPrefix({ templateSha256, rosterSha256, sheetName, lookupTableSha256, lookupSheetName, lookupJoin }: CustodySources): Promise<string> {
+  const identity = JSON.stringify(['ArabiForm custody QR v1', templateSha256, rosterSha256, sheetName ?? null,
+    ...(lookupJoin ? [lookupTableSha256, lookupSheetName ?? null, lookupJoin.primaryKeyColumn, lookupJoin.lookupKeyColumn,
+      lookupJoin.unmatchedPolicy, lookupJoin.trimWhitespace] : [])]);
   return (await sha256(new TextEncoder().encode(identity))).slice(0, CUSTODY_PREFIX_LENGTH);
 }
 

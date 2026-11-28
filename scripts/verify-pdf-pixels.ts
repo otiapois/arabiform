@@ -28,6 +28,7 @@ import { parseCustodyManifest, verifyCustodyPdf, verifyCustodyQr } from '../src/
 import { generateStudioTemplate, STUDIO_TEMPLATE_IDS } from '../src/core/studio/templates';
 import { preflightPacket, type PacketTemplate } from '../src/core/packet/assembler';
 import { dispatchCli } from '../src/core/cli/dispatch';
+import { parseCliArgs } from '../src/core/cli/arguments';
 import { compareBatches } from '../src/core/diff/batch-diff';
 import { buildBatchDiffSummary, DELTA_SUMMARY_FILENAME } from '../src/core/diff/summary';
 import { validateMappingPreset } from '../src/core/draft/mapping-preset';
@@ -35,6 +36,7 @@ import { MIGRATED_PRESET_FILENAME } from '../src/core/template/diff-migrator';
 import type { ConditionalFieldRule, RuleApplication } from '../src/core/rules/conditional-fields';
 import type { BatchInput, BatchMergedResult, BatchPreflightResult, BatchZipResult } from '../src/core/worker/protocol';
 import type { PrintJobEstimate } from '../src/core/export/print-estimator';
+import { lookupWorkbook } from '../tests/core/m30-lookup-proof';
 
 const assetRoot = process.env.ARABIFORM_ASSET_ROOT ?? '.';
 const root = resolve('test-results/pdf-pixels');
@@ -173,7 +175,9 @@ const csv = (await readRoster(await readFile(fixture('roster.csv')), 'roster.csv
 const workbook = await readRoster(await readFile(fixture('roster.xlsx')), 'roster.xlsx');
 const excel = workbook.sheets.find((sheet) => sheet.name === 'Roster')!;
 assert.deepEqual(csv.headers, excel.headers);
-assert.deepEqual(csv.rows, excel.rows);
+assert.deepEqual(csv.rows.map(({ values, warnings }) => ({ values, warnings })), excel.rows.map(({ values, warnings }) => ({ values, warnings })));
+assert.deepEqual(csv.rows.map(({ sourceRowNumber }) => sourceRowNumber), [2, 4, 6, 8, 10]);
+assert.deepEqual(excel.rows.map(({ sourceRowNumber }) => sourceRowNumber), [2, 3, 4, 5, 6]);
 const ids = ['00123', '00007'];
 assert.deepEqual(csv.rows.slice(0, 2).map(({ values }) => values.ID), ids);
 assert.deepEqual(excel.rows.slice(0, 2).map(({ values }) => values.ID), ids);
@@ -411,7 +415,8 @@ const [m4Csv, m4Xlsx] = await Promise.all(['csv', 'xlsx'].map(async (ext) => {
   const filename = `multi-page-hr-choices.${ext}`;
   return (await readRoster(await readFile(asset(`fixtures/m4/${filename}`)), filename)).sheets[0]!;
 }));
-assert.deepEqual(m4Csv?.rows, m4Xlsx?.rows);
+assert.deepEqual(m4Csv?.rows.map(({ values, warnings }) => ({ values, warnings })),
+  m4Xlsx?.rows.map(({ values, warnings }) => ({ values, warnings })));
 const [correction, exportMatch, labelMatch] = m4Csv!.rows.map(({ values }) => values);
 assert(correction && exportMatch && labelMatch);
 const clinicInvalid = await preflightRow(m4, correction, settings);
@@ -1365,6 +1370,75 @@ const m29PacketPdf = 'm29-packet.pdf';
 await writeFile(resolve(root, m29PacketPdf), unzipSync(m29Packets.zipBytes)[m29Packets.manifest.outputs[0]!.path]!);
 const m29Proof = { runs: m29Proofs, colored: { before: m29ColoredBefore, after: m29ColoredAfter }, packet: m29PacketPdf };
 
+const m30Doc = await PDFDocument.create({ updateMetadata: false });
+const m30Page = m30Doc.addPage([370, 275]);
+const m30Form = m30Doc.getForm();
+for (const [index, field] of ['ID', 'Department', 'Signatory', 'Keep'].entries()) {
+  const widget = m30Form.createTextField(field);
+  widget.addToPage(m30Page, { x: 26, y: 213 - index * 54, width: 318, height: 29, borderWidth: 1 });
+  if (field === 'Keep') widget.setText('KEEP 00109');
+}
+const m30Template = await m30Doc.save();
+const m30Before = await snapshotSource(m30Template);
+const primarySheet = 'Employees الموظفون';
+const lookupSheet = 'Departments الأقسام';
+const m30Primary = lookupWorkbook(primarySheet, [
+  { number: 3, values: ['ID', 'DeptCode'] }, { number: 10, values: ['00123', '007'] },
+  { number: 12, values: ['00007', '7'] }, { number: 19, values: ['00042', '007'] },
+]);
+const m30Lookup = lookupWorkbook(lookupSheet, [
+  { number: 3, values: ['Code', 'Department', 'Signatory'] },
+  { number: 8, values: ['7', 'شُؤُونُ الطُّلَّابِ', 'لَيْلَى حَسَن'] },
+  { number: 27, values: ['007', 'الْمَوَارِدُ الْبَشَرِيَّةُ', 'مُحَمَّد سَالِم'] },
+]);
+const m30Command = parseCliArgs(['--mode', 'fill', '--template', 'm30-source.pdf', '--roster', 'm30-employees.xlsx',
+  '--lookup-table', 'm30-departments.xlsx', '--lookup-sheet', lookupSheet, '--join-primary-key', 'DeptCode',
+  '--join-lookup-key', 'Code', '--out-dir', 'out', '--strict', '--print-certificate']);
+assert(m30Command.mode === 'fill');
+const m30Preset = JSON.stringify({ version: 1, mapping: { ID: 'ID', Department: 'Lookup.Department', Signatory: 'Lookup.Signatory' },
+  font: 'auto', minFontSize: 8, filenamePattern: '{{ID}}.pdf' });
+const m30Fill = await dispatchCli({ mode: 'fill', command: m30Command, sources: { template: m30Template, templateName: 'm30-source.pdf',
+  roster: m30Primary, rosterName: 'm30-employees.xlsx', lookup: { name: 'm30-departments.xlsx', bytes: m30Lookup },
+  fonts: settings.fonts, date: '2026-11-29', presetJson: m30Preset } });
+assert.equal(m30Fill.exitCode, 0, JSON.stringify(m30Fill.report));
+const m30Artifacts = new Map(m30Fill.artifacts.map(({ name, data }) => [name, data]));
+const m30Archive = m30Artifacts.get('arabiform-editable.zip');
+assert(m30Archive instanceof Uint8Array);
+const m30PdfFiles = unzipSync(m30Archive);
+const m30Expected = [
+  { ID: '00123', Department: 'الْمَوَارِدُ الْبَشَرِيَّةُ', Signatory: 'مُحَمَّد سَالِم' },
+  { ID: '00007', Department: 'شُؤُونُ الطُّلَّابِ', Signatory: 'لَيْلَى حَسَن' },
+  { ID: '00042', Department: 'الْمَوَارِدُ الْبَشَرِيَّةُ', Signatory: 'مُحَمَّد سَالِم' },
+];
+for (const values of m30Expected) {
+  const bytes = m30PdfFiles[values.ID + '.pdf'];
+  assert(bytes);
+  await compareRawPdf(m30Template, bytes, values, {});
+  const after = `m30-editable-${values.ID}.pdf`;
+  await writeFile(resolve(root, after), bytes);
+  cases.push({ before: m30Before, after, values, label: `M30 joined roster ${values.ID}` });
+}
+for (const [name, bytes] of [['employees.xlsx', m30Primary], ['departments.xlsx', m30Lookup], ...m30Artifacts] as const) {
+  await writeFile(resolve(root, 'm30-' + name), bytes);
+}
+const m30Certificate = m30Artifacts.get('print-shop-certificate.pdf');
+assert(m30Certificate instanceof Uint8Array);
+const m30Receipt = m30Artifacts.get('custody-manifest.json');
+assert(typeof m30Receipt === 'string');
+const m30SourceHashes = JSON.parse(m30Receipt);
+const m30Subject = JSON.parse((await PDFDocument.load(m30Certificate)).getSubject()!);
+for (const [name, expected] of Object.entries({
+  rosterSha256: createHash('sha256').update(m30Primary).digest('hex'), lookupTableSha256: createHash('sha256').update(m30Lookup).digest('hex'),
+  sheetName: primarySheet, lookupSheetName: lookupSheet, lookupJoin: { primaryKeyColumn: 'DeptCode', lookupKeyColumn: 'Code',
+    unmatchedPolicy: 'block-unmatched', trimWhitespace: false, unmatchedKeysCount: 0 },
+})) {
+  assert.deepEqual(m30SourceHashes[name], expected);
+  assert.deepEqual(m30Subject[name], expected);
+}
+const m30Proof = { source: m30Before, roster: 'm30-employees.xlsx', lookup: 'm30-departments.xlsx', primarySheet, lookupSheet,
+  receipt: 'm30-custody-manifest.json', editable: 'm30-arabiform-editable.zip', flattened: 'm30-arabiform-flattened.zip',
+  merged: 'm30-arabiform-merged.pdf', certificate: 'm30-print-shop-certificate.pdf', rows: m30Expected };
+
 const templateRoot = process.env.ARABIFORM_PUBLIC_TEMPLATES;
 if (templateRoot) {
   const publicCases: { name: string; values: Record<string, string> }[] = [
@@ -1404,5 +1478,5 @@ if (templateRoot) {
   assert(overflow.diagnostics.some((item) => item.field === 'Employee Middle Initial (if any)'));
 }
 
-await writeFile(resolve(root, 'manifest.json'), JSON.stringify({ cases, merged: { pdf: mergedName, rows: staged.map(({ filename }) => filename) }, mixedMerged, m4Merged, coveredMerged, choiceZip, watermarkProofs, qrProofs, impositionProofs, studioProofs, m20Proof, packetProof, m24Proofs, m27Summary, m28Proofs, m29Proof, leadingZeros: { csv: ids, xlsx: ids }, m2Templates: m2TemplateResults, publicTemplates: templateResults }, null, 2));
+await writeFile(resolve(root, 'manifest.json'), JSON.stringify({ cases, merged: { pdf: mergedName, rows: staged.map(({ filename }) => filename) }, mixedMerged, m4Merged, coveredMerged, choiceZip, watermarkProofs, qrProofs, impositionProofs, studioProofs, m20Proof, packetProof, m24Proofs, m27Summary, m28Proofs, m29Proof, m30Proof, leadingZeros: { csv: ids, xlsx: ids }, m2Templates: m2TemplateResults, publicTemplates: templateResults }, null, 2));
 console.log(`pdf-lib: ${cases.length} fills verified, 4 protections rejected, CSV/XLSX IDs and ZIP verified (${root}).`);

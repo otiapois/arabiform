@@ -6,6 +6,7 @@ import type { CustodyQrRecord } from '../custody/records';
 import { isSafeGroupedPdfPath, SPLIT_CUSTODY_PATH, type OutputGroup } from '../export/grouping';
 import { escapeSpreadsheetCell } from '../roster/spreadsheet-csv';
 import { filenameKey, isSafePdfFilename } from '../roster/filenames';
+import type { LookupJoinAudit } from '../roster/lookup-join';
 import type { RosterSchemaDiagnostic } from '../validation/roster-schema';
 import type { ExportScope } from '../worker/row-selection';
 import { ApprovalSealError, validateApprovalSealSettings, type ApprovalSealSettings } from './approval-seal-settings';
@@ -382,7 +383,10 @@ async function buildMergedPdf(
   return { bytes: await merged.save({ updateFieldAppearances: false }), pageCount: merged.getPageCount(), coverPages, recordScales, ...proof };
 }
 
-export function createAudit(rows: readonly AuditRow[], scope?: ExportScope, options?: { schemaEnabled?: boolean }): { json: string; csv: string } {
+export function createAudit(rows: readonly AuditRow[], scope?: ExportScope, options?: {
+  schemaEnabled?: boolean; lookupJoin?: LookupJoinAudit;
+}): { json: string; csv: string } {
+  const lookupJoin = options?.lookupJoin;
   let included = rows;
   if (scope?.exportScope === 'selected-subset') {
     const selected = new Set(scope.selectedRowNumbers);
@@ -404,8 +408,10 @@ export function createAudit(rows: readonly AuditRow[], scope?: ExportScope, opti
   if (grouped) fields.push('zipPath');
   if (hasRules) fields.push('ruleApplied');
   if (hasSchema) fields.push('schemaDiagnostics');
+  if (lookupJoin) fields.push('unmatchedKeysCount');
   const data = ordered.map(({ rowNumber, filename, status, diagnostics, fontSizes, zipPath, ruleApplied, schemaDiagnostics }) => [rowNumber,
     ...[filename, status, JSON.stringify(diagnostics), JSON.stringify(fontSizes), ...(grouped ? [zipPath ?? ''] : []),
-      ...(hasRules ? [JSON.stringify(ruleApplied)] : []), ...(hasSchema ? [JSON.stringify(schemaDiagnostics)] : [])].map(escapeSpreadsheetCell)]);
-  return { json: `${JSON.stringify(ordered, null, 2)}\n`, csv: `${Papa.unparse({ fields, data })}\r\n` };
+      ...(hasRules ? [JSON.stringify(ruleApplied)] : []), ...(hasSchema ? [JSON.stringify(schemaDiagnostics)] : [])].map(escapeSpreadsheetCell),
+    ...(lookupJoin ? [lookupJoin.unmatchedKeysCount] : [])]);
+  return { json: `${JSON.stringify(lookupJoin ? { lookupJoin, rows: ordered } : ordered, null, 2)}\n`, csv: `${Papa.unparse({ fields, data })}\r\n` };
 }

@@ -1,4 +1,4 @@
-import type { CustodyEntry, CustodySources, GroupedCustodyEntry } from '../audit/custody';
+import type { CustodyEntry, CustodyLookupInput, CustodySources, GroupedCustodyEntry } from '../audit/custody';
 import type { CustodyQrRecord } from '../custody/records';
 import type { DispatchPackResult, DispatchSettings } from '../dispatch/eml-pack';
 import type { GroupingPlan } from '../export/grouping';
@@ -11,6 +11,7 @@ import type { WatermarkSettings } from '../pdf/watermark-settings';
 import type { PrintCertificateNames } from '../pdf/print-certificate';
 import type { RowSelection } from './row-selection';
 import type { BoundaryRowSpotlight } from '../preflight/spotlight';
+import type { LookupJoinAudit } from '../roster/lookup-join';
 import type { ConditionalFieldRule } from '../rules/conditional-fields';
 import type { RosterSchemaDiagnostic, RosterSchemaRule } from '../validation/roster-schema';
 
@@ -18,6 +19,7 @@ export interface BatchInput {
   template: Uint8Array | ArrayBuffer;
   roster: Uint8Array | ArrayBuffer;
   sheetName?: string;
+  lookup?: CustodyLookupInput;
   localDate?: string;
   rows: readonly Record<string, string>[];
   conditional?: { rules: readonly ConditionalFieldRule[]; columns: readonly string[]; rows: readonly Record<string, string>[] };
@@ -61,7 +63,7 @@ export type BatchCommand =
   | { phase: 'certificate'; merged: Pick<BatchMergedResult, 'bytes' | 'mergedPdfSha256'>; names: PrintCertificateNames };
 
 export type BatchRequest = BatchCommand & { id: number };
-export interface BatchPreflightResult { rows: BatchRowResult[]; custody: CustodySources; spotlight: BoundaryRowSpotlight }
+export interface BatchPreflightResult { rows: BatchRowResult[]; custody: CustodySources; spotlight: BoundaryRowSpotlight; lookupJoin?: LookupJoinAudit }
 export interface BatchZipResult extends Partial<MonochromeProof> { bytes: Uint8Array; entries: CustodyEntry[]; groupByColumn?: string; qrRecords?: CustodyQrRecord[]; redactedFields?: string[] }
 export interface BatchMergedResult extends Partial<MonochromeProof> { bytes: Uint8Array; mergedPdfSha256: string; qrRecords?: CustodyQrRecord[]; redactedFields?: string[] }
 export interface BatchSplitResult extends Partial<MonochromeProof> { bytes: Uint8Array; groupByColumn: string; groups: GroupedCustodyEntry[]; qrRecords?: readonly CustodyQrRecord[]; redactedFields?: string[] }

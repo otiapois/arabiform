@@ -37,6 +37,7 @@ const isObject = (value: unknown): value is Record<string, unknown> => (
 const isDigest = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{64}$/i.test(value) && value.length === 64;
 const isPositiveInt = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 const hasOnlyKeys = (value: Record<string, unknown>, keys: readonly string[]) => Object.keys(value).every((key) => keys.includes(key));
+const isSheetName = (value: unknown): value is string => typeof value === 'string' && Boolean(value.length) && !/[\p{Cc}\p{Cs}]/u.test(value);
 
 function checkDuplicateKeys(json: string) {
   // The caller has already checked JSON syntax. Tokenize strings as a unit so
@@ -80,12 +81,12 @@ export async function parseCustodyManifest(json: string): Promise<VerifiedCustod
   }
   if (!isObject(data) || !hasOnlyKeys(data, ['version', 'templateSha256', 'rosterSha256', 'sheetName', 'exportScope', 'selectedRowNumbers',
     'entries', 'flattenedEntries', 'mergedPdfSha256', 'groupByColumn', 'groups', 'qrRecords', 'redactedReview', 'redactedFields', 'attachmentVariant',
-    'monochromeProof', 'colorSpace', 'contrastRatios'])) return invalid();
+    'monochromeProof', 'colorSpace', 'contrastRatios', 'lookupTableSha256', 'lookupSheetName', 'lookupJoin'])) return invalid();
   const { version, templateSha256, rosterSha256, sheetName, exportScope, selectedRowNumbers, entries, flattenedEntries,
     mergedPdfSha256, groupByColumn, groups, qrRecords, redactedReview, redactedFields, attachmentVariant,
-    monochromeProof, colorSpace, contrastRatios } = data;
+    monochromeProof, colorSpace, contrastRatios, lookupTableSha256, lookupSheetName, lookupJoin } = data;
   if (version !== 1 && version !== 2 || !isDigest(templateSha256) || !isDigest(rosterSha256)
-    || (sheetName !== undefined && (typeof sheetName !== 'string' || !sheetName.length || /[\p{Cc}\p{Cs}]/u.test(sheetName)))
+    || (sheetName !== undefined && !isSheetName(sheetName))
     || (groupByColumn !== undefined && (typeof groupByColumn !== 'string' || !groupByColumn.trim()))) return invalid();
   const hasProof = monochromeProof !== undefined || colorSpace !== undefined || contrastRatios !== undefined;
   if (hasProof && (monochromeProof !== true || colorSpace !== 'DeviceGray' || !isObject(contrastRatios)
@@ -97,6 +98,17 @@ export async function parseCustodyManifest(json: string): Promise<VerifiedCustod
   if (hasReview && (redactedReview !== true || !Array.isArray(redactedFields) || !redactedFields.length
     || redactedFields.some((field) => typeof field !== 'string' || !field.length) || new Set(redactedFields).size !== redactedFields.length)) return invalid();
   const sources: CustodySources = { templateSha256: templateSha256.toLowerCase(), rosterSha256: rosterSha256.toLowerCase(), sheetName };
+  if (lookupTableSha256 !== undefined || lookupSheetName !== undefined || lookupJoin !== undefined) {
+    if (!isDigest(lookupTableSha256) || lookupSheetName !== undefined && !isSheetName(lookupSheetName)
+      || !isObject(lookupJoin) || !hasOnlyKeys(lookupJoin, ['primaryKeyColumn', 'lookupKeyColumn', 'unmatchedPolicy', 'trimWhitespace', 'unmatchedKeysCount'])) return invalid();
+    const { primaryKeyColumn, lookupKeyColumn, unmatchedPolicy, trimWhitespace, unmatchedKeysCount } = lookupJoin;
+    if (typeof primaryKeyColumn !== 'string' || !primaryKeyColumn.trim() || typeof lookupKeyColumn !== 'string' || !lookupKeyColumn.trim()
+      || typeof trimWhitespace !== 'boolean' || unmatchedPolicy !== 'block-unmatched' && unmatchedPolicy !== 'allow-blank'
+      || unmatchedKeysCount !== 0 && (unmatchedPolicy === 'block-unmatched' || !isPositiveInt(unmatchedKeysCount))) return invalid();
+    sources.lookupTableSha256 = lookupTableSha256.toLowerCase();
+    if (lookupSheetName !== undefined) sources.lookupSheetName = lookupSheetName;
+    sources.lookupJoin = { primaryKeyColumn, lookupKeyColumn, unmatchedPolicy, trimWhitespace, unmatchedKeysCount };
+  }
   if (exportScope !== 'all-ready' && exportScope !== 'selected-subset' && exportScope !== undefined
     || (selectedRowNumbers === undefined) !== (exportScope === undefined)) return invalid();
   const selected = selectedRowNumbers === undefined ? undefined : rowNumbers(selectedRowNumbers);

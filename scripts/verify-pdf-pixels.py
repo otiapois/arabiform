@@ -1111,6 +1111,54 @@ def check_m29_monochrome(spec, directory):
             "clippedInkPixels": 0, "outsideChangedPixels": 0, "nonNeutralGeneratedPixels": 0, "coloredStockPreserved": True}
 
 
+def check_m30_lookup(spec, directory, cases):
+    def digest_file(name):
+        return hashlib.sha256((directory / spec[name]).read_bytes()).hexdigest()
+
+    manifest = json.loads((directory / spec["receipt"]).read_text(encoding="utf-8"))
+    hashes = {"templateSha256": digest_file("source"), "rosterSha256": digest_file("roster"),
+              "lookupTableSha256": digest_file("lookup"), "mergedPdfSha256": digest_file("merged")}
+    assert all(manifest[key] == value for key, value in hashes.items())
+    join = {"primaryKeyColumn": "DeptCode", "lookupKeyColumn": "Code", "unmatchedPolicy": "block-unmatched",
+            "trimWhitespace": False, "unmatchedKeysCount": 0}
+    sheets = {"sheetName": spec["primarySheet"], "lookupSheetName": spec["lookupSheet"]}
+    assert manifest["lookupJoin"] == join and all(manifest[key] == value for key, value in sheets.items())
+    proof_rows = []
+    with ZipFile(directory / spec["editable"]) as editable, ZipFile(directory / spec["flattened"]) as flattened, \
+         fitz.open(directory / spec["merged"]) as merged:
+        paths = [row["ID"] + ".pdf" for row in spec["rows"]]
+        assert len(merged) == len(paths) and editable.namelist() == flattened.namelist() == paths
+        for index, (row, path) in enumerate(zip(spec["rows"], paths)):
+            for manifest_key, archive in [("entries", editable), ("flattenedEntries", flattened)]:
+                receipt = manifest[manifest_key][index]
+                assert receipt["filename"] == path and hashlib.sha256(archive.read(path)).hexdigest() == receipt["sha256"]
+            with fitz.open(stream=editable.read(path)) as original, fitz.open(stream=flattened.read(path)) as printed:
+                values = {widget.field_name: widget.field_value for widget in original[0].widgets()}
+                assert values == {**row, "Keep": "KEEP 00109"}
+                assert not list(printed[0].widgets()) and not list(merged[index].widgets())
+                assert render(original[0]) == render(printed[0]) == render(merged[index])
+            result = next(item for item in cases if item["label"] == "M30 joined roster " + row["ID"])
+            assert result["outsideMappedWidgetChangedPixels"] == result["clippedInkPixels"] == 0
+            joined_ink = [widget for widget in result["widgets"] if widget["field"] in ("Signatory", "Department")]
+            assert len(joined_ink) == 2 and all(widget["inkPixelsAt4x"] > 0 and widget["minWidgetEdgeInsetAt4x"] >= 3 for widget in joined_ink)
+            proof_rows.append({"values": values, "joinedWidgets": joined_ink})
+    with fitz.open(directory / spec["certificate"]) as certificate:
+        assert len(certificate) == 1 and not list(certificate[0].widgets())
+        subject = json.loads(certificate.metadata["subject"])
+        assert all(subject[key] == value for key, value in sheets.items())
+        assert subject["lookupJoin"] == join and all(subject[key] == hashes[key] for key in ("rosterSha256", "lookupTableSha256"))
+        page = certificate[0]
+        text = [bytes.fromhex(value.decode("ascii")).decode("utf-16") for value, _ in COVER_SPAN.findall(page.read_contents())]
+        assert all("SHA-256 " + value in text for value in hashes.values())
+        assert all("Worksheet " + value in text for value in sheets.values())
+        image = render(page)
+        w, h, _ = image
+        assert_same_outside((w, h, b"\xff" * (w * h * CHANNELS)), image,
+                            [pixel_box(35, 35, page.rect.width - 35, page.rect.height - 35)], spec["certificate"])
+    return {**hashes, **sheets, "lookupJoin": join, "rows": proof_rows, "clipPixels": 0,
+            "outsideWidgetChangedPixels": 0, "certificateOutsideMarginPixels": 0, "editableFlattenedMergedIdenticalAt4x": True}
+
+
 def main():
     arguments = argparse.ArgumentParser(description=__doc__)
     arguments.add_argument("manifest", nargs="?", type=Path, default=Path("test-results/pdf-pixels/manifest.json"))
@@ -1138,6 +1186,7 @@ def main():
     m27 = check_batch_diff_summary(manifest["m27Summary"], path.parent) if manifest.get("m27Summary") else None
     m28 = [check_m28_seal(spec, path.parent) for spec in manifest.get("m28Proofs", [])]
     m29 = check_m29_monochrome(manifest["m29Proof"], path.parent) if "m29Proof" in manifest else None
+    m30 = check_m30_lookup(manifest["m30Proof"], path.parent, results) if "m30Proof" in manifest else None
     inks = [item["minWidgetEdgeInsetAt4x"] for result in results for item in result["widgets"] if item["minWidgetEdgeInsetAt4x"] is not None]
     summary = {
         "engine": f"PyMuPDF {fitz.__version__}", "scale": 4, "cases": results, "mergedPagesPixelIdentical": merged,
@@ -1150,6 +1199,7 @@ def main():
         **({"m27Summary": m27} if m27 else {}),
         **({"m28Proofs": m28} if m28 else {}),
         **({"m29Proof": m29} if m29 else {}),
+        **({"m30Proof": m30} if m30 else {}),
         "minWidgetEdgeInsetAt4x": min(inks) if inks else None,
         "leadingZeros": manifest.get("leadingZeros", {}), "m2Templates": manifest.get("m2Templates", []),
         "publicTemplates": manifest.get("publicTemplates", []),
@@ -1216,6 +1266,9 @@ def main():
         print(f"M29: {len(m29['records'])} Arabic/Latin records, {m29['imposedSheets']} imposed sheets, "
               f"{m29['mergeCovers'] + m29['packetCovers']} covers and {m29['certificates']} certificates at 4x. "
               "0 non-neutral generated pixels, 0 clipped or outside-change pixels, colored stock preserved.")
+    if m30:
+        print(f"M30: {len(m30['rows'])} joined rows with exact Arabic department/signatory values and source hashes, "
+              "0 clipped or outside-change pixels, byte-verified ZIP/merged/certificate and identical record pixels at 4x.")
 
 
 if __name__ == "__main__":

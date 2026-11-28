@@ -5,8 +5,10 @@ import type { CustodyVariant } from '../audit/custody';
 import type { DispatchSettings } from '../dispatch/eml-pack';
 import type { MaskPolicy } from '../shaping/redaction';
 import { SEAL_PRESET_IDS, type SealPresetId } from '../pdf/seal-presets';
+import type { LookupJoinOptions, LookupRosterInput } from '../roster/lookup-join';
 
-type BatchFiles = { template: string; roster: string; outDir: string; preset?: string; sheet?: string; groupBy?: string; date?: string };
+type LookupFile = Omit<LookupRosterInput, 'bytes'> & LookupJoinOptions;
+type BatchFiles = { template: string; roster: string; outDir: string; preset?: string; sheet?: string; groupBy?: string; date?: string; lookup?: LookupFile };
 export type BatchCommandLine = { files: BatchFiles; maskPolicies?: Readonly<Record<string, MaskPolicy>> } & (
   | { mode: 'preflight' }
   | { mode: 'fill'; strict: boolean; imposition?: Imposition; cover: boolean; watermark?: string; qr: boolean;
@@ -14,7 +16,7 @@ export type BatchCommandLine = { files: BatchFiles; maskPolicies?: Readonly<Reco
 export type CliCommand =
   | { mode: 'help' }
   | BatchCommandLine
-  | { mode: 'packet'; templates: string[]; roster: string; outDir: string; mappings?: string; sheet?: string; groupBy?: string; cover: boolean; monochromePrint?: true }
+  | { mode: 'packet'; templates: string[]; roster: string; outDir: string; mappings?: string; sheet?: string; groupBy?: string; cover: boolean; monochromePrint?: true; lookup?: LookupFile }
   | { mode: 'extract'; outDir: string; source: { inDir: string } | { paths: string[] } }
   | { mode: 'verify'; manifest: string; source: { qrPayload: string } | { paths: string[]; variant?: CustodyVariant } }
   | { mode: 'studio'; template: StudioTemplateId; outDir: string }
@@ -33,6 +35,7 @@ export const CLI_USAGE = [
   'npm run arabiform-cli -- --mode packet --template <pdf> --template <pdf> [--template <pdf> ...] --roster <csv|xlsx> --out-dir <dir>',
   '  [--mappings <json>] [--sheet <name>] [--group-by <header>] [--cover]',
   '  Packet mappings are an ordered JSON array of field-to-header objects or null for auto-mapping.',
+  '  preflight, fill and packet: [--lookup-table <csv|xlsx> --join-primary-key <header> --join-lookup-key <header> [--lookup-sheet <name>] [--allow-unmatched-lookup]]',
   'npm run arabiform-cli -- --mode studio --template <id> --out-dir <dir>',
   '  studio IDs: ' + STUDIO_TEMPLATE_IDS.join(', '),
   'npm run arabiform-cli -- --mode diff-template --old <pdf> --new <pdf> [--preset <json>] [--rename-map <json>] --out-dir <dir>',
@@ -61,19 +64,20 @@ export function isSafeLocalPath(path: string): boolean {
   return !/^[\\/]{2}|^\\/.test(path) && relative.split(/[\\/]/).every(isSafeLocalComponent);
 }
 
-const batchFlags = ['template', 'roster', 'out-dir', 'preset', 'sheet', 'sheet-base64url', 'group-by', 'group-by-base64url', 'date', 'redact-field'];
+const lookupFlags = ['lookup-table', 'lookup-sheet', 'join-primary-key', 'join-lookup-key', 'allow-unmatched-lookup'];
+const batchFlags = ['template', 'roster', 'out-dir', 'preset', 'sheet', 'sheet-base64url', 'group-by', 'group-by-base64url', 'date', 'redact-field', ...lookupFlags];
 const flagsByMode = {
   preflight: batchFlags,
   fill: [...batchFlags, 'strict', 'imposition', 'cover', 'watermark', 'qr', 'print-certificate', 'seal-preset', 'monochrome-print',
     'dispatch-eml', 'dispatch-cc', 'dispatch-subject', 'dispatch-body'],
-  packet: ['template', 'roster', 'out-dir', 'mappings', 'sheet', 'sheet-base64url', 'group-by', 'group-by-base64url', 'cover', 'monochrome-print'],
+  packet: ['template', 'roster', 'out-dir', 'mappings', 'sheet', 'sheet-base64url', 'group-by', 'group-by-base64url', 'cover', 'monochrome-print', ...lookupFlags],
   extract: ['in-dir', 'out-dir'],
   verify: ['manifest', 'qr-payload', 'variant'],
   studio: ['template', 'out-dir'],
   'diff-template': ['old', 'new', 'preset', 'rename-map', 'out-dir'],
   'diff-batch': ['previous', 'next', 'out-dir'],
 };
-const boolFlags = new Set(['strict', 'cover', 'qr', 'print-certificate', 'monochrome-print']);
+const boolFlags = new Set(['strict', 'cover', 'qr', 'print-certificate', 'monochrome-print', 'allow-unmatched-lookup']);
 const valueFlags = new Set(['mode', ...Object.values(flagsByMode).flat()].filter((flag) => !boolFlags.has(flag)));
 
 export function cliWatermark(text: string) {
@@ -205,11 +209,21 @@ export function parseCliArgs(args: readonly string[]): CliCommand {
   const sheet = nameOption(values.get('sheet'), values.get('sheet-base64url'), 'sheet');
   if (sheet !== undefined && !/\.xlsx$/i.test(roster)) throw new CliUsageError('--sheet applies only to .xlsx rosters.');
   const groupBy = nameOption(values.get('group-by'), values.get('group-by-base64url'), 'group-by');
+  let lookup: LookupFile | undefined;
+  if (lookupFlags.some((flag) => values.has(flag))) {
+    const name = pathValue(required('lookup-table'), '--lookup-table', /\.(?:csv|xlsx)$/i);
+    const sheetName = nameOption(values.get('lookup-sheet'), undefined, 'lookup-sheet');
+    if (sheetName !== undefined && !/\.xlsx$/i.test(name)) throw new CliUsageError('--lookup-sheet applies only to .xlsx lookup tables.');
+    lookup = { name, ...(sheetName !== undefined && { sheetName }),
+      primaryKeyColumn: nameOption(required('join-primary-key'), undefined, 'join-primary-key')!,
+      lookupKeyColumn: nameOption(required('join-lookup-key'), undefined, 'join-lookup-key')!,
+      unmatchedPolicy: values.has('allow-unmatched-lookup') ? 'allow-blank' : 'block-unmatched' };
+  }
   if (mode === 'packet') {
     if (templates.length < 2 || templates.length > 4) throw new CliUsageError('Supply 2 to 4 ordered --template paths.');
     return { mode, templates: templates.map((path) => pathValue(path, '--template', /\.pdf$/i)),
       roster, outDir, mappings: optionalPath('mappings', /\.json$/i), sheet, groupBy, cover: values.has('cover'),
-      ...(values.has('monochrome-print') && { monochromePrint: true }) };
+      ...(values.has('monochrome-print') && { monochromePrint: true }), ...(lookup && { lookup }) };
   }
   const date = values.get('date');
   if (date !== undefined) {
@@ -218,7 +232,8 @@ export function parseCliArgs(args: readonly string[]): CliCommand {
       throw new CliUsageError('Expected a valid YYYY-MM-DD for --date.');
     }
   }
-  const files = { template: pathValue(template!, '--template', /\.pdf$/i), roster, outDir, preset: optionalPath('preset', /\.json$/i), sheet, groupBy, date };
+  const files = { template: pathValue(template!, '--template', /\.pdf$/i), roster, outDir, preset: optionalPath('preset', /\.json$/i), sheet, groupBy, date,
+    ...(lookup && { lookup }) };
   const redaction = masks.size ? { maskPolicies: Object.fromEntries(masks) } : {};
   if (mode === 'preflight') return { mode, files, ...redaction };
   const imposition = values.get('imposition');
