@@ -12,6 +12,10 @@ type Direction = 'rtl' | 'ltr';
 interface Bounds { minX: number; maxX: number; minY: number; maxY: number }
 interface Glyph { id: number; font: FontKey; x: number; y: number }
 interface Line { text: string; direction: Direction; bounds: Bounds; inkX: readonly [number, number]; painted: boolean; glyphs: Glyph[] }
+export type ArabicRunLayout = (text: string, direction: Direction) => {
+  glyphs: readonly { id: number; bbox: Bounds }[];
+  positions: readonly { xAdvance: number; xOffset: number; yOffset: number }[];
+} | undefined;
 export interface PlacedLine { line: Line; origin: number; baseline: number }
 export interface Placement { size: number; lines: PlacedLine[] }
 
@@ -30,7 +34,7 @@ export const DEFAULT_MIN_FONT_SIZE = 8;
 
 interface DirectionalRun { chunks: string[]; font: FontKey; level: number }
 
-export function createShaper(bytes: FontBytes, preferred: BundledFontKey | 'auto', custom?: Font) {
+export function createShaper(bytes: FontBytes, preferred: BundledFontKey | 'auto', custom?: Font, arabicLayout?: ArabicRunLayout) {
   let faces = custom ? undefined : faceCache.get(bytes);
   if (!custom && !faces) {
     faces = { arabic: fontkit.create(bytes.arabic), latin: fontkit.create(bytes.latin) };
@@ -99,7 +103,16 @@ export function createShaper(bytes: FontBytes, preferred: BundledFontKey | 'auto
       // fontkit 1.1.1 implements script/language/direction as extra layout arguments.
       const layout = face.layout as (text: string, features: [], script: string | null, language: null, direction: Direction) => GlyphRun;
       const logical = run.chunks.join('');
-      const { glyphs: shaped, positions } = layout.call(face, logical, [], arabic.test(logical) ? 'arab' : null, null, run.level % 2 ? 'rtl' : 'ltr');
+      const isArabic = arabic.test(logical);
+      const runDirection = run.level % 2 ? 'rtl' : 'ltr';
+      const shapedRun = run.font === 'arabic' && isArabic && arabicLayout
+        ? arabicLayout(logical, runDirection)
+        : layout.call(face, logical, [], isArabic ? 'arab' : null, null, runDirection);
+      if (!shapedRun) {
+        cache.set(key, undefined);
+        return undefined;
+      }
+      const { glyphs: shaped, positions } = shapedRun;
       for (const [positionIndex, glyph] of shaped.entries()) {
         const offset = positions[positionIndex]!;
         if (!glyph.id || glyph.id > 0xffff || !offset || ![offset.xOffset, offset.yOffset, offset.xAdvance].every(Number.isFinite)) {
