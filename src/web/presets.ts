@@ -42,7 +42,7 @@ export function restorePresetSettings(preset: MappingPreset) {
     approvalSeal: 'approvalSeal' in preset ? preset.approvalSeal : null,
     coverLanguage: 'coverLanguage' in preset ? preset.coverLanguage : 'auto' as const,
     imposition: 'imposition' in preset ? preset.imposition : '1-up' as const,
-    fourUp: preset.version === 12 || (preset.version === 13 &&
+    fourUp: preset.version === 12 || ((preset.version === 13 || preset.version === 14) &&
       (preset.imposition === '4-up' || preset.fourUpOrder !== 'sequential' || preset.centerCutGuides))
       ? { fourUpOrder: preset.fourUpOrder, centerCutGuides: preset.centerCutGuides } : undefined,
   };
@@ -60,15 +60,17 @@ export function makeDraftSettings(
   schemaRules: RosterSchemaRule[] = [],
 ): Exclude<MappingPreset, { version: 1 | 2 | 3 }> {
   const settings = { mapping, filenamePattern, minFontSize, font, flattenZip, includeCoverSheet, alignOverrides };
-  if (imposition === '4-up' || fourUp || schemaRules.length) {
-    const print = { ...settings, watermark: watermark ?? { kind: 'none' as const }, virtualMappings, qrStamp, coverLanguage, imposition,
-      groupByColumn, fieldTypography, approvalSeal, conditionalRules, fourUpOrder: 'sequential' as const, centerCutGuides: false, ...fourUp };
-    return schemaRules.length ? { version: 13, ...print, schemaRules } : { version: 12, ...print };
+  const print = { ...settings, watermark: watermark ?? { kind: 'none' as const }, virtualMappings, qrStamp, coverLanguage, imposition,
+    groupByColumn, fieldTypography };
+  const reusableSeal = approvalSeal && 'version' in approvalSeal;
+  if (reusableSeal || imposition === '4-up' || fourUp || schemaRules.length) {
+    const grid = { conditionalRules, fourUpOrder: 'sequential' as const, centerCutGuides: false, ...fourUp };
+    if (reusableSeal) return { version: 14, ...print, ...grid, approvalSeal, schemaRules };
+    return schemaRules.length ? { version: 13, ...print, ...grid, approvalSeal, schemaRules }
+      : { version: 12, ...print, ...grid, approvalSeal };
   }
   if (conditionalRules.length || approvalSeal || Object.keys(fieldTypography).length) {
-    const advanced = { ...settings, watermark: watermark ?? { kind: 'none' as const }, virtualMappings, qrStamp, coverLanguage, imposition,
-      groupByColumn, fieldTypography, approvalSeal };
-    return conditionalRules.length ? { version: 11, ...advanced, conditionalRules } : { version: 10, ...advanced };
+    return conditionalRules.length ? { version: 11, ...print, approvalSeal, conditionalRules } : { version: 10, ...print, approvalSeal };
   }
   if (groupByColumn !== null) {
     return { version: 9, ...settings, watermark: watermark ?? { kind: 'none' }, virtualMappings, qrStamp, coverLanguage, imposition, groupByColumn };

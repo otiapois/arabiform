@@ -497,10 +497,11 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
 
   function changeOutput<Args extends unknown[]>(apply: (...values: Args) => void, updateDraft = true) {
     return (...values: Args) => {
-      if (exportLocked()) return;
+      if (exportLocked()) return false;
       clearExportError();
       if (updateDraft) request.current.draft++;
       apply(...values);
+      return true;
     };
   }
 

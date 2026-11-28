@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { BUILT_IN_SEAL_PRESETS } from '../../src/core/pdf/seal-presets';
 import type { RosterSchemaRule } from '../../src/core/validation/roster-schema';
-import { makeDraftSettings, makeMappingPreset, parseMappingPreset, presetMismatches } from '../../src/web/presets';
+import { makeDraftSettings, makeMappingPreset, parseMappingPreset, presetMismatches, restorePresetSettings } from '../../src/web/presets';
 
 const preset = {
   version: 1,
@@ -185,5 +186,21 @@ describe('local mapping preset boundary', () => {
     expect(presetMismatches({}, 'batch.pdf', [], ['department'], {}, [], {}, [], rules)).toEqual({
       missingFields: [], missingColumns: ['Department'],
     });
+  });
+
+  it('restores a reusable seal and retains the print options in v14 mapping and draft settings', () => {
+    const args = [preset.mapping, preset.filenamePattern, preset.minFontSize, 'arabic', false, false, {}, undefined, {},
+      { placement: 'none' }, 'auto'] as const;
+    const seal = { ...BUILT_IN_SEAL_PRESETS.paid, ink: 'charcoal', subline: '{{BatchId}}' } as const;
+    const fourUp = { fourUpOrder: 'cut-and-stack', centerCutGuides: true } as const;
+    const schemaRules: RosterSchemaRule[] = [{ column: 'Department', kind: 'allowed-values', values: ['رواتب'], match: 'exact' }];
+    const settings = makeMappingPreset(...args, '4-up', null, {}, seal, [], fourUp, schemaRules);
+    expect(settings).toMatchObject({ version: 14, approvalSeal: seal, imposition: '4-up', ...fourUp, schemaRules });
+    expect(makeDraftSettings(...args, '4-up', null, {}, seal, [], fourUp, schemaRules)).toEqual(settings);
+    const restored = parseMappingPreset(JSON.stringify(settings));
+    expect(restored).toEqual(settings);
+    expect(restorePresetSettings(restored)).toMatchObject({ approvalSeal: seal, imposition: '4-up', fourUp, schemaRules });
+    const legacy = { labelAr: 'معتمد', labelEn: 'APPROVED', placement: 'bottom-right', issueDate: '2026-11-28' } as const;
+    expect(makeMappingPreset(...args, '1-up', null, {}, legacy)).toMatchObject({ version: 10, approvalSeal: legacy });
   });
 });

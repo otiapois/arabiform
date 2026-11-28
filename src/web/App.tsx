@@ -40,6 +40,8 @@ export function App({ language, heading, summary, details }: AppProps) {
   const [cliOpen, setCliOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [validationOpen, setValidationOpen] = useState(false);
+  const [sealOpen, setSealOpen] = useState<boolean>();
+  const showSealOptions = sealOpen ?? Boolean(desk.approvalSeal);
   const modeLabels = {
     fill: arabic ? <>تعبئة ملفات <bdi dir="ltr">PDF</bdi></> : 'Fill PDFs',
     extract: arabic ? <>استخراج بيانات <bdi dir="ltr">PDF</bdi> إلى <bdi dir="ltr">CSV / .xlsx</bdi></> : 'Extract PDFs → CSV / .xlsx',
@@ -306,7 +308,20 @@ export function App({ language, heading, summary, details }: AppProps) {
                         </Suspense>
                       )}
                     </details>
-                    {(desk.template || desk.approvalSeal) && <Suspense><DeferredFillView view="ApprovalSealControl" desk={desk} arabic={arabic} /></Suspense>}
+                    <div>
+                      <details className="approval-seal" open={showSealOptions}
+                        onToggle={(event) => setSealOpen(event.currentTarget.open)}>
+                        <summary id="approval-seal-heading" data-testid="approval-seal-toggle">
+                          {arabic ? 'ختم الاعتماد الرسمي (اختياري)' : 'Official approval seal (optional)'}
+                        </summary>
+                        {showSealOptions && <Suspense fallback={<p className="quiet" role="status">{labels.loading}</p>}>
+                          <DeferredFillView view="ApprovalSealControl" desk={desk} arabic={arabic} />
+                        </Suspense>}
+                      </details>
+                      {(showSealOptions || desk.approvalSeal) && <Suspense>
+                        <DeferredFillView view="ApprovalSealStatus" desk={desk} arabic={arabic} />
+                      </Suspense>}
+                    </div>
                     {(desk.template || desk.roster) && <Suspense><DeferredFillView view="ReviewAndDispatchOptions" desk={desk} language={language} /></Suspense>}
                     <div className="preset-controls">
                       <h3>{labels.preset}</h3>

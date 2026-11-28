@@ -13,7 +13,7 @@ export function makeBatchInput(batch: BatchSettings, fonts: BatchInput['options'
     ...virtual.map(([field, binding]) => [field, resolveVirtualMapping(binding, index + 1, localDate)]),
   ]));
   return {
-    template: batch.template, roster: batch.roster, sheetName: batch.sheetName, rows,
+    template: batch.template, roster: batch.roster, sheetName: batch.sheetName, rows, localDate,
     ...(batch.conditional && { conditional: { ...batch.conditional, rows: sourceRows } }),
     ...(batch.schema && { schema: { ...batch.schema, rows: sourceRows } }),
     options: { fonts, minFontSize: batch.minFontSize, preferredFont: batch.font, customFont: batch.customFont, alignOverrides: batch.alignOverrides,

@@ -1,29 +1,48 @@
-import { useState } from 'react';
+import { useRef, useState, type CSSProperties } from 'react';
 import { validateApprovalSealSettings, type ApprovalSealSettings } from '../core/pdf/approval-seal-settings';
+import {
+  BUILT_IN_SEAL_PRESETS, MAX_SEAL_PRESET_BYTES, SEAL_GEOMETRIES, SEAL_INKS, SEAL_INK_HEX,
+  SEAL_PRESET_FILENAME, SEAL_PRESET_IDS, SEAL_PRESET_MIME, parseSealPreset, serializeSealPreset,
+  type SealPreset,
+} from '../core/pdf/seal-presets';
 import { printProblem } from './ExportError';
+import { chooseLocalFile } from './FilePicker';
+import { saveDownload } from './resources';
 import type { useWorkbench } from './useWorkbench';
-import './print-formatting.css';
+import './approval-seal.css';
 
 const en = {
-  title: 'Official approval seal (optional)', enable: 'Add official approval seal', clear: 'Clear seal',
+  gallery: 'Seal presets', enable: 'Add official approval seal', clear: 'Clear seal',
   labelEn: 'English label', labelAr: 'Arabic label', issueDate: 'Issue date', corner: 'Corner',
+  primary: 'Primary line (Arabic)', secondary: 'Secondary line (English)', frame: 'Frame', ink: 'Ink',
+  subline: 'Subline', none: 'None', date: 'Date', batch: 'Batch ID',
   scope: 'Appears in the record preview, printable PDFs and flattened ZIP copies.',
+  fonts: 'Printed in Noto Naskh Arabic and Noto Sans.',
+  import: 'Import Seal Preset', export: 'Export Seal Preset',
+  imported: 'Seal preset loaded.', invalidFile: 'Choose a valid seal preset JSON file (up to 4 KB).',
   invalid: 'Enter both labels (up to 32 characters each) and a valid issue date to save settings or print.',
+  invalidReusable: 'Enter both lines (up to 32 characters each) to save the preset or print.',
   waiting: 'The seal will appear after a ready row is available.',
   checking: 'Checking the seal on the current PDF…',
   other: 'The printed preview is unavailable. Review the print settings.',
-  field: 'Field', page: 'Page',
+  preview: 'View seal on PDF', field: 'Field', page: 'Page',
 };
 
 const ar: typeof en = {
-  title: 'ختم الاعتماد الرسمي (اختياري)', enable: 'إضافة ختم الاعتماد الرسمي', clear: 'مسح الختم',
+  gallery: 'قوالب الأختام', enable: 'إضافة ختم الاعتماد الرسمي', clear: 'مسح الختم',
   labelEn: 'الاسم بالإنجليزية', labelAr: 'الاسم بالعربية', issueDate: 'تاريخ الإصدار', corner: 'الزاوية',
+  primary: 'السطر الرئيسي (بالعربية)', secondary: 'السطر الثانوي (بالإنجليزية)', frame: 'الإطار', ink: 'الحبر',
+  subline: 'السطر الإضافي', none: 'بدون', date: 'التاريخ', batch: 'معرّف الدفعة',
   scope: 'يظهر الختم في معاينة السجل وملفات PDF المخصصة للطباعة ونسخ ZIP المسطّحة.',
+  fonts: 'يُطبع بخط نوتو نسخ عربي وخط نوتو سانس.',
+  import: 'استورد قالب ختم', export: 'صدّر قالب الختم',
+  imported: 'تم تحميل قالب الختم.', invalidFile: 'اختر ملف JSON صالحًا لقالب ختم بحجم لا يتجاوز ٤ كيلوبايت.',
   invalid: 'أدخل الاسمين، حتى ٣٢ حرفًا لكل اسم، وتاريخ إصدار صالحًا لحفظ الإعدادات أو الطباعة.',
+  invalidReusable: 'أدخل السطرين، حتى ٣٢ حرفًا لكل سطر، لحفظ القالب أو الطباعة.',
   waiting: 'سيظهر الختم حين يصبح أحد الصفوف جاهزًا.',
   checking: 'جارٍ فحص موضع الختم في ملف PDF الحالي…',
   other: 'معاينة الطباعة غير متاحة. راجع إعدادات الطباعة.',
-  field: 'الحقل', page: 'الصفحة',
+  preview: 'عرض الختم على ملف PDF', field: 'الحقل', page: 'الصفحة',
 };
 
 const corners = {
@@ -33,63 +52,177 @@ const corners = {
   'bottom-right': ['Bottom right', 'أسفل اليمين'],
 } satisfies Record<ApprovalSealSettings['placement'], readonly [string, string]>;
 
-export default function ApprovalSealControl({ desk, arabic }: { desk: ReturnType<typeof useWorkbench>; arabic: boolean }) {
-  const { approvalSeal, sealSettingsBlocked, qrSettingsBlocked, sealCheckPending, sealProblem, exportCount, exporting } = desk;
-  const changeApprovalSeal = (value: ApprovalSealSettings | null) => desk.changeApprovalSeal(value, validateApprovalSealSettings(value) !== undefined);
-  const [opened, setOpened] = useState<boolean>();
+const frames = {
+  'rectangular-double-border': ['Double rectangle', 'مستطيل مزدوج'],
+  'rounded-badge': ['Rounded badge', 'مستطيل مستدير'],
+  'circular-ring': ['Circular ring', 'حلقة دائرية'],
+} satisfies Record<SealPreset['geometry'], readonly [string, string]>;
+
+const inks = {
+  'deep-navy': ['Deep navy', 'كحلي داكن'],
+  'forest-green': ['Forest green', 'أخضر داكن'],
+  'crimson-red': ['Crimson red', 'أحمر قرمزي'],
+  charcoal: ['Charcoal', 'رمادي فحمي'],
+} satisfies Record<SealPreset['ink'], readonly [string, string]>;
+
+type Props = { desk: ReturnType<typeof useWorkbench>; arabic: boolean };
+
+export default function ApprovalSealControl({ desk, arabic }: Props) {
+  const { approvalSeal, sealSettingsBlocked, exporting } = desk;
+  const reusable = approvalSeal && 'version' in approvalSeal ? approvalSeal : undefined;
   const copy = arabic ? ar : en;
-  const code = sealProblem?.code ?? (qrSettingsBlocked ? 'qr-stamp-invalid-settings' : undefined);
-  const message = !approvalSeal ? undefined : sealSettingsBlocked ? copy.invalid : code ? printProblem(code, arabic) ?? copy.other
-    : sealCheckPending ? copy.checking : !exportCount ? copy.waiting : undefined;
+  const locale = arabic ? 1 : 0;
+  const read = useRef(0);
+  const [importStatus, setImportStatus] = useState<'loaded' | 'invalid'>();
+
+  function setSeal(value: ApprovalSealSettings | null) {
+    read.current++;
+    setImportStatus(undefined);
+    desk.changeApprovalSeal(value, validateApprovalSealSettings(value) !== undefined);
+  }
+
+  async function importSeal(file: File) {
+    const request = ++read.current;
+    setImportStatus(undefined);
+    let preset: SealPreset | undefined;
+    if (file.size <= MAX_SEAL_PRESET_BYTES) {
+      try {
+        preset = parseSealPreset(new Uint8Array(await file.arrayBuffer()));
+      } catch {
+        // Treat unreadable input as a rejected file and preserve the current seal.
+      }
+    }
+    if (read.current !== request) return;
+    if (preset) {
+      if (desk.changeApprovalSeal(preset, true)) setImportStatus('loaded');
+    } else {
+      setImportStatus('invalid');
+    }
+  }
 
   return (
-    <div>
-      <details className="approval-seal" open={opened ?? Boolean(approvalSeal)} onToggle={(event) => setOpened(event.currentTarget.open)}>
-        <summary data-testid="approval-seal-toggle">{copy.title}</summary>
-        {(opened ?? Boolean(approvalSeal)) && <fieldset className="approval-seal-options" disabled={exporting}
-          aria-label={copy.title} aria-describedby={message ? 'approval-seal-status' : undefined}>
-          <label className="output-mode">
-            <input type="checkbox" data-testid="approval-seal-enabled" checked={Boolean(approvalSeal)}
-              onChange={(event) => changeApprovalSeal(event.currentTarget.checked
-                ? { placement: 'bottom-right', labelEn: '', labelAr: '', issueDate: '' } : null)} />
-            <span>{copy.enable}</span>
+    <fieldset className="approval-seal-options" disabled={exporting}
+      aria-labelledby="approval-seal-heading" aria-describedby="approval-seal-status">
+      <p className="quiet">{copy.scope}</p>
+      <div className="seal-gallery" role="group" aria-label={copy.gallery} data-testid="seal-preset-gallery">
+        {SEAL_PRESET_IDS.map((id) => {
+          const preset = BUILT_IN_SEAL_PRESETS[id];
+          const selected = reusable?.labelAr === preset.labelAr && reusable.labelEn === preset.labelEn;
+          return <button key={id} type="button" className="seal-card" data-testid={`seal-preset-${id}`}
+            aria-label={arabic ? `${preset.labelAr} / ${preset.labelEn}` : `${preset.labelEn} / ${preset.labelAr}`}
+            aria-pressed={selected} onClick={() => setSeal({ ...preset })}>
+            <span className="seal-card-mark" data-frame={preset.geometry}
+              style={{ '--seal-ink': SEAL_INK_HEX[preset.ink] } as CSSProperties} aria-hidden="true">
+              <bdi dir="rtl" lang="ar">{preset.labelAr}</bdi>
+              <bdi dir="ltr" lang="en">{preset.labelEn}</bdi>
+            </span>
+          </button>;
+        })}
+      </div>
+      <label className="output-mode">
+        <input type="checkbox" data-testid="approval-seal-enabled" checked={Boolean(approvalSeal)}
+          onChange={(event) => setSeal(event.currentTarget.checked
+            ? { placement: 'bottom-right', labelEn: '', labelAr: '', issueDate: '' } : null)} />
+        <span>{copy.enable}</span>
+      </label>
+      {approvalSeal && <>
+        {reusable && <label className="full-control">
+          {copy.primary}
+          <input dir="rtl" lang="ar" required type="text" data-testid="approval-seal-label-ar" value={reusable.labelAr}
+            onChange={(event) => setSeal({ ...reusable, labelAr: event.currentTarget.value })} />
+        </label>}
+        <label className="full-control">
+          {reusable ? copy.secondary : copy.labelEn}
+          <input dir="ltr" lang="en" required type="text" data-testid="approval-seal-label-en" value={approvalSeal.labelEn}
+            onChange={(event) => setSeal({ ...approvalSeal, labelEn: event.currentTarget.value })} />
+        </label>
+        {'issueDate' in approvalSeal && <>
+          <label className="full-control">
+            {copy.labelAr}
+            <input dir="rtl" lang="ar" required type="text" data-testid="approval-seal-label-ar" value={approvalSeal.labelAr}
+              onChange={(event) => setSeal({ ...approvalSeal, labelAr: event.currentTarget.value })} />
           </label>
-          <p className="quiet">{copy.scope}</p>
-          {approvalSeal && <>
+          <label className="full-control">
+            {copy.issueDate}
+            <input dir="ltr" required type="date" data-testid="approval-seal-issue-date" value={approvalSeal.issueDate}
+              onChange={(event) => setSeal({ ...approvalSeal, issueDate: event.currentTarget.value })} />
+          </label>
+        </>}
+        <div className="seal-settings-grid">
+          {reusable && <>
             <label className="full-control">
-              {copy.labelEn}
-              <input dir="ltr" lang="en" required type="text" data-testid="approval-seal-label-en" value={approvalSeal.labelEn}
-                onChange={(event) => changeApprovalSeal({ ...approvalSeal, labelEn: event.currentTarget.value })} />
+              {copy.frame}
+              <select data-testid="seal-preset-geometry" value={reusable.geometry}
+                onChange={(event) => setSeal({ ...reusable, geometry: event.currentTarget.value as SealPreset['geometry'] })}>
+                {SEAL_GEOMETRIES.map((geometry) => <option key={geometry} value={geometry}>{frames[geometry][locale]}</option>)}
+              </select>
             </label>
             <label className="full-control">
-              {copy.labelAr}
-              <input dir="rtl" lang="ar" required type="text" data-testid="approval-seal-label-ar" value={approvalSeal.labelAr}
-                onChange={(event) => changeApprovalSeal({ ...approvalSeal, labelAr: event.currentTarget.value })} />
+              {copy.ink}
+              <select data-testid="seal-preset-ink" value={reusable.ink}
+                onChange={(event) => setSeal({ ...reusable, ink: event.currentTarget.value as SealPreset['ink'] })}>
+                {SEAL_INKS.map((ink) => <option key={ink} value={ink}>{inks[ink][locale]}</option>)}
+              </select>
             </label>
             <label className="full-control">
-              {copy.issueDate}
-              <input dir="ltr" required type="date" data-testid="approval-seal-issue-date" value={approvalSeal.issueDate}
-                onChange={(event) => changeApprovalSeal({ ...approvalSeal, issueDate: event.currentTarget.value })} />
-            </label>
-            <label className="full-control">
-              {copy.corner}
-              <select data-testid="approval-seal-corner" value={approvalSeal.placement}
-                onChange={(event) => changeApprovalSeal({ ...approvalSeal, placement: event.currentTarget.value as ApprovalSealSettings['placement'] })}>
-                {Object.entries(corners).map(([value, names]) => <option key={value} value={value}>{names[arabic ? 1 : 0]}</option>)}
+              {copy.subline}
+              <select data-testid="seal-preset-subline" value={reusable.subline ?? ''}
+                onChange={(event) => setSeal({ ...reusable, subline: (event.currentTarget.value || null) as SealPreset['subline'] })}>
+                <option value="">{copy.none}</option>
+                <option value="{{Date}}">{copy.date}</option>
+                <option value="{{BatchId}}">{copy.batch}</option>
               </select>
             </label>
           </>}
-          <button type="button" className="text-button" data-testid="approval-seal-clear" disabled={!approvalSeal}
-            onClick={() => changeApprovalSeal(null)}>{copy.clear}</button>
-        </fieldset>}
-      </details>
-      <p id="approval-seal-status" data-testid="approval-seal-status" role="status"
-        data-code={approvalSeal ? sealSettingsBlocked ? 'approval-seal-invalid-settings' : code : undefined}
-        className={`approval-seal-status ${message && (sealSettingsBlocked || code) ? 'alert' : 'quiet'}`}>
-        {message}
-        {message && sealProblem?.fieldName && <> {copy.field} <bdi>{sealProblem.fieldName}</bdi>.</>}
-        {message && sealProblem?.pageNumber && <> {copy.page} <bdi dir="ltr">{sealProblem.pageNumber}</bdi>.</>}
-      </p>
-    </div>
+          <label className="full-control">
+            {copy.corner}
+            <select data-testid="approval-seal-corner" value={approvalSeal.placement}
+              onChange={(event) => setSeal({ ...approvalSeal, placement: event.currentTarget.value as ApprovalSealSettings['placement'] })}>
+              {Object.entries(corners).map(([value, names]) => <option key={value} value={value}>{names[locale]}</option>)}
+            </select>
+          </label>
+        </div>
+        {reusable && <small className="quiet">{copy.fonts}</small>}
+      </>}
+      <div className="seal-file-actions">
+        <label className="button secondary preset-picker">
+          <span>{copy.import}{' '}<bdi dir="ltr">(.json)</bdi></span>
+          <input type="file" data-testid="seal-preset-upload" aria-label={`${copy.import} (.json)`}
+            accept={`.json,${SEAL_PRESET_MIME}`} onChange={(event) => chooseLocalFile(event, (file) => void importSeal(file))} />
+        </label>
+        <button type="button" className="button secondary" data-testid="seal-preset-download" disabled={!reusable || sealSettingsBlocked}
+          onClick={() => reusable && saveDownload(serializeSealPreset(reusable), SEAL_PRESET_FILENAME, SEAL_PRESET_MIME)}>
+          <span>{copy.export}{' '}<bdi dir="ltr">(.json)</bdi></span>
+        </button>
+      </div>
+      {importStatus && <p data-testid="seal-preset-import-status" role={importStatus === 'invalid' ? 'alert' : 'status'}
+        className={importStatus === 'invalid' ? 'alert' : 'quiet'}>
+        {importStatus === 'invalid' ? copy.invalidFile : copy.imported}
+      </p>}
+      <div className="seal-preview-actions">
+        <button type="button" className="text-button" data-testid="approval-seal-clear" disabled={!approvalSeal}
+          onClick={() => setSeal(null)}>{copy.clear}</button>
+        {approvalSeal && desk.previewBytes && <a href="#preview">{copy.preview}</a>}
+      </div>
+    </fieldset>
   );
+}
+
+export function ApprovalSealStatus({ desk, arabic }: Props) {
+  const { approvalSeal, sealSettingsBlocked, qrSettingsBlocked, sealCheckPending, sealProblem, exportCount } = desk;
+  const copy = arabic ? ar : en;
+  const code = !approvalSeal ? undefined : sealSettingsBlocked ? 'approval-seal-invalid-settings'
+    : sealProblem?.code ?? (qrSettingsBlocked ? 'qr-stamp-invalid-settings' : undefined);
+  const error = sealSettingsBlocked ? approvalSeal && 'version' in approvalSeal ? copy.invalidReusable : copy.invalid
+    : code ? printProblem(code, arabic) ?? copy.other : undefined;
+  const progress = approvalSeal && !error ? sealCheckPending ? copy.checking : !exportCount ? copy.waiting : undefined : undefined;
+
+  return <div id="approval-seal-status" data-testid="approval-seal-status" data-code={code}>
+    <p role="alert" className={error ? 'approval-seal-status alert' : undefined}>
+      {error}
+      {error && sealProblem?.fieldName && <> {copy.field} <bdi>{sealProblem.fieldName}</bdi>.</>}
+      {error && sealProblem?.pageNumber && <> {copy.page} <bdi dir="ltr">{sealProblem.pageNumber}</bdi>.</>}
+    </p>
+    <p role="status" className={progress ? 'approval-seal-status quiet' : undefined}>{progress}</p>
+  </div>;
 }
