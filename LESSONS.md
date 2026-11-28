@@ -108,7 +108,8 @@ Worker A 在实现前记录了下列四项失败。M2 独立验收复跑了对�
 - **原因**　M5 首轮的 HTML 只声明了一个 JS 入口，入口也低于大小预算。阿语页面初始化时，界面排版仍通过 JavaScript 加载了 PDF 预检使用的字体数据，产生了 369.04 kB 的额外 gzip 请求。
 - **证据**　桌面和移动的五路由空载请求均复现。提交 `493f0ab` 改由本地 CSS 字体服务阿语排版，预检继续读取嵌入数据。[双语请求断言](tests/e2e/m5-rc.spec.ts) · [主线验收](docs/reports/M5-verification.md)
 - M27 首屏仍只加载入口脚本。真正打开提取工具或 CLI 帮助时，桌面英阿用例各多加载一个中间模块。修复后继续用原断言区分首屏、打开工具、运行示例三个时段，并逐段核对脚本请求。[首次桌面回执](test-results/m27-evidence/qa-main/first-493424f/desktop-discovery.log) · [修复后专项](test-results/m27-evidence/worker-web/m27-lazy-regression-edge-final.log)
-- **Seen: 2**（M5 首屏、M27 打开工具时各计一次）。
+- M31 首次加入引导条时，原有工作台逻辑随入口加载，构建实测 271.71 kB，gzip 85.72 kB。按操作延迟加载工作台后，同时核对英阿入口空载请求、启动示例后的真实 PDF Worker、画布和下载文件。分别记录两个阶段，才能知道入口省下的代码在操作时能否正常启动。[首次构建](test-results/m31-evidence/worker-web/build-first.log) · [五路由与操作回归](test-results/m31-evidence/worker-web/root-edge-canaries.log) · [真实浏览器断言](tests/e2e/m31-guided.spec.ts)
+- **Seen: 3**（M5、M27、M31 各计一次）。已纳入[代码标准](docs/code-standards.md)。
 
 ### M6 本机验收的超时与退出码（2026-11-27）
 
@@ -261,3 +262,7 @@ M20 的碰撞提示隐藏了带章画布，缓存中仍有上一帧的章。M25 
 ### 按源文件的物理位置处理 CSV 空记录（M30）
 
 同一份单列 CSV 在表头前后都写了 `""`。查询表解析器曾把表头前的空记录当作表头。修复后跳过这条记录，表头后的空键仍报告为物理第 4 行。员工表另有 `007`、显式空键和 `7` 三行；接入查询表时，工作台要把空键计入匹配率，保留操作员之前在另一行做的编辑。回归同时覆盖前导空记录、数据中的空键、带引号的跨行文本，以及 XLSX 跨行号的重复键。**Seen: 1**（M30）。[解析用例](tests/core/lookup-join.test.ts) · [双语工作台复验](tests/e2e/m30-lookup-join.spec.ts) · [CSV 行 8、10](test-results/m30-evidence/qa-main/cli-native/csv-dupe-allow/execution.json) · [XLSX 行 101、402](test-results/m30-evidence/qa-main/cli-native/xlsx-dupe/execution.json)
+
+### 在手机首屏实测已填 PDF 的可见范围（M31）
+
+第一次在 390 × 844 的 Edge 视口测量时，英文预览标题的底边位于 970 px，阿语标题位于 898 px，两者都需要下滚。调整布局后，先在未滚动的空白工作台量六个目标和选文件控件，再载入真实示例，回到 `scrollY = 0`，取已渲染画布、预览容器和视口三者的交集。这样能分别回答「新用户能否找到入口」和「填完后能看见多少页面」。**Seen: 1**（M31 的两种语言计一次）。[原始坐标](test-results/m31-evidence/worker-web/mobile-initial-geometry.log) · [浏览器测量](tests/e2e/m31-guided.spec.ts) · [冻结版首屏与截图](docs/reports/M31-verification.md)
