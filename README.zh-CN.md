@@ -215,7 +215,7 @@ npm run test:e2e
 
 ## 静态部署
 
-`npm run build` 将五条静态路由、站点地图、`robots.txt`、本地资源及许可文件写入 `dist/`。`SITE_URL` 填公开的 HTTPS 源，只包含协议和主机。`VITE_BASE` 填 `dist/` 的 URL 挂载路径，默认是 `/`。严格发布检查使用同一组值。各页面首次加载的 JavaScript 应小于 268,000 字节，gzip 后小于 83,500 字节。
+`npm run build` 将五条静态路由、站点地图、`robots.txt`、本地资源及许可文件写入 `dist/`。`SITE_URL` 填公开的 HTTPS 源，只包含协议和主机。`VITE_BASE` 填 `dist/` 的 URL 挂载路径，默认是 `/`。严格发布检查使用同一组值。各页面首次加载的 JavaScript 必须小于 258,000 字节，gzip 后必须小于 80,500 字节。
 
 | 公开地址 | `SITE_URL` | `VITE_BASE` |
 | --- | --- | --- |

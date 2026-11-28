@@ -289,7 +289,7 @@ For Windows development, keep the checkout, worktrees, dependencies, and Python 
 - `/preserve-leading-zeros-pdf`
 - `/privacy-and-proof`
 
-Set `SITE_URL` to the public HTTPS origin (scheme and host only) and `VITE_BASE` to the path where `dist/` will be served. The default base is `/`. Run the strict release check with the same origin and base. The gate rejects mismatched metadata or an `https://arabiform.example` fallback. Each route's entry JavaScript must be under 268,000 raw bytes and under 83,500 gzip bytes.
+Set `SITE_URL` to the public HTTPS origin (scheme and host only) and `VITE_BASE` to the path where `dist/` will be served. The default base is `/`. Run the strict release check with the same origin and base. The gate rejects mismatched metadata or an `https://arabiform.example` fallback. Each route's entry JavaScript must be under 258,000 raw bytes and under 80,500 gzip bytes.
 
 | Public URL | `SITE_URL` | `VITE_BASE` |
 | --- | --- | --- |
@@ -584,4 +584,4 @@ npm run build && npm run verify:release -- --strict-origin "$SITE_URL"
 
 في مستودع `otiapois/arabiform`، اختر **GitHub Actions** ضمن **Settings → Pages → Source**. يبني سير العمل الموقع ويفحصه عند الدفع إلى `main` أو التشغيل اليدوي من `main`، ثم ينشر `dist/` عبر بيئة `github-pages`. مسار واجهة العمل العربية هو `/arabiform/ar/pdf-mail-merge/`. [إعداد GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
 
-أبقِ `VITE_BASE` مضبوطًا عند تشغيل `npm run preview` لعرض النسخة المبنية على مسارها. تتضمّن صفحات المسار الفرعي سياسة أمان المحتوى في HTML. تطبّق Cloudflare Pages والمعاينة المحلية ترويسات HTTP الإضافية من `_headers`. يمكنك ضبط ترويسات مكافئة على أي استضافة أخرى تدعمها. يجب أن يقلّ حجم JavaScript الذي تحمّله كل صفحة عند فتحها عن 268,000 بايت قبل الضغط وعن 83,500 بايت بعد ضغط gzip. [أوامر بناء الإصدار في PowerShell وPOSIX](docs/launch/cloudflare-pages-7day-launch.md#strict-origin-build)
+أبقِ `VITE_BASE` مضبوطًا عند تشغيل `npm run preview` لعرض النسخة المبنية على مسارها. تتضمّن صفحات المسار الفرعي سياسة أمان المحتوى في HTML. تطبّق Cloudflare Pages والمعاينة المحلية ترويسات HTTP الإضافية من `_headers`. يمكنك ضبط ترويسات مكافئة على أي استضافة أخرى تدعمها. يجب أن يقلّ حجم JavaScript الذي تحمّله كل صفحة عند فتحها عن 258,000 بايت قبل الضغط وعن 80,500 بايت بعد ضغط gzip. [أوامر بناء الإصدار في PowerShell وPOSIX](docs/launch/cloudflare-pages-7day-launch.md#strict-origin-build)
