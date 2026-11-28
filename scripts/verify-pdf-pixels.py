@@ -661,6 +661,63 @@ def check_m20_proof(spec, directory):
             "blockedWidget": spec["overlapWithWidget"], "blockedQr": spec["overlapWithQr"]}
 
 
+def check_m28_seal(spec, directory):
+    seal = spec["seal"]
+    text = [seal["labelAr"], seal["labelEn"]] + ([spec["subline"]] if spec["subline"] else [])
+    color = [int(spec["inkHex"][start:start + 2], 16) / 255 for start in (1, 3, 5)]
+    pages = []
+    with fitz.open(directory / spec["source"]) as source, fitz.open(directory / spec["preview"]) as preview, \
+            fitz.open(directory / spec["pdf"]) as stamped, fitz.open(directory / spec["qrReference"]) as qr, \
+            ZipFile(directory / spec["zip"]) as archive, \
+            fitz.open(stream=archive.read(spec["source"]), filetype="pdf") as member:
+        assert len(source) == len(preview) == len(stamped) == len(qr) == len(member) == len(spec["users"]) == 4
+        for index, unit in enumerate(spec["users"]):
+            page = stamped[index]
+            assert page.rotation == index * 90 and not list(page.widgets()) and not page.get_images()
+            pixels, qr_pixels = render(page), render(qr[index])
+            assert pixels == render(member[index]), "Flattened and merged M28 outputs differ"
+            inset = int((9 + spec["trimInset"] * unit) * 4)
+            width, height = spec["widthPt"] * 4, spec["heightPt"] * 4
+            allowed = (inset, inset, inset + width, inset + height)
+            assert_same_outside(qr_pixels, pixels, [allowed], f"{spec['pdf']}, page {index + 1} including QR")
+            bounds, count = ink_bounds(qr_pixels, pixels, allowed)
+            assert count > 500 and bounds == list(allowed), (spec["pdf"], index, bounds, allowed)
+            original_widgets = {widget.field_name: widget for widget in source[index].widgets()}
+            preview_widgets = {widget.field_name: widget for widget in preview[index].widgets()}
+            assert {name: widget.field_value for name, widget in preview_widgets.items()} == {"Record ID": "00123", "Keep": "KEEP 00109"}
+            assert preview_widgets.keys() == original_widgets.keys()
+            original_pixels, preview_pixels = render(source[index]), render(preview[index])
+            for widget in original_widgets.values():
+                widget_box = tuple((widget.rect * source[index].rotation_matrix * SCALE).irect)
+                assert not ink_bounds(original_pixels, preview_pixels, widget_box)[1], "M28 touched editable widget pixels"
+                x0, y0, x1, y1 = widget_box
+                assert min(allowed[2], x1) <= max(allowed[0], x0) or min(allowed[3], y1) <= max(allowed[1], y0)
+            assert ink_bounds(pixels, preview_pixels, allowed)[1] == 0, "M28 preview and print stamps differ"
+            paths = [drawing for drawing in page.get_drawings() if drawing["type"] == "s" and drawing["color"]
+                     and all(abs(a - b) < 1e-5 for a, b in zip(drawing["color"], color, strict=True))]
+            if seal["geometry"] == "rectangular-double-border":
+                # MuPDF exposes native rectangles as edges after a quarter turn.
+                assert len(paths) == 2 and all([item[0] for item in path["items"]] in (["re"], ["l"] * 4) for path in paths)
+            else:
+                assert len(paths) == 1 and sum(item[0] == "c" for item in paths[0]["items"]) == 4
+            assert [bytes.fromhex(value.decode("ascii")).decode("utf-16") for value, _ in COVER_SPAN.findall(page.read_contents())] == text
+            # Use interior strips so the frame cannot satisfy any text assertion.
+            center = inset + height // 2
+            strips = [(4, 19), (-11, 0), (-22, -13)] if spec["subline"] else [(4, 19), (-14, -2)]
+            bands = []
+            for label, (low, high) in zip(text, strips, strict=True):
+                text_box = (inset + 18 * 4, center - high * 4, inset + width - 18 * 4, center - low * 4)
+                _, ink = ink_bounds(qr_pixels, pixels, text_box)
+                assert ink > 60, (spec["pdf"], index, label, ink)
+                bands.append({"text": label, "inkPixelsAt4x": ink})
+            pages.append({"rotation": page.rotation, "userUnit": unit, "sealBoundsAt4x": allowed,
+                          "sealInkBoundsAt4x": bounds, "sealInkPixelsAt4x": count, "bands": bands,
+                          "clippedPixels": 0, "widgetOverlapPixels": 0, "qrPixelsChanged": 0})
+    warnings = fitz.TOOLS.mupdf_warnings(reset=True)
+    assert not warnings, f"{spec['pdf']}: MuPDF emitted warnings: {warnings}"
+    return {"geometry": seal["geometry"], "ink": seal["ink"], "pdf": spec["pdf"], "pages": pages}
+
+
 def record_boxes(width, height, grid=2):
     # Recalculate placement from the reference page's displayed dimensions.
     candidates = []
@@ -965,6 +1022,7 @@ def main():
     m20 = check_m20_proof(manifest["m20Proof"], path.parent) if "m20Proof" in manifest else None
     packet = check_packet(manifest["packetProof"], path.parent) if "packetProof" in manifest else None
     m27 = check_batch_diff_summary(manifest["m27Summary"], path.parent) if manifest.get("m27Summary") else None
+    m28 = [check_m28_seal(spec, path.parent) for spec in manifest.get("m28Proofs", [])]
     inks = [item["minWidgetEdgeInsetAt4x"] for result in results for item in result["widgets"] if item["minWidgetEdgeInsetAt4x"] is not None]
     summary = {
         "engine": f"PyMuPDF {fitz.__version__}", "scale": 4, "cases": results, "mergedPagesPixelIdentical": merged,
@@ -975,6 +1033,7 @@ def main():
         **({"m20Proof": m20} if m20 else {}),
         **({"packetProof": packet} if packet else {}),
         **({"m27Summary": m27} if m27 else {}),
+        **({"m28Proofs": m28} if m28 else {}),
         "minWidgetEdgeInsetAt4x": min(inks) if inks else None,
         "leadingZeros": manifest.get("leadingZeros", {}), "m2Templates": manifest.get("m2Templates", []),
         "publicTemplates": manifest.get("publicTemplates", []),
@@ -1034,6 +1093,9 @@ def main():
     if m27:
         print(f"M27: one summary page, {len(m27['bilingualBands'])} bilingual lines with 4x ink and 0 clipping, "
               f"{m27['minPageEdgeInsetAt4x']} px minimum edge inset, and {m27['reprint']['savingsPercent']}% sheet savings.")
+    if m28:
+        print(f"M28: {sum(len(proof['pages']) for proof in m28)} rectangular, rounded, and circular seal pages at 4x, "
+              "0 clipped ink pixels, 0 widget overlap pixels, 0 changed QR pixels.")
 
 
 if __name__ == "__main__":

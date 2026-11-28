@@ -43,7 +43,11 @@ export function sealPresetLayout(
 ) {
   if (![...media, ...crop, ...trim, userUnit].every(Number.isFinite) || userUnit <= 0 || !Number.isSafeInteger(angle)) return undefined;
   const printBox = intersectPageBounds(crop, trim);
-  return printBox && physicalSealLayout(media, printBox, angle, userUnit, placement, ...sealDimensions[geometry]);
+  const [width, height] = sealDimensions[geometry];
+  const layout = printBox && physicalSealLayout(media, printBox, angle, userUnit, placement, width, height);
+  // A single-precision renderer must retain a subpixel safety budget at 4x.
+  if (!layout || Math.max(...layout.bounds.map(Math.abs)) * userUnit * 2 ** -24 >= 0.125) return undefined;
+  return layout;
 }
 
 function widgetName(widget: PDFDict): string | undefined {

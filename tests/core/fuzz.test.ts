@@ -26,8 +26,10 @@ import { clampDisplayRect, displayToSource, sourceToDisplay, type DesignerPage, 
 import { loadFieldLayout, saveFieldLayout } from '../../src/core/designer/layout';
 import { validateFieldRect } from '../../src/core/designer/spec';
 import { createAudit, createFlattenedZip, createZip, getWidgetOverlays, inspectCustomFont, inspectTemplate, matchChoice, preflightRow, prepareRowPreflight, type AlignOverride } from '../../src/core/pdf';
-import { approvalSealLayout, prepareApprovalSeal } from '../../src/core/pdf/approval-seal';
+import { approvalSealLayout, layoutSealLabels, prepareApprovalSeal, sealPresetLayout } from '../../src/core/pdf/approval-seal';
 import type { ApprovalSealSettings } from '../../src/core/pdf/approval-seal-settings';
+import { BUILT_IN_SEAL_PRESETS, MAX_SEAL_PRESET_BYTES, parseSealPreset, SEAL_GEOMETRIES, SEAL_INKS, SEAL_PRESET_IDS,
+  serializeSealPreset, type SealGeometry, type SealPreset } from '../../src/core/pdf/seal-presets';
 import { applyNumeralPolicy } from '../../src/core/shaping/numerals';
 import { maskText } from '../../src/core/shaping/redaction';
 import { suggestBatchFontSize } from '../../src/core/pdf/batch-font-suggestion';
@@ -90,7 +92,143 @@ async function verify<T extends unknown[]>(property: IAsyncProperty<T>, numRuns:
 afterAll(() => {
   console.info(`fast-check seed ${seed}: ${acceptedCases} total accepted cases, ${discardedCases} discarded, ${failedProperties} failed properties.`);
   expect(discardedCases).toBe(0);
-  expect(acceptedCases).toBeGreaterThanOrEqual(55_796);
+  expect(acceptedCases).toBeGreaterThanOrEqual(58_296);
+});
+
+describe('M28 reusable vector seal presets', () => {
+  const placement = fc.constantFrom('top-left', 'top-right', 'bottom-left', 'bottom-right');
+  const geometry = fc.constantFrom(...SEAL_GEOMETRIES);
+  const angle = fc.constantFrom(0, 90, 180, 270);
+  const unit = fc.constantFrom(0.25, 0.5, 1, 1.25, 1.5, 2, 3, 5, 32, 750);
+  const context = { date: '2028-02-29', batchId: '0123abcd-4567ef09' };
+  const dimensions = (frame: SealGeometry) => frame === 'circular-ring' ? [110, 110] as const : [126, 54] as const;
+  const makeShaper = async () => {
+    const fonts = {
+      arabic: await readFile('public/fonts/NotoNaskhArabic-Regular.ttf'),
+      latin: await readFile('public/fonts/NotoSans-Regular.ttf'),
+    };
+    const { prepareSealHarfBuzz } = await import('../../src/core/pdf/seal-harfbuzz');
+    const arabicLayout = await prepareSealHarfBuzz(fonts);
+    return { fonts, arabicLayout, shaper: createShaper(fonts, 'auto', undefined, arabicLayout) };
+  };
+  const options = fc.record({ placement, geometry, angle, unit, x: fc.integer({ min: -300, max: 300 }), y: fc.integer({ min: -300, max: 300 }) });
+
+  it('fits the complete physical vector stroke within page box intersections and the displayed clearance', async () => {
+    await verify(fc.asyncProperty(options, async ({ placement, geometry, angle, unit, x, y }) => {
+      const media = [x - 4, y - 8, x + 500 / unit + 4, y + 420 / unit + 8] as const;
+      const crop = [x, y, x + 500 / unit, y + 420 / unit] as const;
+      const trim = [x + 13 / unit, y + 5 / unit, x + 475 / unit, y + 398 / unit] as const;
+      const layout = sealPresetLayout(media, crop, trim, angle, unit, { geometry, placement });
+      expect(layout).toBeDefined();
+      const [left, bottom, right, top] = layout!.bounds;
+      expect(left).toBeGreaterThan(trim[0]);
+      expect(bottom).toBeGreaterThan(trim[1]);
+      expect(right).toBeLessThan(trim[2]);
+      expect(top).toBeLessThan(trim[3]);
+      const [w, h] = dimensions(geometry);
+      expect((right - left) * unit).toBeCloseTo(angle % 180 ? h : w, 8);
+      expect((top - bottom) * unit).toBeCloseTo(angle % 180 ? w : h, 8);
+      const [nativeLeft, nativeBottom, nativeRight, nativeTop] = [left - trim[0], bottom - trim[1], trim[2] - right, trim[3] - top];
+      const ordered = angle === 90 ? [nativeBottom, nativeRight, nativeTop, nativeLeft]
+        : angle === 180 ? [nativeRight, nativeTop, nativeLeft, nativeBottom]
+          : angle === 270 ? [nativeTop, nativeLeft, nativeBottom, nativeRight] : [nativeLeft, nativeBottom, nativeRight, nativeTop];
+      expect(ordered[placement.endsWith('left') ? 0 : 2]! * unit).toBeCloseTo(9, 8);
+      expect(ordered[placement.startsWith('bottom') ? 1 : 3]! * unit).toBeCloseTo(9, 8);
+      expect(sealPresetLayout(media, crop, trim, angle + 1, unit, { geometry, placement })).toBeUndefined();
+      expect(sealPresetLayout(media, crop, trim, angle, -unit, { geometry, placement })).toBeUndefined();
+      expect(sealPresetLayout(media, crop, [x, y, x + 20 / unit, y + 30 / unit], angle, unit, { geometry, placement })).toBeUndefined();
+    }), 350);
+  }, 180_000);
+
+  it('accepts disjoint widget and QR footprints and blocks stroke-only collisions on actual pages', async () => {
+    const { fonts, arabicLayout } = await makeShaper();
+    const settings = (geometry: SealGeometry, placement: SealPreset['placement']) => ({ ...BUILT_IN_SEAL_PRESETS.approved, geometry, placement });
+    const plans = new Map(SEAL_GEOMETRIES.flatMap((geometry) => (['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const)
+      .map((corner) => [geometry + corner, prepareApprovalSeal(settings(geometry, corner), fonts, context, arabicLayout)] as const)));
+    await verify(fc.asyncProperty(options, async ({ placement, geometry, angle, unit }) => {
+      const doc = await PDFDocument.create({ updateMetadata: false });
+      const page = doc.addPage([620 / unit, 585 / unit]);
+      page.setCropBox(10 / unit, 15 / unit, 590 / unit, 550 / unit);
+      page.setTrimBox(20 / unit, 25 / unit, 570 / unit, 530 / unit);
+      page.setRotation(degrees(angle));
+      page.node.set(key('UserUnit'), doc.context.register(doc.context.obj(unit)));
+      const layout = sealPresetLayout([0, 0, 620 / unit, 585 / unit], [10 / unit, 15 / unit, 600 / unit, 565 / unit],
+        [20 / unit, 25 / unit, 590 / unit, 555 / unit], angle, unit, settings(geometry, placement))!;
+      const [left, bottom, right, top] = layout.bounds;
+      const strokeCollision: RectangleBounds = [left - 0.5 / unit, (bottom + top) / 2,
+        left + 0.25 / unit, (bottom + top) / 2 + 0.25 / unit];
+      const distant: RectangleBounds = [290 / unit, 250 / unit, 330 / unit, 280 / unit];
+      const obstacle = doc.context.obj({ Type: 'Annot', Subtype: 'Widget', T: PDFHexString.fromText('Obstacle'), Rect: [...distant] });
+      page.node.set(key('Annots'), doc.context.obj([doc.context.register(obstacle)]));
+      const { layout: check } = plans.get(geometry + placement)!;
+      const safe = check([page], [distant]);
+      safe[0]!.forEach((value, index) => expect(value).toBeCloseTo(layout.matrix[index]!, 10));
+      expect(() => check([page], [strokeCollision])).toThrow('approval-seal-qr-overlap');
+      obstacle.set(key('Rect'), doc.context.obj([...strokeCollision]));
+      expect(() => check([page])).toThrow('approval-seal-widget-overlap');
+      obstacle.set(key('F'), PDFNumber.of(36));
+      expect(() => check([page])).toThrow('approval-seal-widget-overlap');
+      obstacle.set(key('F'), PDFNumber.of(2));
+      expect(check([page])).toEqual(safe);
+    }), 350);
+  }, 180_000);
+
+  for (const circular of [false, true]) {
+    it(`fits Arabic diacritics and English by true ink inside ${circular ? 'circular' : 'rectangular and rounded'} frames`, async () => {
+      const { shaper } = await makeShaper();
+      await verify(fc.asyncProperty(fc.constantFrom('مُعْتَمَد', 'مَكْتَبُ السِّجِلَّاتِ', 'مَدْفُوع', 'صُورَة طِبْقَ الأَصْلِ', 'ع\u200cر', 'نَسْخَةٌ 00123'),
+        fc.constantFrom('OK', 'CERTIFIED COPY', 'CONFIDENTIAL', 'DRAFT'), fc.integer({ min: 0, max: 9999 }),
+        fc.constantFrom(null, '{{Date}}', '{{BatchId}}'), fc.boolean(), async (labelAr, english, id, subline, rounded) => {
+          const geometry = circular ? 'circular-ring' : rounded ? 'rounded-badge' : 'rectangular-double-border';
+          const labelEn = `${english} ${id}`;
+          const [width, height] = dimensions(geometry);
+          const labels = layoutSealLabels({ ...BUILT_IN_SEAL_PRESETS.approved, geometry, labelAr, labelEn, subline }, shaper, context);
+          expect(labels.map(({ text }) => text)).toEqual([labelAr, labelEn, ...(subline ? [subline === '{{Date}}' ? context.date : context.batchId] : [])]);
+          let previousBottom: number = height;
+          for (const { lines, size } of labels) {
+            const { line, origin, baseline } = lines[0]!;
+            const [left, right] = line.inkX.map((bound) => origin + bound * size) as [number, number];
+            const [bottom, top] = [line.bounds.minY, line.bounds.maxY].map((bound) => baseline + bound * size) as [number, number];
+            expect(line.glyphs.length).toBeGreaterThan(0);
+            expect(previousBottom).toBeGreaterThan(top);
+            previousBottom = bottom;
+            if (circular) {
+              for (const x of [left, right]) for (const y of [bottom, top]) {
+                expect(Math.hypot(x - width / 2, y - height / 2)).toBeLessThan((width / 2) - 3.99);
+              }
+            } else {
+              expect(Math.min(left, width - right, bottom, height - top)).toBeGreaterThanOrEqual(5);
+            }
+          }
+        }), 400);
+    }, 180_000);
+  }
+
+  it('roundtrips canonical presets and rejects escaped duplicate keys and extra members', async () => {
+    await verify(fc.asyncProperty(fc.constantFrom(...SEAL_PRESET_IDS), placement, geometry, fc.constantFrom(...SEAL_INKS),
+      fc.integer({ min: 0, max: 999999 }), async (id, placement, geometry, ink, number) => {
+        const preset: SealPreset = { ...BUILT_IN_SEAL_PRESETS[id], labelEn: `Ref "A:B" ${number}`, geometry, ink, placement };
+        const bytes = serializeSealPreset(preset);
+        expect(parseSealPreset(bytes)).toEqual(preset);
+        const json = decoder.decode(bytes);
+        expect(parseSealPreset(encoder.encode(json.replace('"version": 1,', '"ver\\u0073ion": 1, "version": 1,')))).toBeUndefined();
+        expect(parseSealPreset(encoder.encode(json.replace('"version": 1,', '"metadata": {}, "version": 1,')))).toBeUndefined();
+      }), 500);
+  }, 180_000);
+
+  it('rejects malformed UTF-8, unsupported text, unknown settings and oversized bytes', async () => {
+    await verify(fc.asyncProperty(fc.uint8Array({ maxLength: 64 }), fc.integer({ min: 0, max: 4096 }),
+      fc.constantFrom('\u202e', '\u0000', '\u2028', '\ud800', '\u2066'), async (bytes, excess, forbidden) => {
+        const preset = BUILT_IN_SEAL_PRESETS['certified-copy'];
+        expect(parseSealPreset(Uint8Array.of(0xff, ...bytes))).toBeUndefined();
+        expect(parseSealPreset(encoder.encode(JSON.stringify({ ...preset, labelAr: preset.labelAr + forbidden })))).toBeUndefined();
+        expect(parseSealPreset(encoder.encode(JSON.stringify({ ...preset, subline: '{{Unknown}}' })))).toBeUndefined();
+        const clean = JSON.stringify(preset);
+        const remaining = MAX_SEAL_PRESET_BYTES - encoder.encode(clean).length;
+        expect(parseSealPreset(encoder.encode(clean + ' '.repeat(remaining)))).toEqual(preset);
+        expect(parseSealPreset(encoder.encode(clean + ' '.repeat(remaining + 1 + excess)))).toBeUndefined();
+      }), 500);
+  }, 180_000);
 });
 
 describe('M27 batch PDF ZIP comparison', () => {

@@ -136,11 +136,11 @@ try {
   assert.equal(editablePdf.getForm().getTextField('Date').getText(), '٠٠١٢٣');
   assert.equal(editablePdf.getForm().getTextField('ID').getText(), '00123');
   const sealText = '/ActualText ' + PDFHexString.fromText(labelAr).toString();
-  function pageHasApprovalSeal(pdf) {
+  function pageHasApprovalSeal(pdf, text = sealText) {
     const content = pdf.getPage(0).node.Contents();
     return content instanceof PDFArray && content.asArray().some((ref) => {
       const stream = pdf.context.lookup(ref);
-      return stream instanceof PDFRawStream && new TextDecoder().decode(decodePDFRawStream(stream).decode()).includes(sealText);
+      return stream instanceof PDFRawStream && new TextDecoder().decode(decodePDFRawStream(stream).decode()).includes(text);
     });
   }
   assert(!pageHasApprovalSeal(editablePdf));
@@ -150,6 +150,35 @@ try {
   const m20Blocked = run(2, '--mode', 'fill', ...m20Inputs, '--out-dir', m20Block);
   assert.deepEqual(m20Blocked.issues.map(({ code, pageNumber }) => [code, pageNumber]), [['approval-seal-qr-overlap', 1]]);
   await assert.rejects(lstat(m20Block), { code: 'ENOENT' });
+
+  const m28Inputs = ['--template', 'fixtures/m24/visitor-badge.pdf', '--roster', 'fixtures/m24/visitor-roster.csv', '--strict'];
+  const m28Out = join(directory, 'Seal Library');
+  const m28Block = join(directory, 'Seal Library Collision');
+  const m28Preset = join(directory, 'Seal Library Custom.json');
+  const m28Custom = join(directory, 'Seal Library Custom');
+  assert.equal(run(0, '--mode', 'fill', ...m28Inputs, '--seal-preset', 'approved', '--out-dir', m28Out).status, 'clean');
+  const approved = '/ActualText ' + PDFHexString.fromText('معتمد').toString();
+  const m28Editable = Object.values(unzipSync(await readFile(join(m28Out, 'arabiform-editable.zip'))));
+  const m28Flat = Object.values(unzipSync(await readFile(join(m28Out, 'arabiform-flattened.zip'))));
+  assert(m28Editable.length > 0 && m28Editable.length === m28Flat.length);
+  assert(!pageHasApprovalSeal(await PDFDocument.load(m28Editable[0]), approved));
+  assert(pageHasApprovalSeal(await PDFDocument.load(m28Flat[0]), approved));
+  assert(pageHasApprovalSeal(await PDFDocument.load(await readFile(join(m28Out, 'arabiform-merged.pdf'))), approved));
+  const qrCollision = run(2, '--mode', 'fill', ...m28Inputs, '--seal-preset', 'approved', '--qr', '--out-dir', m28Block);
+  assert.equal(qrCollision.issues[0].code, 'approval-seal-qr-overlap');
+  await assert.rejects(lstat(m28Block), { code: 'ENOENT' });
+
+  const customSeal = { version: 1, labelAr: 'مُعْتَمَد', labelEn: 'APPROVED', geometry: 'circular-ring', ink: 'forest-green',
+    placement: 'bottom-left', subline: '{{Date}}' };
+  await writeFile(m28Preset, JSON.stringify(customSeal));
+  assert.equal(run(0, '--mode', 'fill', ...m28Inputs, '--seal-preset', m28Preset,
+    '--date', '2028-02-29', '--out-dir', m28Custom).status, 'clean');
+  assert(pageHasApprovalSeal(await PDFDocument.load(await readFile(join(m28Custom, 'arabiform-merged.pdf'))),
+    '/ActualText ' + PDFHexString.fromText('2028-02-29').toString()));
+  await writeFile(m28Preset, JSON.stringify(customSeal).replace('"version":1,', '"version":1,"version":1,'));
+  assert.equal(run(2, '--mode', 'fill', ...m28Inputs, '--seal-preset', m28Preset, '--out-dir', m28Block)
+    .issues[0].code, 'approval-seal-invalid-settings');
+  await assert.rejects(lstat(m28Block), { code: 'ENOENT' });
 
   const flagged = ['--template', 'fixtures/golden/template.pdf', '--roster', 'fixtures/golden/roster.csv'];
   assert.equal(run(2, '--mode', 'fill', ...flagged, '--strict', '--out-dir', strict).status, 'flagged');
@@ -353,7 +382,7 @@ try {
   assert.match(run(1, '--mode', 'preflight', ...inputs, '--out-dir', join(link, 'nested')).message, /link, junction/);
   assert.deepEqual(await readdir(target), []);
   assert.equal(run(1, '--mode', 'studio', '--template', 'visitor-badge-a6', '--out-dir', 'safe/../escape').status, 'usage-error');
-  console.log('Real subprocess checks passed for all eight modes, exact custody, M20 typography and seal, M21 packet exit 0/2, M22 v11 Arabic and checkbox /V, M23 template diff and v11 migration, M26 v13 audit and strict exit 2/0, M27 Delta byte identity and unsafe ZIP exit 2 with zero outputs, and output-path guards.');
+  console.log('Real subprocess checks passed for all eight modes, exact custody, M20 typography and seal, M21 packet exit 0/2, M22 v11 Arabic and checkbox /V, M23 template diff and v11 migration, M26 v13 audit and strict exit 2/0, M27 Delta byte identity, M28 built-in/custom seal and QR collision or malformed JSON exit 2 with zero files, and output-path guards.');
 } finally {
   const actual = await realpath(directory);
   assert.equal(dirname(actual), tmp);
