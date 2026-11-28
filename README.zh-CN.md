@@ -174,6 +174,8 @@ npm run arabiform-cli -- --mode diff-batch \
 
 CLI 支持全部 8 种模式：`studio`、`preflight`、`fill`、`packet`、`diff-template`、`diff-batch`、`extract`、`verify`。退出码约定：`0` 表示全部通过，`2` 表示触发校验阻断或存在待审告警（`--strict` 下零文件写入），`1` 表示参数或文件读写错误。完整参数与双语示例见 [docs/subsystems/cli-automation.md](docs/subsystems/cli-automation.md)。
 
+单名单填表可以从 **Local CLI command** 复制严格填充命令。附加查找表时，在终端按下方说明传入两份来源和关联列。
+
 `preflight`、`fill` 和 `packet` 均可用 `--lookup-table <csv-or-xlsx>` 指定查找表，同时传入 `--join-primary-key <列名>` 和 `--join-lookup-key <列名>`。`--lookup-sheet <工作表名>` 按原名选择可见的 Excel 查找工作表。`--allow-unmatched-lookup` 明确允许未匹配行的补充字段留空，预检记录数量。重复查找键或默认策略下有未匹配行时，退出码为 `2`，且不会写出 PDF 或 ZIP。[离线命令示例与交接字段](docs/subsystems/cli-automation.md#lookup-table-walkthrough--تجربة-ربط-جدول-البحث)
 
 ---
