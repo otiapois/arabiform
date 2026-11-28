@@ -2,14 +2,27 @@
 
 [English](README.md) · [العربية](README.md#العربية) · **简体中文**
 
-**ArabiForm** 是一款纯浏览器本地运行、零文件上传的阿拉伯语及多语言 PDF 表单批处理工作台与离线命令行工具（CLI）。你可以在本机直接创建可复用的 AcroForm 模板、用 CSV 或 Excel（`.xlsx`）批量填充交互式 PDF、合并多份表单为每人一份可打印文档、对比批次差异做增量重印、从已填 PDF 反向提取表格数据，以及按 SHA-256 交接清单或二维码验真。页面启用严格内容安全策略（`Content-Security-Policy: connect-src 'none'`），文件不会离开你的设备。
+**ArabiForm** 是一款阿拉伯语及多语言 PDF 表单批处理工作台，也可通过离线命令行使用。你可以在本机创建可复用的 AcroForm 模板、用 CSV 或 Excel（`.xlsx`）批量填写 PDF、把多份表单合并成每人一份可打印文档、对比批次并重印有变化的文件、提取 PDF 中已保存的数据，以及按 SHA-256 交接清单或二维码验真。浏览器和命令行都在本机处理文件。
+
+[GitHub Pages 地址](https://otiapois.github.io/arabiform/)在发布工作流成功完成后可访问。
 
 ---
 
-v3.0.0 支持[关联查找表](#关联查找表join-a-lookup-table)。填表时可以按部门代码补入第二份 CSV 或 Excel 里的部门名称、签署人等信息。
+## 首次填表
+
+在英文或阿语工作台顶部选择要做的事。可以从 CSV 或 Excel 填表、创建双语表单、给普通 PDF 添加可填写的字段、把多份表单组包、重印有变化的 PDF，也可以提取已填数据或核验交接清单。
+
+1. **添加文件。** 选择有可填写字段的 PDF 和一份 CSV 或 Excel，也可以打开合成阿语示例体验完整流程。上传区旁的入门 CSV 含虚构的阿语姓名和 `00123` 这样的编号。
+2. **检查预览。** 比对预览里的填写结果和名单。打开标红的行，按提示修正。
+3. **下载就绪文件。** 将就绪行导出为包含独立 PDF 的 ZIP，或合并成一份可打印的 PDF。需要补选文件、关联字段或修正数据时，步骤旁会显示提示。
+
+上传区的术语说明解释了可填写表单、灰度打印、四拼一裁切堆叠、查找表和文件指纹。
+
+部门名称、签署人等信息在另一份 CSV 或 Excel 里时，可在填表时[关联查找表](#关联查找表join-a-lookup-table)。
 
 ## 目录
 
+- [首次填表](#首次填表)
 - [创建入门模板（Create template）](#创建入门模板create-template)
 - [可视化设计字段（Design fields）](#可视化设计字段design-fields)
 - [批量填充 PDF（Fill PDFs）](#批量填充-pdffill-pdfs)
@@ -27,6 +40,7 @@ v3.0.0 支持[关联查找表](#关联查找表join-a-lookup-table)。填表时�
 - [交接清单与二维码验真（Verify receipt）](#交接清单与二维码验真verify-receipt)
 - [本地命令行批处理（CLI）](#本地命令行批处理cli)
 - [本地构建与验证](#本地构建与验证)
+- [静态部署](#静态部署)
 
 ---
 
@@ -182,7 +196,11 @@ CLI 支持全部 8 种模式：`studio`、`preflight`、`fill`、`packet`、`dif
 
 ## 本地构建与验证
 
+CI 使用 Node.js 24、Python 3.13 和 `PyMuPDF==1.26.7`。从仓库根目录运行以下命令。Edge 测试使用本机安装的 Microsoft Edge，和 CI 的检查分开运行。
+
 ```sh
+npm ci --ignore-scripts
+python -m pip install PyMuPDF==1.26.7
 npm run typecheck
 npm test
 npm run test:fuzz
@@ -192,5 +210,28 @@ npm run build
 npm run verify:release
 npm run test:e2e
 ```
+
+本地开发用 `npm run dev`，生产构建用 `npm run preview` 预览。生成样本检查会逐字节核对仓库中的合成 PDF、CSV 和 Excel 样本。M31 要求至少 65,000 个可复现的种子用例，覆盖引导步骤、入门 CSV 读回和部署路径等，且用例均须运行，无崩溃。PyMuPDF 将样本输出放大到 4 倍核对像素。Windows 上将项目、依赖、临时目录和缓存放在 `D:`。正式批量打印前，用自己的模板、PDF 阅读器和打印机试打一份。 [样本说明](fixtures/README.md) · [M31 验收要求](docs/tasks/M31-zero-friction-ux-slimdown-and-pages.md)
+
+## 静态部署
+
+`npm run build` 将五条静态路由、站点地图、`robots.txt`、本地资源及许可文件写入 `dist/`。`SITE_URL` 填公开的 HTTPS 源，只包含协议和主机。`VITE_BASE` 填 `dist/` 的 URL 挂载路径，默认是 `/`。严格发布检查使用同一组值。各页面首次加载的 JavaScript 应小于 268,000 字节，gzip 后小于 83,500 字节。
+
+| 公开地址 | `SITE_URL` | `VITE_BASE` |
+| --- | --- | --- |
+| `https://otiapois.github.io/arabiform/` | `https://otiapois.github.io` | `/arabiform/` |
+| `https://www.smartbiocreator.top/tools/arabiform/` | `https://www.smartbiocreator.top` | `/tools/arabiform/` |
+
+```powershell
+$env:SITE_URL = 'https://otiapois.github.io'
+$env:VITE_BASE = '/arabiform/'
+npm.cmd run build
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+npm.cmd run verify:release -- --strict-origin $env:SITE_URL
+```
+
+在 `otiapois/arabiform` 仓库的 **Settings → Pages → Source** 选择 **GitHub Actions**。推送到 `main`，或从 `main` 手动运行工作流时，会构建并验证子路径产物，再通过 `github-pages` 环境发布 `dist/`。阿语工作台位于 `/arabiform/ar/pdf-mail-merge/`。 [GitHub Pages 配置说明](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
+
+运行 `npm run preview` 时保留相同的 `VITE_BASE`，按构建路径预览站点。子路径页面在 HTML 中声明内容安全策略。Cloudflare Pages 和本地预览还会应用 `_headers` 中的 HTTP 响应头。其他支持自定义响应头的主机也可配置等效规则。 [Cloudflare Pages 发布检查](docs/launch/cloudflare-pages-7day-launch.md)
 
 详细更新记录见 [CHANGELOG.md](CHANGELOG.md)，开源许可见 [LICENSE](LICENSE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
