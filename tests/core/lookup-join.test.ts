@@ -61,8 +61,8 @@ describe('relational roster lookup', () => {
     expect(allowed.sheet.rows.map(({ values }) => Object.values(values))).toEqual([
       [' 007 ', '00123', ' Legal '], ['', '00007', ''], ['missing', '0', ''], ['missing', '00', ''],
     ]);
-    expect(joinLookup(primary, await csv('Key\n007\n""\n'), { ...keys, unmatchedPolicy: 'allow-blank' }).issues[0])
-      .toEqual({ code: 'empty-lookup-key', key: '', rowNumber: 3 });
+    expect(joinLookup(primary, await csv('""\nKey\n007\n""\n'), { ...keys, unmatchedPolicy: 'allow-blank' }).issues[0])
+      .toEqual({ code: 'empty-lookup-key', key: '', rowNumber: 4 });
     expect(joinLookup(primary, await csv('Key\n007\n" 007 "\n'), { ...keys, trimWhitespace: true }).issues[0])
       .toEqual({ code: 'duplicate-lookup-key', key: '007', rowNumbers: [2, 3],
         occurrences: [{ key: '007', rowNumber: 2 }, { key: ' 007 ', rowNumber: 3 }] });

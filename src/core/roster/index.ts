@@ -97,7 +97,7 @@ export async function readRoster(input: Uint8Array | ArrayBuffer, filename: stri
       const sourceRowNumber = line;
       cursor = meta.cursor;
       line += record.match(/\r\n|\r|\n/g)?.length ?? 0;
-      if (data.length === 1 && data[0] === '' && !(options?.preserveExplicitEmptyRows && record.startsWith('"'))) return;
+      if (data.length === 1 && data[0] === '' && !(headers && options?.preserveExplicitEmptyRows && record.startsWith('"'))) return;
       if (!headers) {
         headers = rosterHeaders(data);
         return;
