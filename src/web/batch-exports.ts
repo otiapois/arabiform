@@ -1,4 +1,5 @@
 import type { BatchQrPrintRequest, QrStampSettings } from '../core/pdf/qr-settings';
+import type { CustodySources } from '../core/audit/custody';
 import type { BatchProgress, BatchRowResult } from '../core/worker/client';
 import type { BatchMergedResult } from '../core/worker/protocol';
 import type { ExportScope } from '../core/worker/row-selection';
@@ -42,6 +43,7 @@ export async function buildDownload(
   isCurrent: () => boolean,
   mergedCache?: MergedPrintCache,
   names?: Omit<Parameters<BatchWorker['certificate']>[1], 'outputName'>,
+  lookupJoin?: CustodySources['lookupJoin'],
 ) {
   if (kind === 'csv' || kind === 'json') {
     const { createAudit } = await import('../core/pdf');
@@ -54,7 +56,7 @@ export async function buildDownload(
       fontSizes: result.fontSizes,
       ...(result.ruleApplied && { ruleApplied: result.ruleApplied }),
       ...(result.schemaDiagnostics && { schemaDiagnostics: result.schemaDiagnostics }),
-    })), scope, roster.schema && { schemaEnabled: true });
+    })), scope, (roster.schema || lookupJoin) ? { schemaEnabled: Boolean(roster.schema), lookupJoin } : undefined);
     return { data: audit[kind], filename: `arabiform-preflight.${kind}`, mime: kind === 'csv' ? 'text/csv;charset=utf-8' : 'application/json' };
   }
 

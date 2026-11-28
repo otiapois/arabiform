@@ -105,7 +105,7 @@ export default function Queue({ desk, language, characterKeys }: QueueProps) {
   const fieldLabels = activeFillLabels(arabic);
   const copy = arabic ? ar : en;
   const [editSession, setEditSession] = useState<{
-    sheet: typeof desk.sheet; row: number; revision: number; original: typeof desk.rowEdit;
+    sheet: typeof desk.primarySheet; row: number; revision: number; original: typeof desk.rowEdit;
   }>();
   const [search, setSearch] = useState('');
   const [pageIndex, setPageIndex] = useState(0);
@@ -114,7 +114,7 @@ export default function Queue({ desk, language, characterKeys }: QueueProps) {
   const selectFilteredButton = useRef<HTMLButtonElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
   const checkedRows = useMemo(() => new Set(desk.rowSelection === 'all-ready' ? [] : desk.rowSelection), [desk.rowSelection]);
-  const activeEdit = editSession?.sheet === desk.sheet && editSession?.row === desk.selected
+  const activeEdit = editSession?.sheet === desk.primarySheet && editSession?.row === desk.selected
     && editSession.revision === desk.cellRevision ? editSession : undefined;
   const editing = activeEdit !== undefined;
   const row = desk.rows[desk.selected];
@@ -126,7 +126,7 @@ export default function Queue({ desk, language, characterKeys }: QueueProps) {
   };
 
   function beginEdit() {
-    setEditSession({ sheet: desk.sheet, row: desk.selected, revision: desk.cellRevision, original: desk.rowEdit });
+    setEditSession({ sheet: desk.primarySheet, row: desk.selected, revision: desk.cellRevision, original: desk.rowEdit });
   }
 
   function updateCell(column: string, value: string) {
@@ -374,6 +374,7 @@ export default function Queue({ desk, language, characterKeys }: QueueProps) {
               <ul>
                 {row.warnings.map((warning, index) => (
                   <li key={index}>
+                    {warning.sourceTable === 'lookup' && (arabic ? 'جدول البحث · ' : 'Lookup table · ')}
                     <bdi>{warning.column}</bdi>
                     {warning.source && <> (<bdi dir="ltr">{warning.source.column}{warning.source.row}</bdi>)</>}
                     {' · '}{warning.code === 'excel-formula-warning'
@@ -389,6 +390,12 @@ export default function Queue({ desk, language, characterKeys }: QueueProps) {
               const invalid = invalidChoiceColumns.has(column) || invalidSchemaColumns.has(column);
               if (!editing && !invalid) return null;
               const value = row.values[column] ?? '';
+              if (!desk.roster?.sheet?.headers.includes(column)) return (
+                <label key={column}>
+                  <bdi>{column}</bdi>
+                  <textarea dir="auto" rows={2} readOnly value={value} />
+                </label>
+              );
               const choices = fieldsByColumn.get(column)?.choices ?? [];
               const options = editableChoices(choices);
               const match = matchChoice(choices, value);

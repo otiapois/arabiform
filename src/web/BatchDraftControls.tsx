@@ -19,6 +19,7 @@ const en = {
   sources: 'The draft belongs to a different PDF, roster, or worksheet. Choose the original files and worksheet to load it.',
   font: 'This draft uses a different custom font. Choose the original font file and load the draft again.',
   changed: 'The batch changed while checking the draft. Try again with the current files.',
+  lookup: 'Remove the lookup table to save or load a batch draft. Drafts only record the primary roster.',
 };
 
 const ar: typeof en = {
@@ -35,9 +36,10 @@ const ar: typeof en = {
   sources: 'ترتبط المسودة بملف PDF أو جدول أو ورقة عمل أخرى. اختر الملفات الأصلية وورقة العمل المرتبطة بها.',
   font: 'تستخدم هذه المسودة خطًا مخصصًا مختلفًا. اختر ملف الخط الأصلي وحمّل المسودة مجددًا.',
   changed: 'تغيّرت الدفعة أثناء التحقّق من المسودة. حاول مجددًا بالملفات الحالية.',
+  lookup: 'أزل جدول البحث لحفظ المسودة أو تحميلها. تحفظ المسودة معلومات الجدول الأساسي فقط.',
 };
 
-type Notice = Exclude<keyof typeof en, 'title' | 'save' | 'load' | 'help'>;
+type Notice = Exclude<keyof typeof en, 'title' | 'save' | 'load' | 'help' | 'lookup'>;
 
 export default function BatchDraftControls({ desk, arabic }: { desk: ReturnType<typeof useWorkbench>; arabic: boolean }) {
   const labels = arabic ? ar : en;
@@ -47,7 +49,7 @@ export default function BatchDraftControls({ desk, arabic }: { desk: ReturnType<
   const saveBlocked = desk.fontBlocked || desk.settingsSaveBlocked || desk.virtualTemplateBlocked || desk.groupingBlocked || desk.conditionalSaveBlocked;
 
   async function run(file?: File) {
-    if (pending || desk.exporting || (!file && saveBlocked)) return;
+    if (desk.lookup || pending || desk.exporting || (!file && saveBlocked)) return;
     const current = desk.beginDraft(Boolean(file));
     const { template, roster, sheet, customFont } = desk;
     setNotice(file ? 'loading' : 'saving');
@@ -104,14 +106,14 @@ export default function BatchDraftControls({ desk, arabic }: { desk: ReturnType<
   return (
     <div className="preset-controls">
       <h3>{labels.title}</h3>
-      <p className="quiet">{labels.help}</p>
+      <p className="quiet">{desk.lookup ? labels.lookup : labels.help}</p>
       <div className="actions compact">
         <button type="button" className="button secondary" data-testid="draft-download" aria-label={`${labels.save} (.json)`}
-          disabled={pending || desk.exporting || saveBlocked} onClick={() => void run()}>{labels.save}{'\u00A0'}<bdi dir="ltr">(.json)</bdi></button>
+          disabled={Boolean(desk.lookup) || pending || desk.exporting || saveBlocked} onClick={() => void run()}>{labels.save}{'\u00A0'}<bdi dir="ltr">(.json)</bdi></button>
         <label className="button secondary preset-picker">
           {labels.load}{'\u00A0'}<bdi dir="ltr">(.json)</bdi>
           <input type="file" data-testid="draft-upload" aria-label={`${labels.load} (.json)`} accept=".json,application/json"
-            disabled={pending || desk.exporting || desk.customFont?.status === 'loading'} onChange={(event) => {
+            disabled={Boolean(desk.lookup) || pending || desk.exporting || desk.customFont?.status === 'loading'} onChange={(event) => {
               const file = event.currentTarget.files?.[0];
               event.currentTarget.value = '';
               if (file) void run(file);

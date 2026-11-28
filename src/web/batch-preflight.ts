@@ -14,6 +14,7 @@ export function makeBatchInput(batch: BatchSettings, fonts: BatchInput['options'
   ]));
   return {
     template: batch.template, roster: batch.roster, sheetName: batch.sheetName, rows, localDate,
+    ...(batch.lookup && { lookup: batch.lookup }),
     ...(batch.conditional && { conditional: { ...batch.conditional, rows: sourceRows } }),
     ...(batch.schema && { schema: { ...batch.schema, rows: sourceRows } }),
     options: { fonts, minFontSize: batch.minFontSize, preferredFont: batch.font, customFont: batch.customFont, alignOverrides: batch.alignOverrides,

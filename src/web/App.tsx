@@ -11,6 +11,7 @@ import { WatermarkControls } from './WatermarkControls';
 
 const DeferredFillView = lazy(() => import('./DeferredFillView'));
 const LocalCliCommand = lazy(() => import('./LocalCliCommand'));
+const LookupJoinDrawer = lazy(() => import('./LookupJoinDrawer'));
 const PdfExtractor = lazy(() => import('./PdfExtractor'));
 const ShortcutsDialog = lazy(() => import('./ShortcutsDialog'));
 const UtilityModes = lazy(() => import('./UtilityModes'));
@@ -39,6 +40,7 @@ export function App({ language, heading, summary, details }: AppProps) {
   const [characterKeys, setCharacterKeys] = useState(true);
   const [cliOpen, setCliOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [lookupOpen, setLookupOpen] = useState(false);
   const [validationOpen, setValidationOpen] = useState(false);
   const [sealOpen, setSealOpen] = useState<boolean>();
   const showSealOptions = sealOpen ?? Boolean(desk.approvalSeal);
@@ -206,6 +208,14 @@ export function App({ language, heading, summary, details }: AppProps) {
                     />
                     {desk.errors.roster && <Suspense><DeferredFillView view="SourceError" code={desk.errors.roster} arabic={arabic} /></Suspense>}
                     {desk.roster?.workbook && <Suspense><DeferredFillView view="WorksheetPicker" desk={desk} language={language} /></Suspense>}
+                    <details className="conditional-rules" onToggle={(event) => setLookupOpen(event.currentTarget.open)}>
+                      <summary data-testid="lookup-join-toggle">
+                        {arabic ? <>إرفاق جدول البحث <bdi dir="ltr">(CSV/XLSX)</bdi></> : 'Attach lookup table (CSV/XLSX)'}
+                      </summary>
+                      {lookupOpen && <Suspense fallback={<p className="quiet" role="status">{labels.loading}</p>}>
+                        <LookupJoinDrawer desk={desk} arabic={arabic} loading={labels.loading} />
+                      </Suspense>}
+                    </details>
                     <div className="source-note" aria-live="polite">
                       {(desk.sample || desk.template?.synthetic) && <strong className="tag tag-pass">{labels.synthetic}</strong>}
                       <p>{desk.sample?.notice ?? labels.realNotice}</p>

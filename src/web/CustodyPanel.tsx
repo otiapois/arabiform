@@ -16,6 +16,7 @@ type CustodyPanelProps = {
 const en = {
   template: 'Template SHA-256',
   roster: 'Roster SHA-256',
+  lookup: 'Lookup table SHA-256',
   copy: 'Copy full fingerprint',
   copied: 'Fingerprint copied.',
   copyFailed: 'Select the full fingerprint and copy it manually.',
@@ -31,6 +32,7 @@ const en = {
 const ar: typeof en = {
   template: 'للقالب',
   roster: 'لملف السجلات',
+  lookup: 'لجدول البحث',
   copy: 'انسخ البصمة الكاملة',
   copied: 'تم نسخ البصمة.',
   copyFailed: 'حدّد البصمة الكاملة وانسخها يدويًا.',
@@ -46,6 +48,7 @@ const ar: typeof en = {
 export default function CustodyPanel({ sources, outputs, scope, disabled, label, arabic }: CustodyPanelProps) {
   const copy = arabic ? ar : en;
   const [copyStatus, setCopyStatus] = useState<'copied' | 'copyFailed'>();
+  const fingerprints = [['template', sources.templateSha256], ['roster', sources.rosterSha256]] as const;
   const coverage = outputs?.entries ? outputs.mergedPdfSha256 ? copy.both : copy.zip
     : outputs?.mergedPdfSha256 ? copy.merged : outputs?.groups ? undefined : copy.sources;
 
@@ -67,7 +70,7 @@ export default function CustodyPanel({ sources, outputs, scope, disabled, label,
       {!!outputs?.qrRecords?.length && <p className="quiet" role="status">{copy.qr}</p>}
       {!!outputs?.redactedFields?.length && <p className="quiet" role="status" data-testid="custody-redacted">{copy.redacted}</p>}
       <dl className="custody-fingerprints">
-        {([['template', sources.templateSha256], ['roster', sources.rosterSha256]] as const).map(([source, digest]) => (
+        {[...fingerprints, ...(sources.lookupTableSha256 ? [['lookup', sources.lookupTableSha256] as const] : [])].map(([source, digest]) => (
           <div key={source}>
             <dt id={`custody-label-${source}`}>{arabic ? <><bdi dir="ltr">SHA-256</bdi> {copy[source]}</> : copy[source]}</dt>
             <dd>
