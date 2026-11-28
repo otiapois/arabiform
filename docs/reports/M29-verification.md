@@ -33,3 +33,7 @@ pdf-lib 读回 93 份表单，PyMuPDF 1.26.7 检查其中 278 个有墨迹的控
 Windows 沙箱中的 tsx 在执行应用代码前返回 `uv_os_get_passwd ENOMEM`，独立 CLI、像素入口和 M25 的 CLI 子进程用例都复现了这项环境错误。保留首次错误后，在同一提交及相同 D 盘临时目录中使用本机 Node 重跑，三处均通过。[首次 CLI 启动错误](../../test-results/m29-evidence/qa-main/sandbox-cli/fill.stderr) · [首次像素启动错误](../../test-results/m29-evidence/qa-main/sandbox-pixels.log) · [M25 原用例复跑](../../test-results/m29-evidence/qa-main/m25-isolation.log)
 
 37 个合成夹具通过逐字节复现。夹具属性文件的 Git 对象仍为 `16687c743d52cd6832cb834023e0b8160b38bf1e`。默认来源和严格来源 `https://arabiform-qa.test` 都通过发布检查，对使用默认占位来源的构建执行严格检查得到预期的退出码 1。恢复默认构建后，五条静态路由、sitemap、禁止出站连接的 CSP、许可与 CI 都通过检查。CI 工作流、第三方许可文本和任务文件与 M28 收口提交完全相同。五条路由的入口脚本各为 264,756 字节，gzip 后为 82,723 字节，低于仓内 268,000 / 83,500 字节上限。[夹具](../../test-results/m29-evidence/qa-main/fixtures.log) · [占位来源被拒](../../test-results/m29-evidence/qa-main/verify-strict-negative.log) · [严格来源](../../test-results/m29-evidence/qa-main/verify-strict.log) · [恢复默认](../../test-results/m29-evidence/qa-main/verify-restored.log) · [逐路由独立复算](../../test-results/m29-evidence/qa-main/entry-per-route.json)
+
+## 主线收尾
+
+已确认两个预览端口关闭，D 盘四个已合入的临时工作树及专用目录已移除。Git 仅登记主工作树。冻结后仅提交验收文档、复盘和三张原尺寸实机截图。夹具属性文件仍为 `16687c743d52cd6832cb834023e0b8160b38bf1e`。[清理回执](../../test-results/m29-evidence/lead-worktree-cleanup.json) · [冻结交叉核对](../../test-results/m29-evidence/lead-frozen-recount.json)
