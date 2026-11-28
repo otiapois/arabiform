@@ -45,7 +45,7 @@ Earlier batch manifests still support byte checks when they include output hashe
 
 ## Compare templates
 
-1. On `/` or `/ar/pdf-mail-merge`, open **Compare templates**. Choose the old and new fillable AcroForm PDFs. Optionally add the old mapping preset (JSON versions 1–13), or select **Try Synthetic 2026 → 2027 Upgrade** to practice with fictional files.
+1. On `/` or `/ar/pdf-mail-merge`, open **Compare templates**. Choose the old and new fillable AcroForm PDFs. Optionally add the old mapping preset (JSON versions 1–14), or select **Try Synthetic 2026 → 2027 Upgrade** to practice with fictional files.
 2. Review added and removed fields, type and choice changes, widget widths and heights in PDF points, and changes to `/MaxLen`. A smaller widget or a lower character limit can affect the values you can fill. For preset fields that need remapping, explicitly choose a compatible replacement. Resolve missing or conflicting targets and obsolete options in conditional rules before migrating.
 3. Download the **Migration Report** as CSV or JSON to keep the changes, migration diagnostics, and both original PDF fingerprints. When the preset's references pass validation, use **Download Migrated Preset (.json)** to save a copy. Choose **Open New Template & Migrated Preset in Fill PDFs** to check the revised form with the current roster, if one is loaded.
 
@@ -124,17 +124,13 @@ Keep the resolved text within 106 bytes for ASCII or 105 UTF-8 bytes if it conta
 
 To make a QR verifiable against the batch receipt, select a corner and enable **Use custody QR record**. The stamp then carries a source digest prefix and the original roster row number. It carries no roster cell values. After exporting, save the custody manifest alongside the stamped files. The mode starts off. Existing custom QR patterns and saved settings continue to work.
 
-Open **Official approval seal (optional)** in **Output settings** and turn on **Add official approval seal**. Enter an English label, an Arabic label, and a Gregorian issue date (`YYYY-MM-DD`), then select a corner. Each label allows up to 32 Unicode code points. The selected ready row’s PDF preview shows the double-line vector seal on its record pages. ArabiForm blocks the print export if the seal cannot fit or would overlap a visible field or QR stamp. Try another corner or disable the seal.
-
-The seal appears on record pages in flattened ZIP members and merged printable PDFs, including split, 2-up and 4-up output. The editable ZIP retains interactive fields. The seal is page artwork. A digital signature or proof of issuer identity requires separate evidence.
-
 Print-locked refers to removing the interactive form controls. The resulting files are ordinary PDFs and can still be modified with PDF-editing tools. If a visible field lacks a usable saved appearance, use the editable ZIP or a template with saved appearances. Before sending or printing a batch, open a test copy in the actual viewer or sharing app and check the Arabic text, selections, and page order. PDF.js and PyMuPDF checks cover specific files and display paths. A handoff through iOS, macOS Preview, WhatsApp, or a printer needs its own check.
 
 Keep IDs such as `00123` stored as text. Check the source warnings for numeric Excel cells that may already have lost digits or leading zeros. For a mapped formula cell, ArabiForm uses the result cached in the workbook, or a blank value if the cache is missing. Review the warning and recalculate the workbook or replace the formula with a verified value before printing.
 
 Under **Output settings**, keep the bundled Noto fonts or choose a local file with **Custom font (.ttf / .otf)**. The workbench flags fields whose text needs glyphs missing from the selected font. Review the actual PDF preview for each new template and font. **Clear** switches back to the bundled font setting. Font bytes stay in the current tab during processing and can be embedded in the PDFs you generate.
 
-Export a local JSON mapping preset to reuse field mappings, the filename pattern, the minimum font size, the bundled font setting, and the output options. Active data validation rules use version 13. Versions 1–12 still load with their existing settings. Without data validation rules, 4-up settings use version 12, active conditional rules use version 11 when 4-up settings are absent, and simpler presets keep their earlier versions. Presets recalculate virtual dates when the roster loads. After importing, select a custom font again if you need one. [Preset versions and defaults](docs/subsystems/web-preview-seo.md#workbench-ux-standards)
+Export a local JSON mapping preset to reuse field mappings, the filename pattern, the minimum font size, the bundled font setting, and the output options. A seal from the library uses mapping preset version 14. Other settings retain their existing version selection, including version 13 for active data validation, 12 for 4-up settings, and 11 for active conditional rules when 4-up settings are absent. Versions 1–13 still load, including the earlier approval seal with a fixed issue date. Presets recalculate virtual dates when the roster loads. After importing, select a custom font again if you need one. [Preset versions and defaults](docs/subsystems/web-preview-seo.md#workbench-ux-standards)
 
 Use **Save Draft (.json)** to keep inline edits, changes from roster cleanup, cleanup summaries, field mapping, and output settings in a local file. This includes data validation, conditional rules, virtual mappings, text formatting, the watermark, the QR stamp, the approval seal, the cover language, the merged PDF sheet layout, and the grouping column. To reopen the draft, select the same PDF and roster files, the same worksheet for Excel, and the same custom font file if used. Then choose **Load Draft (.json)**. ArabiForm checks the original file bytes and the exact worksheet name and reports a mismatch before applying any draft changes. The draft can contain roster cell values. It is stored as the JSON file you save, without a cloud copy or a copy in browser storage.
 
@@ -143,6 +139,17 @@ The workbench displays mixed-script filenames such as `00001-ليلى حسن.pdf
 On `/arabic-pdf-form-filler` and `/ar/pdf-mail-merge`, compare a clipped baseline with placement based on the visible boundaries of the letters and marks in the synthetic specimen `بَنِي يَمَن / سَلْمَى بِنْت يَاسِين`. Check your own text in the PDF preview.
 
 See the workbench with synthetic data on [desktop](docs/reports/screenshots/m3/desktop-m3-mixed-widgets.png) and [mobile](docs/reports/screenshots/m3/mobile-m3-mixed.png), the [custom-font controls](docs/reports/screenshots/m3/desktop-m3-custom-font.png), and the [synthetic demo walkthrough](docs/launch/demo-walkthrough.md).
+
+### Approval seal library
+
+1. In **Fill PDFs** on `/` or `/ar/pdf-mail-merge`, load a template and roster and select a ready row. Open **Official approval seal (optional)** in **Output settings**. Choose **APPROVED / معتمد**, **CONFIDENTIAL / سري للغاية**, **DRAFT / مسودة**, **PAID / مدفوع**, or **CERTIFIED COPY / صورة طبق الأصل**.
+2. To customize a seal, edit its Arabic primary line and English secondary line. Choose a double rectangular border, rounded badge, or circular ring, and select deep navy, forest green, crimson red, or charcoal ink. Choose a page corner and optionally add the date or batch ID. Each label allows up to 32 Unicode code points. The optional subline is filled from the current run.
+3. Check the selected row's PDF preview. A message identifies a seal that is too large for the page, has text that cannot fit, or overlaps a visible field or QR stamp. Move the seal or QR to another corner, adjust the seal, or turn it off before exporting the print files.
+4. Use **Export Seal Preset (.json)** to save the seal as a version 1 file. In another batch in either language, use **Import Seal Preset (.json)** to load it and check its placement against the new template.
+
+The seal is vector page artwork on the record pages of flattened ZIP members and merged printable PDFs, including split, 2-up and 4-up output. Editable ZIPs and print covers are outside that scope. A digital signature or proof of issuer identity requires separate evidence. [Version 1 seal format and placement checks](docs/subsystems/pdf-engine.md#approval-seal-presets) · [Offline CLI example](docs/subsystems/cli-automation.md#approval-seal-walkthrough--تجربة-أختام-الاعتماد)
+
+For a seal with a fixed issue date, use **Add official approval seal** and enter both labels and the date as `YYYY-MM-DD`. Save this setting with a mapping preset or batch draft.
 
 ### Offline email drafts
 
@@ -200,7 +207,9 @@ npm run arabiform-cli -- --mode studio --template certificate-bilingual --out-di
 
 `studio` creates an editable bilingual template and a matching synthetic CSV. Run `preflight` to check a CSV or Excel batch and write diagnostics, `fill` to write editable and flattened ZIPs plus a merged print PDF, `packet` to assemble two to four templates into one flattened PDF per ready recipient, `extract` to read saved form values from 1–200 PDFs, or `verify` to compare PDF bytes or a custody QR record with an unsigned batch receipt. Use `diff-template` to compare template revisions and optionally migrate a saved preset.
 
-In Fill PDFs, export a mapping preset and open **Local CLI command** to copy a strict fill command with the current settings. Pass the JSON with `--preset` to reuse data validation, conditional rules, text formatting, and the print seal in `preflight` and `fill`. `fill --strict` blocks the entire fill export when a row fails. Exit `0` means clean, `2` means flagged or blocked, and `1` means usage or file I/O error. A `packet` run can exit `2` with files for the ready recipients. A `diff-template` run can exit `2` for structural changes while still writing the reports and a valid migrated preset. [CLI walkthrough, options, and output files](docs/subsystems/cli-automation.md)
+In Fill PDFs, export a mapping preset and open **Local CLI command** to copy a strict fill command with the current settings. Pass the JSON with `--preset` to reuse data validation, conditional rules, text formatting and saved print options. `fill --strict` blocks the entire fill export when a row fails. Exit `0` means clean, `2` means flagged or blocked, and `1` means usage or file I/O error. A `packet` run can exit `2` with files for the ready recipients. A `diff-template` run can exit `2` for structural changes while still writing the reports and a valid migrated preset. [CLI walkthrough, options, and output files](docs/subsystems/cli-automation.md)
+
+Use `fill --seal-preset approved` for a built-in approval seal, or supply a seal JSON path in place of `approved`. The explicit seal replaces any seal from `--preset` for that run. Invalid seal content or a placement conflict exits `2` before any batch files are written. [Bilingual seal examples](docs/subsystems/cli-automation.md#approval-seal-walkthrough--تجربة-أختام-الاعتماد)
 
 Use `fill --imposition 4-up --print-certificate` for the merged A4 grid and its separate print-shop certificate. [Synthetic visitor badge example](docs/subsystems/cli-automation.md#4-up-print-shop-walkthrough--تجربة-الطباعة-بأربعة-سجلات-لكل-ورقة)
 
@@ -244,7 +253,7 @@ For Windows development, keep the checkout, worktrees, dependencies, and Python 
 
 Set `SITE_URL` to the intended public origin before building. Run `npm run verify:release -- --strict-origin` with the same `SITE_URL`, or pass that origin after `--strict-origin`. The gate rejects a mismatched origin and any `https://arabiform.example` fallback in the release metadata. Each route's entry JavaScript must be under 268,000 raw bytes and under 83,500 gzip bytes. Serve the files from the origin root with the response headers in `_headers`. The privacy and worker directives are `connect-src 'none'; worker-src 'self'; form-action 'none'`. [PowerShell and POSIX release commands](docs/launch/cloudflare-pages-7day-launch.md#strict-origin-build)
 
-See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md), [bilingual changelog](CHANGELOG.md), [project instructions](AGENTS.md), [subsystems](docs/subsystems/README.md), [code standards](docs/code-standards.md), [lessons](LESSONS.md), [v2.7.0 release brief](docs/tasks/M27-batch-pdf-diff-rerun-auditor.md), and [earlier milestone briefs](docs/tasks/). [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md), [bilingual changelog](CHANGELOG.md), [project instructions](AGENTS.md), [subsystems](docs/subsystems/README.md), [code standards](docs/code-standards.md), [lessons](LESSONS.md), [v2.8.0 release brief](docs/tasks/M28-bilingual-stamp-library-reusable-overlays.md), and [earlier milestone briefs](docs/tasks/). [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## العربية
 
@@ -293,7 +302,7 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 
 ### مقارنة القوالب
 
-1. من `/` أو `/ar/pdf-mail-merge`، افتح «مقارنة القوالب». اختر قالبَي AcroForm القابلَين للتعبئة، القديم والجديد. يمكنك إضافة ملف إعدادات الربط القديم بصيغة JSON من الإصدار 1 إلى 13، أو اختيار «جرّب تحديث القالب الاصطناعي (2026 → 2027)» للتجربة بملفات خيالية.
+1. من `/` أو `/ar/pdf-mail-merge`، افتح «مقارنة القوالب». اختر قالبَي AcroForm القابلَين للتعبئة، القديم والجديد. يمكنك إضافة ملف إعدادات الربط القديم بصيغة JSON من الإصدار 1 إلى 14، أو اختيار «جرّب تحديث القالب الاصطناعي (2026 → 2027)» للتجربة بملفات خيالية.
 2. راجع الحقول المضافة والمحذوفة، وتغيّرات الأنواع والخيارات وعرض كل عنصر وارتفاعه بالنقاط، وتغيّرات الحدّ الأقصى لعدد المحارف (`/MaxLen`). قد يحدّ صغر مساحة الحقل أو انخفاض حدّ المحارف من القيم التي يمكن تعبئتها. حدّد بديلًا متوافقًا لكل حقل يتطلّب إعادة الربط. قبل الترحيل، عالج الحقول البديلة المفقودة أو المتعارضة والخيارات التي لم تعد متاحة للقواعد الشرطية.
 3. نزّل «تقرير الترحيل» بصيغة CSV أو JSON لحفظ التغييرات ونتائج فحص الترحيل وبصمتَي القالبين الأصليين. بعد التحقّق من مراجع الإعدادات، اختر «نزّل الإعداد المسبق المُرحّل» لحفظ نسخة منه. اختر «افتح القالب الجديد والإعداد المُرحّل في وضع تعبئة ملفات PDF» لفحص القالب الجديد مع جدول البيانات الحالي إذا سبق تحميله.
 
@@ -372,17 +381,13 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 
 لإنشاء رمز QR يمكن التحقّق منه باستخدام بيان الدفعة، اختر زاوية وفعّل خيار استخدام رمز QR لسجلّ الحيازة. يحمل الرمز بداية بصمة المصادر ورقم الصف في الجدول الأصلي، وتظلّ قيم الخلايا خارج الرمز. احفظ بيان الحيازة مع الملفات بعد التصدير. الخيار متوقّف افتراضيًا، وتظلّ الأنماط المخصّصة والإعدادات المحفوظة سابقًا قابلة للاستخدام.
 
-افتح «ختم الاعتماد الرسمي (اختياري)» من **إعدادات الإخراج** وفعّل «إضافة ختم الاعتماد الرسمي». اكتب الاسم بالإنجليزية وبالعربية، وأدخل تاريخ الإصدار الميلادي بصيغة `YYYY-MM-DD`، ثم اختر زاوية. الحد الأقصى لكل اسم 32 محرف Unicode. تُظهر معاينة PDF للصف الجاهز المحدّد الختم بإطاره المزدوج على صفحات السجل. يتوقّف تصدير الطباعة إذا ضاقت المساحة أو تداخل الختم مع حقل مرئي أو رمز QR. اختر زاوية أخرى أو أوقف الختم.
-
-يظهر الختم على صفحات السجلات في ملفات ZIP المسطّحة وملفات PDF المدمجة للطباعة، بما فيها الملفات المنفصلة حسب المجموعة وتخطيطات السجلَّين أو السجلات الأربعة لكل ورقة. يحتفظ أرشيف ZIP القابل للتعديل بالحقول التفاعلية. الختم عنصر مرسوم على الصفحة. يتطلّب التوقيع الرقمي أو إثبات هوية جهة الإصدار دليلًا مستقلًا.
-
 قفل الحقول للطباعة يعني إزالة عناصر النموذج التفاعلية. تبقى الملفات بصيغة PDF عادية ويمكن تعديلها بأدوات تحرير PDF. إذا تعذّر التسطيح لأن أحد الحقول المرئية يفتقر إلى مظهر محفوظ صالح، نزّل ملفات ZIP القابلة للتعديل أو استخدم قالبًا يحتوي على مظاهر محفوظة لحقوله. افتح نسخة تجريبية في برنامج العرض أو المشاركة الذي ستستخدمه، وتحقّق من النص العربي والخيارات وترتيب الصفحات قبل إرسال الدفعة أو طباعتها. تغطّي اختبارات PDF.js وPyMuPDF ملفات ومسارات عرض محددة. اختبر النتيجة بنفسك إذا كنت ستستخدم iOS أو تطبيق «المعاينة» في macOS أو واتساب أو طابعة.
 
 احفظ المعرّفات مثل `00123` كنص. راجع تنبيهات المصدر إذا حوّل Excel أحد المعرّفات إلى رقم قد تكون أصفاره الأولى أو بعض خاناته ضاعت. عندما ترتبط خلية تحتوي على صيغة بأحد الحقول، تستخدم الأداة آخر نتيجة حفظها Excel في الملف، أو تترك القيمة فارغة إذا لم تُحفَظ فيه نتيجة. راجع التنبيه وأعد حساب الجدول أو استبدل الصيغة بقيمة تحققت منها قبل الطباعة.
 
 من **إعدادات الإخراج**، يمكنك استخدام خطوط نوتو المضمّنة أو اختيار ملف خط محلي بصيغة `.ttf` أو `.otf`. يعرض الفحص تنبيهًا إذا احتاج الحقل إلى حروف أو علامات يفتقر إليها الخط. عاين ملف PDF مع كل قالب وخط جديد. عند مسح اختيار الخط المخصّص، تعود الأداة إلى إعداد الخط المضمّن. تبقى بيانات الخط في علامة التبويب الحالية أثناء المعالجة، وقد يُضمَّن الخط في ملفات PDF التي تنشئها.
 
-احفظ ربط الحقول ونمط تسمية الملفات والحد الأدنى لحجم الخط وإعداد الخط المضمّن وخيارات الإخراج في ملف JSON محلي. تُحفَظ قواعد التحقّق من بيانات الجدول في الإصدار 13. تظلّ الإصدارات من 1 إلى 12 قابلة للاستيراد بإعداداتها المعتادة. عند غياب قواعد التحقّق، تُحفَظ إعدادات السجلات الأربعة في الإصدار 12، أو القواعد الشرطية في الإصدار 11 عند غياب إعدادات السجلات الأربعة. وتستخدم الإعدادات الأبسط الإصدارات السابقة. يُحسب التاريخ عند تحميل الجدول. بعد الاستيراد، أعد اختيار ملف الخط المخصّص عند الحاجة. [إصدارات الإعدادات وقيمها الافتراضية](docs/subsystems/web-preview-seo.md#workbench-ux-standards)
+احفظ ربط الحقول ونمط تسمية الملفات والحد الأدنى لحجم الخط وإعداد الخط المضمّن وخيارات الإخراج في ملف JSON محلي. يُحفَظ ختم المكتبة مع إعدادات الربط في الإصدار 14. وتبقى الإصدارات المعتادة لبقية الإعدادات، ومنها 13 لقواعد التحقّق، و12 لتخطيط السجلات الأربعة، و11 للقواعد الشرطية عند غياب ذلك التخطيط. تظلّ الإصدارات من 1 إلى 13 قابلة للاستيراد، ومنها ختم الاعتماد السابق بتاريخ إصدار ثابت. يُحسب تاريخ الأعمدة المحسوبة عند تحميل الجدول. بعد الاستيراد، أعد اختيار ملف الخط المخصّص عند الحاجة. [إصدارات الإعدادات وقيمها الافتراضية](docs/subsystems/web-preview-seo.md#workbench-ux-standards)
 
 استخدم زر حفظ المسودة بصيغة `.json` للاحتفاظ بتعديلات الخلايا وتغييرات التنظيف وملخّصها وإعدادات الربط والإخراج، بما فيها قواعد التحقّق وقواعد التعبئة الشرطية وربط الأعمدة المحسوبة وتنسيق النص والعلامة المائية ورمز QR وختم الاعتماد ولغة الغلاف وتخطيط أوراق ملف PDF المدمج وعمود التجميع. لاستعادة المسودة، اختر ملف PDF وجدول البيانات نفسيهما، وورقة العمل نفسها إذا كان الجدول بصيغة Excel، وملف الخط المخصّص نفسه إذا سبق أن استخدمته. ثم اضغط زر تحميل المسودة. تتحقّق الأداة من تطابق محتوى الملفات الأصلية واسم ورقة العمل حرفيًا، وتعرض تنبيهًا عند الاختلاف قبل تطبيق أي تغييرات. قد تحتوي المسودة على قيم من خلايا الجدول. تُحفظ في ملف JSON الذي تنزّله، دون نسخ إلى السحابة أو إلى مساحة تخزين المتصفح.
 
@@ -391,6 +396,17 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 في دليلَي تعبئة PDF على `/ar/pdf-mail-merge` و`/arabic-pdf-form-filler` يمكنك التبديل بين عرض تُقصّ فيه أجزاء من الحروف وعرض يضبط موضعها بحسب حدود الحروف وعلامات التشكيل في المثال الاصطناعي `بَنِي يَمَن / سَلْمَى بِنْت يَاسِين`. تحقّق من نصّك في معاينة PDF.
 
 راجع [واجهة العمل بالعربية مع عينة اصطناعية](docs/reports/screenshots/m3/desktop-m3-ar-rtl-filenames.png) و[سيناريو العرض بالعربية والإنجليزية](docs/launch/demo-walkthrough.md).
+
+#### مكتبة أختام الاعتماد
+
+1. افتح واجهة تعبئة PDF على `/ar/pdf-mail-merge` أو `/`، وحمّل القالب والجدول واختر صفًا جاهزًا. من **إعدادات الإخراج**، افتح «ختم الاعتماد الرسمي (اختياري)»، واختر «معتمد» أو «سري للغاية» أو «مسودة» أو «مدفوع» أو «صورة طبق الأصل».
+2. لتخصيص الختم، عدّل السطر الرئيسي بالعربية والسطر الثانوي بالإنجليزية. اختر إطارًا مستطيلًا مزدوجًا أو شارة مستديرة الزوايا أو حلقة دائرية. اختر حبرًا كحليًا داكنًا أو أخضر داكنًا أو أحمر قرمزيًا أو رماديًا فحميًا. حدّد زاوية الصفحة، ويمكنك إضافة التاريخ أو معرّف الدفعة. الحدّ الأقصى لكلّ من سطرَي النص 32 محرفًا بترميز Unicode. تُملأ قيمة السطر الإضافي من الدفعة الحالية.
+3. راجع معاينة PDF للصف المحدّد. تظهر رسالة إذا ضاقت مساحة الصفحة أو لم يتّسع الختم للنص أو تداخل مع حقل ظاهر أو رمز QR. غيّر زاوية الختم أو الرمز، أو عدّل الختم أو أوقفه، قبل تصدير ملفات الطباعة.
+4. استخدم «صدّر قالب الختم» لحفظ الختم في ملف JSON بالإصدار 1. في دفعة أخرى، استخدم «استورد قالب ختم» بالعربية أو الزر المقابل بالإنجليزية، ثم تحقّق من موضعه على القالب الجديد.
+
+يُرسم الختم على صفحات السجلات في ملفات ZIP المسطّحة وملفات PDF المدمجة للطباعة، بما فيها الملفات المنفصلة حسب المجموعة وتخطيطات السجلَّين أو السجلات الأربعة لكل ورقة. تبقى الحقول التفاعلية في أرشيف ZIP القابل للتعديل. يتطلّب التوقيع الرقمي أو إثبات هوية جهة الإصدار دليلًا مستقلًا. [صيغة ختم الإصدار 1 وفحوص الموضع](docs/subsystems/pdf-engine.md#approval-seal-presets) · [مثال من الطرفية](docs/subsystems/cli-automation.md#approval-seal-walkthrough--تجربة-أختام-الاعتماد)
+
+لإضافة ختم بتاريخ إصدار ثابت، فعّل «إضافة ختم الاعتماد الرسمي» وأدخل النصَّين والتاريخ بصيغة `YYYY-MM-DD`. احفظ هذا الخيار مع إعدادات الربط أو مسوّدة الدفعة.
 
 #### مسودات البريد دون اتصال
 
@@ -448,7 +464,9 @@ npm run arabiform-cli -- --mode studio --template certificate-bilingual --out-di
 
 ينشئ `studio` قالبًا ثنائي اللغة قابلًا للتعبئة وجدول CSV اصطناعيًا مطابقًا. يفحص `preflight` دفعة CSV أو Excel ويكتب تقارير الفحص. ينتج `fill` أرشيفَي ZIP للملفات القابلة للتعديل والمسطّحة وملف PDF مدمجًا للطباعة. يجمع `packet` من قالبين إلى أربعة في ملف PDF مسطّح لكل شخص جاهز. يستخرج `extract` قيم الحقول المحفوظة من ملف PDF واحد إلى 200 ملف. يقارن `verify` بايتات الملف أو سجلّ رمز QR ببيان دفعة غير موقّع. يقارن `diff-template` إصدارَي قالب ويتيح ترحيل إعدادات الربط المحفوظة.
 
-من واجهة تعبئة PDF، صدّر إعدادات الربط وافتح «أمر التشغيل المحلي» لنسخ أمر التعبئة بالإعدادات الحالية. مرّر ملف JSON مع `--preset` لاستخدام قواعد التحقّق والقواعد الشرطية وتنسيق الحقول وختم الطباعة في `preflight` و`fill`. يمنع `fill --strict` تصدير دفعة التعبئة عند إخفاق أي صف. رمز الخروج `0` للنجاح دون مشكلات، و`2` للتنبيه أو المنع، و`1` لخطأ في صيغة الأمر أو التعامل مع الملفات. قد ينتهي `packet` بالرمز `2` مع تصدير ملفات الأشخاص الجاهزين. وقد ينتهي `diff-template` بالرمز `2` بسبب تغيّرات في بنية القالب مع حفظ التقارير وإعدادات الربط المُرحّلة الصالحة. [أمثلة الطرفية والخيارات وملفات الإخراج](docs/subsystems/cli-automation.md)
+من واجهة تعبئة PDF، صدّر إعدادات الربط وافتح «أمر التشغيل المحلي» لنسخ أمر التعبئة بالإعدادات الحالية. مرّر ملف JSON مع `--preset` لاستخدام قواعد التحقّق والقواعد الشرطية وتنسيق الحقول وخيارات الطباعة المحفوظة. يمنع `fill --strict` تصدير دفعة التعبئة عند إخفاق أي صف. رمز الخروج `0` للنجاح دون مشكلات، و`2` للتنبيه أو المنع، و`1` لخطأ في صيغة الأمر أو التعامل مع الملفات. قد ينتهي `packet` بالرمز `2` مع تصدير ملفات الأشخاص الجاهزين. وقد ينتهي `diff-template` بالرمز `2` بسبب تغيّرات في بنية القالب مع حفظ التقارير وإعدادات الربط المُرحّلة الصالحة. [أمثلة الطرفية والخيارات وملفات الإخراج](docs/subsystems/cli-automation.md)
+
+استخدم `fill --seal-preset approved` لإضافة ختم اعتماد مضمّن، أو مرّر مسار ملف JSON للختم مكان `approved`. يُستخدم الختم المحدَّد مكان أي ختم محفوظ في `--preset` لهذه الدفعة. إذا كان محتوى الختم غير صالح أو تعارض موضعه مع حقل أو رمز QR، تخرج الأداة بالرمز `2` قبل كتابة أي ملف من مخرجات الدفعة. [أمثلة الأختام ثنائية اللغة](docs/subsystems/cli-automation.md#approval-seal-walkthrough--تجربة-أختام-الاعتماد)
 
 استخدم `fill --imposition 4-up --print-certificate` للحصول على ملف الطباعة المدمج بأربعة سجلات لكل ورقة A4 وملف مستقل لشهادة ما قبل الطباعة. [تجربة بعينة اصطناعية](docs/subsystems/cli-automation.md#4-up-print-shop-walkthrough--تجربة-الطباعة-بأربعة-سجلات-لكل-ورقة)
 
