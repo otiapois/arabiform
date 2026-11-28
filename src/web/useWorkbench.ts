@@ -25,6 +25,7 @@ import { errorCode, saveDownload } from './resources';
 import type { CellState, RosterSource } from './roster-source';
 import type { LoadedLookup, LookupAttachment } from './lookup-source';
 import type { planReviewOutput } from './RedactedReview';
+import { DEFAULT_FILENAME, samplePatterns, type SampleWorkflow } from './workbench-defaults';
 
 type PdfEngine = typeof import('../core/pdf');
 export type TemplateInfo = Awaited<ReturnType<PdfEngine['inspectTemplate']>>;
@@ -38,14 +39,6 @@ const emptyRules: ConditionalFieldRule[] = [];
 const emptySchema: RosterSchemaRule[] = [];
 const noop = () => undefined;
 const idleRenderRecord = async () => undefined;
-const samplePatterns = {
-  workshop: '{{ID}}-{{Name}}.pdf',
-  clinic: '{{ID}}-{{Name}}.pdf',
-  hr: '{{Employee}}.pdf',
-  badge: '{{Badge ID}}-{{Name}}.pdf',
-};
-export type SampleWorkflow = keyof typeof samplePatterns;
-export const sampleWorkflows = Object.keys(samplePatterns) as SampleWorkflow[];
 export type FillSample = SampleWorkflow | 'conditional' | 'payroll' | 'lookup';
 
 type CustomFont = { status: 'loading' } | { status: 'invalid'; maxMiB?: number } | {
@@ -93,7 +86,7 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
   const [minFontSize, setMinFontSize] = useState(8);
   const [font, setFont] = useState<FontMode>('auto');
   const [customFont, setCustomFont] = useState<CustomFont>();
-  const [pattern, setPattern] = useState('{{ID}}-{{Name}}.pdf');
+  const [pattern, setPattern] = useState(DEFAULT_FILENAME);
   const [flattenZip, setFlattenZip] = useState(false);
   const [colorMode, setColorMode] = useState<ColorMode>('color');
   const [groupByColumn, setGroupByColumn] = useState<string | null>(null);

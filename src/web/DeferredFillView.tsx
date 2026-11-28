@@ -11,7 +11,6 @@ const views = {
   WorkbenchPreview: lazy(() => import('./WorkbenchPreview')),
   Hygiene: lazy(() => import('./Hygiene')),
   BatchDraftControls: lazy(() => import('./BatchDraftControls')),
-  BatchSession: lazy(() => import('./BatchSession')),
   QrStampOptions: lazy(() => import('./QrStampOptions')),
   CoverOptions: lazy(() => import('./CoverOptions')),
   CustomFontFeedback: lazy(() => import('./CustomFontFeedback')),

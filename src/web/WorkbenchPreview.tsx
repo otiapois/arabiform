@@ -1,4 +1,4 @@
-import { lazy, Suspense, useId, useState } from 'react';
+import { Fragment, lazy, Suspense, useId, useState, useSyncExternalStore } from 'react';
 import { Diagnostics } from './Diagnostics';
 import PdfPreview from './PdfPreview';
 import { activeFillLabels } from './active-fill-labels';
@@ -9,6 +9,12 @@ import './preview-gallery.css';
 
 const PrintMarginAdvisory = lazy(() => import('./PrintMarginAdvisory'));
 const RowCompare = lazy(() => import('./RowCompare'));
+const narrowPreview = window.matchMedia('(max-width: 670px)');
+
+function watchPreviewWidth(changed: () => void) {
+  narrowPreview.addEventListener('change', changed);
+  return () => narrowPreview.removeEventListener('change', changed);
+}
 
 const en = {
   previewReady: 'Generated row',
@@ -46,6 +52,7 @@ export default function WorkbenchPreview({ template, desk, language }: {
   language: ReturnType<typeof translator>;
 }) {
   const { arabic, labels } = language;
+  const pageFirst = useSyncExternalStore(watchPreviewWidth, () => narrowPreview.matches);
   const copy = arabic ? ar : en;
   const [compareWorker, setCompareWorker] = useState<BatchWorker>();
   const galleryId = useId();
@@ -63,16 +70,15 @@ export default function WorkbenchPreview({ template, desk, language }: {
   ];
   const canCompare = Boolean(results && results.length > 1);
 
-  return (
-    <>
-      <header className="preview-heading wide-heading">
-        <div>
-          <h2 id="preview-heading">{labels.preview}</h2>
-          {!comparing && <p>{status === 'pass' ? desk.approvalSeal && bytes ? copy.previewSealed : copy.previewReady
-            : status === 'flagged' ? copy.previewFlagged : copy.previewTemplate}</p>}
-        </div>
-        {!comparing && status && <span className={`tag tag-${status}`}>{fillLabel(rowLabel, { row: selected + 1 })}</span>}
-      </header>
+  const pdf = !comparing && (
+    <PdfPreview key="pdf" bytes={bytes} pageFirst={pageFirst} fields={template.info.fields} overlays={template.overlays} diagnostics={selectedResult?.diagnostics}
+      minSize={desk.minFontSize} unavailable={status === 'pass' && desk.previewError} language={language}
+      allowGrayscaleProof
+      fieldSelection={desk.fieldSelection} onWidgetSelect={desk.selectWidget}
+      requestedPage={desk.previewPage} onPageChange={desk.setPreviewPage} />
+  );
+  const review = (
+    <Fragment key="review">
       {spotlight && checkedWorker && (canCompare || jumps.some(({ row }) => row !== undefined)) && (
         <div className="preview-gallery" data-testid="preview-gallery">
           <div className="boundary-jumps" role="group" aria-label={copy.spotlight}>
@@ -114,12 +120,20 @@ export default function WorkbenchPreview({ template, desk, language }: {
               minSize={desk.minFontSize} language={language} testId="preview-diagnostics" />
           </div>
         )}
-        <PdfPreview bytes={bytes} fields={template.info.fields} overlays={template.overlays} diagnostics={selectedResult?.diagnostics}
-          minSize={desk.minFontSize} unavailable={status === 'pass' && desk.previewError} language={language}
-          allowGrayscaleProof
-          fieldSelection={desk.fieldSelection} onWidgetSelect={desk.selectWidget}
-          requestedPage={desk.previewPage} onPageChange={desk.setPreviewPage} />
       </>}
+    </Fragment>
+  );
+  return (
+    <>
+      <header className="preview-heading wide-heading">
+        <div>
+          <h2 id="preview-heading">{labels.preview}</h2>
+          {!comparing && <p>{status === 'pass' ? desk.approvalSeal && bytes ? copy.previewSealed : copy.previewReady
+            : status === 'flagged' ? copy.previewFlagged : copy.previewTemplate}</p>}
+        </div>
+        {!comparing && status && <span className={`tag tag-${status}`}>{fillLabel(rowLabel, { row: selected + 1 })}</span>}
+      </header>
+      {pageFirst ? [pdf, review] : [review, pdf]}
     </>
   );
 }

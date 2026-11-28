@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { PRINT_MARGIN_THRESHOLD_PT } from '../core/pdf/margin-preflight';
 import type { getWidgetOverlays } from '../core/pdf/widget-overlays';
@@ -57,6 +57,7 @@ type PreviewProps = {
   onWidgetSelect?: (fieldName: string, widgetIndex: number) => void;
   canvasLabel?: string;
   compact?: boolean;
+  pageFirst?: boolean;
   allowGrayscaleProof?: boolean;
 };
 
@@ -72,7 +73,7 @@ type Position = {
 
 export default function PdfPreview({
   bytes, fields, overlays, diagnostics, minSize, unavailable, language, requestedPage, onPageChange, fieldSelection, onWidgetSelect,
-  canvasLabel, compact = false, allowGrayscaleProof = false,
+  canvasLabel, compact = false, pageFirst = false, allowGrayscaleProof = false,
 }: PreviewProps) {
   const { arabic, labels } = language;
   const copy = arabic ? ar : en;
@@ -227,8 +228,8 @@ export default function PdfPreview({
     };
   }, [pdf, page, size, fields, diagnostics]);
 
-  return (
-    <>
+  const controls = (
+    <Fragment key="controls">
       {(!compact || pageCount > 1) && <div className="preview-toolbar">
         <div className="page-controls" role="group" aria-label={labels.preview}>
           <button type="button" className="icon-button" aria-label={copy.previousPage} disabled={page <= 1 || !pdf} onClick={() => onPageChange(page - 1)}>
@@ -279,50 +280,53 @@ export default function PdfPreview({
           })}
         </div>
       )}
-      <div className="preview-bed" ref={frame}>
-        {failed && <p className="alert" role="alert">{copy.previewError}</p>}
-        {!failed && !raster && <p className="preview-message" role="status">{labels.previewBusy}</p>}
-        <div className="canvas-paper" style={{ width: raster?.width, aspectRatio: raster?.ratio }} hidden={!raster?.complete}>
-          <canvas
-            aria-label={canvasLabel ?? copy.previewCanvas}
-            className={grayscale ? 'grayscale-proof-canvas' : undefined}
-            dir="ltr"
-            role="img"
-            data-testid="pdf-canvas"
-            data-rendered={raster?.complete ? 'true' : undefined}
-            ref={canvas}
-          />
-          {marginGuide && raster?.marginInset && (
-            <span className="margin-guide" style={{ inset: raster.marginInset }} aria-hidden="true" data-testid="margin-guide"
-              data-inset-pt={PRINT_MARGIN_THRESHOLD_PT} data-all-margin={raster.marginInset === '0' || undefined} />
-          )}
-          {raster?.positions?.map(({ key, field, left, top, width, height }) => (
-            <span
-              key={key}
-              className="widget-overlay"
-              data-testid="flagged-widget"
-              data-field={field}
-              title={issueTitles.get(key)}
-              style={{ left, top, width, height }}
-            />
-          ))}
-          {pageWidgets.map((widget) => {
-            const { fieldName, widgetIndex, rect: [x, y, width, height] } = widget;
-            const active = fieldName === fieldSelection?.fieldName;
-            return (
-              <button type="button" key={JSON.stringify([fieldName, widgetIndex])}
-                ref={widget === firstHighlight ? firstHighlightedWidget : undefined}
-                aria-label={`${fieldName} · ${fillLabel(copy.widget, { page, index: widgetIndex })}`}
-                title={issueTitles.get(`${fieldName}-${widgetIndex - 1}`)}
-                aria-pressed={active && (fieldSelection?.widgetIndex === undefined || fieldSelection.widgetIndex === widgetIndex)}
-                className="widget-target" data-testid="widget-overlay" data-field={fieldName} data-widget-index={widgetIndex}
-                data-active={active || undefined}
-                style={{ left: `${x * 100}%`, top: `${y * 100}%`, width: `${width * 100}%`, height: `${height * 100}%` }}
-                onClick={() => onWidgetSelect?.(fieldName, widgetIndex)} />
-            );
-          })}
-        </div>
-      </div>
-    </>
+    </Fragment>
   );
+  const surface = (
+    <div className={pageFirst ? 'preview-bed preview-bed-first' : 'preview-bed'} key="page" ref={frame}>
+      {failed && <p className="alert" role="alert">{copy.previewError}</p>}
+      {!failed && !raster && <p className="preview-message" role="status">{labels.previewBusy}</p>}
+      <div className="canvas-paper" style={{ width: raster?.width, aspectRatio: raster?.ratio }} hidden={!raster?.complete}>
+        <canvas
+          aria-label={canvasLabel ?? copy.previewCanvas}
+          className={grayscale ? 'grayscale-proof-canvas' : undefined}
+          dir="ltr"
+          role="img"
+          data-testid="pdf-canvas"
+          data-rendered={raster?.complete ? 'true' : undefined}
+          ref={canvas}
+        />
+        {marginGuide && raster?.marginInset && (
+          <span className="margin-guide" style={{ inset: raster.marginInset }} aria-hidden="true" data-testid="margin-guide"
+            data-inset-pt={PRINT_MARGIN_THRESHOLD_PT} data-all-margin={raster.marginInset === '0' || undefined} />
+        )}
+        {raster?.positions?.map(({ key, field, left, top, width, height }) => (
+          <span
+            key={key}
+            className="widget-overlay"
+            data-testid="flagged-widget"
+            data-field={field}
+            title={issueTitles.get(key)}
+            style={{ left, top, width, height }}
+          />
+        ))}
+        {pageWidgets.map((widget) => {
+          const { fieldName, widgetIndex, rect: [x, y, width, height] } = widget;
+          const active = fieldName === fieldSelection?.fieldName;
+          return (
+            <button type="button" key={JSON.stringify([fieldName, widgetIndex])}
+              ref={widget === firstHighlight ? firstHighlightedWidget : undefined}
+              aria-label={`${fieldName} · ${fillLabel(copy.widget, { page, index: widgetIndex })}`}
+              title={issueTitles.get(`${fieldName}-${widgetIndex - 1}`)}
+              aria-pressed={active && (fieldSelection?.widgetIndex === undefined || fieldSelection.widgetIndex === widgetIndex)}
+              className="widget-target" data-testid="widget-overlay" data-field={fieldName} data-widget-index={widgetIndex}
+              data-active={active || undefined}
+              style={{ left: `${x * 100}%`, top: `${y * 100}%`, width: `${width * 100}%`, height: `${height * 100}%` }}
+              onClick={() => onWidgetSelect?.(fieldName, widgetIndex)} />
+          );
+        })}
+      </div>
+    </div>
+  );
+  return <>{pageFirst ? [surface, controls] : [controls, surface]}</>;
 }

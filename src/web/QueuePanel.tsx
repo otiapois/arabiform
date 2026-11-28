@@ -5,7 +5,7 @@ import type { useWorkbench } from './useWorkbench';
 const ActiveQueue = lazy(() => import('./ActiveQueue'));
 
 export function QueuePanel({ desk, language, characterKeys }: {
-  desk: ReturnType<typeof useWorkbench>;
+  desk?: ReturnType<typeof useWorkbench>;
   language: ReturnType<typeof translator>;
   characterKeys: boolean;
 }) {
@@ -20,16 +20,16 @@ export function QueuePanel({ desk, language, characterKeys }: {
         </div>
       </header>
       <dl className="counts" aria-live="polite" aria-atomic="true">
-        <div><dt>{labels.total}</dt><dd data-testid="total-count">{desk.rows.length}</dd></div>
-        <div><dt>{labels.ready}</dt><dd className="ink-green" data-testid="ready-count">{desk.results ? desk.ready : '—'}</dd></div>
-        <div><dt>{labels.flagged}</dt><dd className="ink-amber" data-testid="flagged-count">{desk.results ? desk.flagged : '—'}</dd></div>
-        <div><dt>{labels.sourceWarnings}</dt><dd data-testid="warning-count">{desk.warningRows}</dd></div>
+        <div><dt>{labels.total}</dt><dd data-testid="total-count">{desk?.rows.length ?? 0}</dd></div>
+        <div><dt>{labels.ready}</dt><dd className="ink-green" data-testid="ready-count">{desk?.results ? desk.ready : '—'}</dd></div>
+        <div><dt>{labels.flagged}</dt><dd className="ink-amber" data-testid="flagged-count">{desk?.results ? desk.flagged : '—'}</dd></div>
+        <div><dt>{labels.sourceWarnings}</dt><dd data-testid="warning-count">{desk?.warningRows ?? 0}</dd></div>
       </dl>
-      {desk.rows.length > 0 ? (
+      {desk && desk.rows.length > 0 ? (
         <Suspense fallback={<p className="quiet empty-queue" role="status">{labels.loading}</p>}>
           <ActiveQueue key={desk.sourceRevision} desk={desk} language={language} characterKeys={characterKeys} />
         </Suspense>
-      ) : <p className="quiet empty-queue">{desk.sheet ? labels.emptySheet : labels.noRows}</p>}
+      ) : <p className="quiet empty-queue">{desk?.sheet ? labels.emptySheet : labels.noRows}</p>}
     </section>
   );
 }

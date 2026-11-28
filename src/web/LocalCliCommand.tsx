@@ -42,20 +42,20 @@ function nameArgument(flag: '--sheet' | '--group-by', value: string): string {
   return `${flag}-base64url ${encoded}`;
 }
 
-export default function LocalCliCommand({ desk, arabic }: { desk: ReturnType<typeof useWorkbench>; arabic: boolean }) {
+export default function LocalCliCommand({ desk, arabic }: { desk?: ReturnType<typeof useWorkbench>; arabic: boolean }) {
   const labels = arabic ? ar : en;
-  const sourceDate = desk.roster?.localDate;
-  const sheetName = desk.roster?.sheetName;
-  const groupBy = desk.groupByColumn;
+  const sourceDate = desk?.roster?.localDate;
+  const sheetName = desk?.roster?.sheetName;
+  const groupBy = desk?.groupByColumn;
   const command = [
     'npm run arabiform-cli -- --mode fill --template template.pdf',
     sheetName === undefined ? '--roster roster.csv' : '--roster roster.xlsx',
     '--preset arabiform-mapping-preset.json --out-dir output',
     sheetName ? nameArgument('--sheet', sheetName) : undefined,
-    `--imposition ${desk.printLayout}`,
+    `--imposition ${desk?.printLayout ?? '1-up'}`,
     groupBy ? nameArgument('--group-by', groupBy) : undefined,
-    desk.includeCoverSheet ? '--cover' : undefined,
-    desk.colorMode === 'monochrome-print' ? '--monochrome-print' : undefined,
+    desk?.includeCoverSheet ? '--cover' : undefined,
+    desk?.colorMode === 'monochrome-print' ? '--monochrome-print' : undefined,
     sourceDate?.length === 10 && /^\d{4}-\d{2}-\d{2}$/.test(sourceDate) ? `--date ${sourceDate}` : undefined,
     '--strict',
   ].filter(Boolean).join(' ');
@@ -73,16 +73,16 @@ export default function LocalCliCommand({ desk, arabic }: { desk: ReturnType<typ
     }
   }
 
-  if (desk.lookup) return <p className="quiet cli-command-content" role="status">{labels.lookup}</p>;
+  if (desk?.lookup) return <p className="quiet cli-command-content" role="status">{labels.lookup}</p>;
 
   return (
     <div className="cli-command-content">
       <p className="quiet">{labels.setup}</p>
       <p className="quiet">{labels.preset}</p>
-      {arabic && desk.includeCoverSheet && desk.coverLanguage === 'auto' && <p className="quiet">
+      {arabic && desk?.includeCoverSheet && desk?.coverLanguage === 'auto' && <p className="quiet">
         يستخدم الأمر الإنجليزية للغلاف عند اختيار «لغة واجهة التطبيق». اختر «العربية» أو «ثنائي اللغة» قبل تصدير إعدادات الربط.
       </p>}
-      {(desk.roster?.sheetError || desk.groupingBlocked || desk.printSettingsBlocked || desk.virtualTemplateBlocked || desk.conditionalSaveBlocked) && (
+      {(desk?.roster?.sheetError || desk?.groupingBlocked || desk?.printSettingsBlocked || desk?.virtualTemplateBlocked || desk?.conditionalSaveBlocked) && (
         <p className="alert" role="status">{labels.blocked}</p>
       )}
       {(sheetName || groupBy) && <p className="quiet">
@@ -99,7 +99,7 @@ export default function LocalCliCommand({ desk, arabic }: { desk: ReturnType<typ
       </div>
       <p className="quiet cli-command-status" role="status" data-testid="cli-command-status">{notice?.command === command ? notice.text : ''}</p>
       <p className="quiet">{labels.scope}</p>
-      {(desk.customFont || desk.includeCustody) && <p className="quiet">{labels.tabOnly}</p>}
+      {(desk?.customFont || desk?.includeCustody) && <p className="quiet">{labels.tabOnly}</p>}
       {sourceDate && <p className="quiet">{labels.date}</p>}
     </div>
   );
