@@ -1,6 +1,7 @@
 import { grayscale, PDFDocument, PDFObjectCopier, PDFStream, type PDFPage } from 'pdf-lib';
 import { key, hasUnsupportedPrintAnnotation, openTemplate, type TemplateMetadata } from './template';
 import { recordAtSlot, recordsPerSheet, recordSheetCount, type FourUpOptions, type ImpositionUnavailableReason } from './imposition-settings';
+import { PRINT_GRAY } from './monochrome';
 
 const shortSide = 595.28;
 const longSide = 841.89;
@@ -70,7 +71,7 @@ export function trimMarkLines({ x, y, width, height }: Pick<ReturnType<typeof fi
 }
 
 function drawCutMarks(page: PDFPage, record: ReturnType<typeof fitRecord>) {
-  for (const line of trimMarkLines(record)) page.drawLine({ ...line, color: grayscale(0.35), thickness: TRIM_MARK_WEIGHT });
+  for (const line of trimMarkLines(record)) page.drawLine({ ...line, color: grayscale(PRINT_GRAY.trimMarks), thickness: TRIM_MARK_WEIGHT });
 }
 
 export function fourUpLayout(width: number, height: number) {
@@ -179,7 +180,7 @@ export async function imposeRecordPages(source: PDFDocument, pages: TemplateMeta
       drawCutMarks(page, record);
     }
     if (grid && fourUp?.centerCutGuides) for (const line of centerCutLines(layout)) {
-      page.drawLine({ ...line, color: grayscale(0.55), thickness: 0.25, dashArray: [3, 3] });
+      page.drawLine({ ...line, color: grayscale(PRINT_GRAY.centerCutGuides), thickness: 0.25, dashArray: [3, 3] });
     }
   }
   return { doc, recordScales };

@@ -16,6 +16,8 @@ import { createBatchProcessor } from '../src/core/worker/batch';
 import { encodeQr, resolveQrPayload } from '../src/core/pdf/qr-encoder';
 import type { QrPrintRequest } from '../src/core/pdf/qr-settings';
 import { proveQrMatrix } from '../tests/core/qr-proof';
+import { chromaticOperator, monochromeFixture, pageOperators, pdfOperators, textWidgetStream } from '../tests/core/m29-proof';
+import type { ColorMode } from '../src/core/pdf/monochrome';
 import { authorFlatPdf, inspectFlatPdf, type FieldDraftSpec } from '../src/core/designer/author';
 import { displayToSource, type NormalizedRect } from '../src/core/designer/geometry';
 import { loadFieldLayout, saveFieldLayout } from '../src/core/designer/layout';
@@ -146,12 +148,13 @@ async function snapshotSource(source: Uint8Array) {
 }
 
 async function passingCase(source: Buffer, values: Record<string, string>, filename: string, label: string, minFontSize = settings.minFontSize,
-  { customFont, expected = values, alignments, designer, fieldTypography, maskPolicies, ...choices }: ExpectedChoices & {
+  { customFont, expected = values, alignments, designer, fieldTypography, maskPolicies, colorMode, ...choices }: ExpectedChoices & {
     customFont?: Uint8Array; expected?: Record<string, string>; alignments?: ExpectedAlignment; designer?: DesignerProof; fieldTypography?: FieldTypographyMap;
     maskPolicies?: Readonly<Record<string, MaskPolicy>>;
+    colorMode?: ColorMode;
   } = {}) {
   const alignOverrides = !designer && alignments ? Object.fromEntries(Object.entries(alignments).map(([name, { mode }]) => [name, mode])) : undefined;
-  const options = { ...settings, minFontSize, customFont, alignOverrides, fieldTypography, maskPolicies };
+  const options = { ...settings, minFontSize, customFont, alignOverrides, fieldTypography, maskPolicies, colorMode };
   const result = await preflightRow(source, values, options);
   assert.equal(result.status, 'pass', `${label}: ${JSON.stringify(result.diagnostics)}`);
   assert(result.pdfBytes);
@@ -1271,6 +1274,97 @@ assert.equal(m27.reprint.savingsPercent, 50);
 await writeFile(resolve(root, DELTA_SUMMARY_FILENAME), await buildBatchDiffSummary(m27, settings.fonts));
 const m27Summary = { pdf: DELTA_SUMMARY_FILENAME, counts: m27.counts, reprint: m27.reprint };
 
+const m29Proofs = [];
+const monochromeMode = 'monochrome-print';
+const proofRows = [{ Name: 'مُحَمَّد سَالِم', ID: '00123' }, { Name: 'Maryam Salem', ID: '00007' }];
+const m29Roster = new TextEncoder().encode('Name,ID\n' + proofRows.map(({ Name, ID }) => Name + ',' + ID).join('\n') + '\n');
+for (const rotation of [0, 90]) {
+  const input = Buffer.from(await monochromeFixture({ rotation }));
+  const prefix = `m29-gray-${rotation}`;
+  const m29Editable = await passingCase(input, proofRows[0]!, prefix + '-editable.pdf', `M29 DeviceGray /Rotate ${rotation}`,
+    settings.minFontSize, { colorMode: monochromeMode });
+  const editable = await PDFDocument.load(m29Editable.pdfBytes);
+  for (const name of ['Name', 'ID']) {
+    const content = pdfOperators(textWidgetStream(editable, name));
+    assert.match(content, /^1 g$/m);
+    assert.match(content, /^0 g$/m);
+    assert.doesNotMatch(content, chromaticOperator);
+  }
+  const batch = createBatchProcessor();
+  const noop = () => {};
+  const checked = await batch({ phase: 'preflight', input: { template: input, roster: m29Roster, rows: proofRows, options: settings } }, noop) as BatchPreflightResult;
+  assert.deepEqual(checked.rows.map(({ status }) => status), ['pass', 'pass']);
+  const filenames = proofRows.map(({ ID }) => ID + '.pdf');
+  const colorMode = monochromeMode;
+  const coverSheet = { filenames, templateName: 'synthetic.pdf', coverLanguage: 'bilingual', locale: 'en' } as const;
+  const opacity = 0.22;
+  const angle = 45;
+  const watermark = { kind: 'draft-ar', angle, opacity } as const;
+  const approvalSeal = { ...BUILT_IN_SEAL_PRESETS.approved, geometry: 'rounded-badge', placement: 'top-left' } as const;
+  const payloads = proofRows.map(({ ID }) => 'PRINT-' + ID);
+  const qrStamp = { placement: 'bottom-right', sizePt: 72, payloads } as const;
+  const modules = payloads.map((value) => encodeQr(value).modules);
+  const save = async (name: string, bytes: Uint8Array) => {
+    const filename = prefix + '-' + name + '.pdf';
+    await writeFile(resolve(root, filename), bytes);
+    return filename;
+  };
+  const render = (options = {} as Omit<Partial<Extract<Parameters<typeof batch>[0], { phase: 'merged' }>>, 'phase'>) =>
+    batch({ phase: 'merged', colorMode, ...options }, noop) as Promise<BatchMergedResult>;
+  const blank = await render();
+  const stampedSeal = await render({ approvalSeal });
+  const stampedWatermark = await render({ watermark });
+  const stampedQr = await render({ qrStamp });
+  const flat = await render({ approvalSeal, watermark, qrStamp });
+  const layoutReference = await save('covered-reference', (await render({ coverSheet, approvalSeal, watermark, qrStamp })).bytes);
+  const [plain, seal, mark, qr, combined] = await Promise.all([
+    save('plain', blank.bytes), save('seal', stampedSeal.bytes), save('watermark', stampedWatermark.bytes),
+    save('qr', stampedQr.bytes), save('stamped', flat.bytes),
+  ]);
+  const layouts = [];
+  const coverPages = 1;
+  let certificate, contrastRatios;
+  for (const imposition of ['2-up', '4-up'] as const) {
+    const fourUp = imposition === '4-up' ? { fourUpOrder: 'sequential', centerCutGuides: true } as const : undefined;
+    const imposed = await render({ coverSheet, approvalSeal, watermark, qrStamp, imposition, fourUp });
+    const outputName = await save(imposition, imposed.bytes);
+    const doc = await PDFDocument.load(imposed.bytes);
+    assert.equal(doc.getPageCount(), 2);
+    assert.match(pageOperators(doc), /^0 g$/m);
+    assert.match(pageOperators(doc, 1), /^0\.35 G$/m);
+    assert.doesNotMatch(pageOperators(doc), chromaticOperator);
+    assert.doesNotMatch(pageOperators(doc, 1), chromaticOperator);
+    layouts.push({ pdf: outputName, referencePdf: layoutReference, coverPages, filenames, rowNumbers: [1, 2],
+      corner: qrStamp.placement, sizePt: qrStamp.sizePt, modules, payloads,
+      ...(fourUp && { grid: 4, centerCutGuides: true }) });
+    if (fourUp) {
+      contrastRatios = imposed.contrastRatios;
+      const bytes = await batch({ phase: 'certificate', merged: imposed,
+        names: { templateName: 'synthetic.pdf', rosterName: '访客名单.csv', outputName } }, noop) as Uint8Array;
+      certificate = await save('certificate', bytes);
+    }
+  }
+  assert(certificate && contrastRatios);
+  m29Proofs.push({ rotation, editable: m29Editable.filename, plain, seal, mark, qr, combined, opacity, angle,
+    sizePt: qrStamp.sizePt, modules, layouts, certificate, contrastRatios });
+}
+const m29ColoredSource = await monochromeFixture({ rotation: 270, colored: true, color: 0.17 });
+const m29ColoredBefore = await snapshotSource(m29ColoredSource);
+const m29Colored = await preflightRow(m29ColoredSource, proofRows[0]!, { ...settings, colorMode: monochromeMode });
+assert(m29Colored.pdfBytes);
+await compareRawPdf(m29ColoredSource, m29Colored.pdfBytes, proofRows[0]!, {});
+const m29ColoredAfter = 'm29-colored-scoped.pdf';
+await writeFile(resolve(root, m29ColoredAfter), m29Colored.pdfBytes);
+const m29Packet = await preflightPacket({
+  templates: await Promise.all([0, 90].map(async (rotation) => ({ name: `record-${rotation}.pdf`, bytes: await monochromeFixture({ rotation }) }))),
+  roster: { bytes: m29Roster, name: 'synthetic.csv' }, fonts: settings.fonts, colorMode: monochromeMode, includeCover: true,
+});
+assert(m29Packet.status === 'checked');
+const m29Packets = await m29Packet.assemble();
+const m29PacketPdf = 'm29-packet.pdf';
+await writeFile(resolve(root, m29PacketPdf), unzipSync(m29Packets.zipBytes)[m29Packets.manifest.outputs[0]!.path]!);
+const m29Proof = { runs: m29Proofs, colored: { before: m29ColoredBefore, after: m29ColoredAfter }, packet: m29PacketPdf };
+
 const templateRoot = process.env.ARABIFORM_PUBLIC_TEMPLATES;
 if (templateRoot) {
   const publicCases: { name: string; values: Record<string, string> }[] = [
@@ -1310,5 +1404,5 @@ if (templateRoot) {
   assert(overflow.diagnostics.some((item) => item.field === 'Employee Middle Initial (if any)'));
 }
 
-await writeFile(resolve(root, 'manifest.json'), JSON.stringify({ cases, merged: { pdf: mergedName, rows: staged.map(({ filename }) => filename) }, mixedMerged, m4Merged, coveredMerged, choiceZip, watermarkProofs, qrProofs, impositionProofs, studioProofs, m20Proof, packetProof, m24Proofs, m27Summary, m28Proofs, leadingZeros: { csv: ids, xlsx: ids }, m2Templates: m2TemplateResults, publicTemplates: templateResults }, null, 2));
+await writeFile(resolve(root, 'manifest.json'), JSON.stringify({ cases, merged: { pdf: mergedName, rows: staged.map(({ filename }) => filename) }, mixedMerged, m4Merged, coveredMerged, choiceZip, watermarkProofs, qrProofs, impositionProofs, studioProofs, m20Proof, packetProof, m24Proofs, m27Summary, m28Proofs, m29Proof, leadingZeros: { csv: ids, xlsx: ids }, m2Templates: m2TemplateResults, publicTemplates: templateResults }, null, 2));
 console.log(`pdf-lib: ${cases.length} fills verified, 4 protections rejected, CSV/XLSX IDs and ZIP verified (${root}).`);

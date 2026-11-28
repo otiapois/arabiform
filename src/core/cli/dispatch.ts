@@ -160,7 +160,7 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
     } catch {
       // Fall through to the same usage error for invalid JSON and invalid preset structure.
     }
-    if (!preset) return { exitCode: 1, report: { status: 'usage-error', message: 'Invalid mapping preset. Export a mapping preset (v1–v14) from ArabiForm.' }, artifacts: [], diagnostic: true };
+    if (!preset) return { exitCode: 1, report: { status: 'usage-error', message: 'Invalid mapping preset. Export a mapping preset (v1–v15) from ArabiForm.' }, artifacts: [], diagnostic: true };
   }
 
   let template: Awaited<ReturnType<typeof inspectTemplate>>;
@@ -268,6 +268,7 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
     if (reason) return blockedBatch(mode, reason, imposition + ' requires a compatible single-page printable template. Choose --imposition 1-up.');
   }
   const fourUp = imposition === '4-up' && preset && 'fourUpOrder' in preset ? { fourUpOrder: preset.fourUpOrder, centerCutGuides: preset.centerCutGuides } : undefined;
+  const colorMode = command.monochromePrint ? 'monochrome-print' : preset && 'colorMode' in preset ? preset.colorMode : undefined;
   const watermark = command.watermark === undefined ? (preset && 'watermark' in preset ? preset.watermark : undefined) : cliWatermark(command.watermark);
   const approvalSeal = selectedSeal ?? (preset && 'approvalSeal' in preset ? preset.approvalSeal ?? undefined : undefined);
   const qr = preset && 'qrStamp' in preset ? preset.qrStamp : undefined;
@@ -298,7 +299,7 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
     let dispatch: BatchDispatchResult | undefined;
     let editable: BatchZipResult;
     if (command.dispatch) {
-      dispatch = await run({ phase: 'dispatch', filenames, grouping, rows: cells, settings: command.dispatch, includePdfZip: true,
+      dispatch = await run({ phase: 'dispatch', filenames, grouping, rows: cells, settings: command.dispatch, includePdfZip: true, colorMode,
         unsafeFilenameRows: unsafeDispatchFilenameRows(cells, preset?.filenamePattern, groupBy),
         protectedColumns: [...protectedColumns] }, idle) as BatchDispatchResult;
       if (dispatch.status === 'blocked') {
@@ -306,13 +307,14 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
       }
       editable = dispatch.pdfZip!;
     } else {
-      editable = await run({ phase: 'zip', filenames, grouping }, idle) as BatchZipResult;
+      editable = await run({ phase: 'zip', filenames, grouping, colorMode }, idle) as BatchZipResult;
     }
-    const flattened = await run({ phase: 'zip', filenames, grouping, flattenZip: true, watermark, qrStamp, approvalSeal }, idle) as BatchZipResult;
-    const merged = await run({ phase: 'merged', coverSheet, imposition, watermark, qrStamp, approvalSeal, fourUp }, idle) as BatchMergedResult;
+    const flattened = await run({ phase: 'zip', filenames, grouping, flattenZip: true, watermark, qrStamp, approvalSeal, colorMode }, idle) as BatchZipResult;
+    const merged = await run({ phase: 'merged', coverSheet, imposition, watermark, qrStamp, approvalSeal, fourUp, colorMode }, idle) as BatchMergedResult;
     const manifest = createCustodyManifest(checked.custody, {
       entries: editable.entries, flattenedEntries: flattened.entries, mergedPdfSha256: merged.mergedPdfSha256,
       groupByColumn: grouping?.groupByColumn, qrRecords: merged.qrRecords, redactedFields: editable.redactedFields,
+      monochromeProof: merged.monochromeProof, colorSpace: merged.colorSpace, contrastRatios: merged.contrastRatios,
     }, scope);
     const artifacts: CliArtifact[] = [
       { name: 'arabiform-editable.zip', data: editable.bytes },

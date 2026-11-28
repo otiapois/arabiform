@@ -788,7 +788,7 @@ def check_imposed_record(image, source, scale, box, spec, index):
             "exactQrPayload": spec["payloads"][index]}
 
 
-def check_imposition(spec, directory):
+def check_imposition(spec, directory, verify_certificate=True):
     fitz.TOOLS.mupdf_warnings(reset=True)
     with fitz.open(directory / spec["pdf"]) as doc, fitz.open(directory / spec["referencePdf"]) as reference:
         cover_count = spec["coverPages"]
@@ -863,7 +863,7 @@ def check_imposition(spec, directory):
     warnings = fitz.TOOLS.mupdf_warnings(reset=True)
     assert not warnings, f"{spec['pdf']}: MuPDF emitted warnings: {warnings}"
     result = {"pdf": spec["pdf"], "coverPages": cover_count, "exactCoverIndexRows": len(records) if cover_count else 0, "sheets": sheets}
-    if grid == 4:
+    if grid == 4 and verify_certificate:
         result["certificate"] = check_print_certificate(spec, directory, cover_count + sheet_count)
     return result
 
@@ -997,6 +997,120 @@ def check_packet(spec, directory):
             "remainingWidgets": 0, "sourceAndOutputHashesMatch": True}
 
 
+def check_m29_monochrome(spec, directory):
+    def neutral(pixels, label):
+        samples = pixels[2]
+        assert samples[::3] == samples[1::3] == samples[2::3], f"{label}: non-neutral generated RGB pixels"
+
+    def printed_page(page, label):
+        pixels = render(page)
+        neutral(pixels, label)
+        width, height, samples = pixels
+        white = (width, height, b"\xff" * len(samples))
+        bounds, amount = ink_bounds(white, pixels, (0, 0, width, height))
+        inset = min(bounds[0], bounds[1], width - bounds[2], height - bounds[3])
+        assert amount > 500 and inset >= 16, (label, inset, amount)
+        return pixels
+
+    def check_qr(pixels, region, modules):
+        width, _, samples = pixels
+        size = len(modules)
+        cell = (region[2] - region[0]) / (size + 8)
+        count = 0
+        for row in range(-4, size + 4):
+            for column in range(-4, size + 4):
+                x = int(region[0] + (column + 4.5) * cell)
+                y = int(region[1] + (row + 4.5) * cell)
+                offset = (y * width + x) * CHANNELS
+                dark = 0 <= row < size and 0 <= column < size and modules[row][column]
+                assert samples[offset:offset + CHANNELS] == (b"\x00" if dark else b"\xff") * CHANNELS
+                count += int(0 <= row < size and 0 <= column < size)
+        return count
+
+    records = []
+    for run in spec["runs"]:
+        rotation = run["rotation"]
+        with fitz.open(directory / run["editable"]) as editable, fitz.open(directory / run["plain"]) as plain, \
+                fitz.open(directory / run["seal"]) as seal, fitz.open(directory / run["mark"]) as mark, \
+                fitz.open(directory / run["qr"]) as qr, fitz.open(directory / run["combined"]) as combined:
+            edited = printed_page(editable[0], run["editable"])
+            assert edited == render(plain[0]), "M29 editable and flattened first record differ"
+            assert len(plain) == len(seal) == len(mark) == len(qr) == len(combined) == 2
+            for index, page in enumerate(plain):
+                before = render(page)
+                width, height = before[:2]
+                seal_box = (36, 36, 36 + 126 * 4, 36 + 54 * 4)
+                side = run["sizePt"] * 4
+                qr_box = (width - 36 - side, height - 36 - side, width - 36, height - 36)
+                seal_pixels = printed_page(seal[index], run["seal"])
+                mark_pixels = printed_page(mark[index], run["mark"])
+                qr_pixels = printed_page(qr[index], run["qr"])
+                all_pixels = printed_page(combined[index], run["combined"])
+                assert page.rotation == rotation == combined[index].rotation
+                assert_same_outside(before, seal_pixels, [seal_box], run["seal"])
+                assert_same_outside(before, qr_pixels, [qr_box], run["qr"])
+                assert ink_bounds(before, seal_pixels, seal_box)[1] > 500
+                traces = [span for span in mark[index].get_texttrace() if abs(span["opacity"] - run["opacity"]) < 0.005]
+                assert traces and all(char[1] > 0 for span in traces for char in span["chars"]), run["mark"]
+                rotation_matrix = mark[index].rotation_matrix
+                for span in traces:
+                    direction = fitz.Point(*span["dir"]) * rotation_matrix - fitz.Point(0, 0) * rotation_matrix
+                    assert abs(math.degrees(math.atan2(-direction.y, direction.x)) - run["angle"]) < 0.1, run["mark"]
+                mark_box = fitz.Rect(traces[0]["bbox"])
+                for span in traces[1:]:
+                    mark_box |= fitz.Rect(span["bbox"])
+                mark_box *= mark[index].rotation_matrix * SCALE
+                mark_region = (math.floor(mark_box.x0) - 4, math.floor(mark_box.y0) - 4,
+                               math.ceil(mark_box.x1) + 4, math.ceil(mark_box.y1) + 4)
+                assert 0 < mark_region[0] < mark_region[2] < width and 0 < mark_region[1] < mark_region[3] < height
+                assert_same_outside(before, mark_pixels, [mark_region], run["mark"])
+                assert ink_bounds(before, mark_pixels, mark_region)[1] > 1_000
+                old_red, mark_red = before[2][::CHANNELS], mark_pixels[2][::CHANNELS]
+                assert all(new <= 52 for old, new in zip(old_red, mark_red, strict=True) if old <= 32), "M29 watermark obscures dark text"
+                assert_same_outside(before, all_pixels, [seal_box, mark_region, qr_box], run["combined"])
+                assert not list(combined[index].widgets())
+                assert not combined[index].get_images()
+                records.append({"rotation": rotation, "row": index + 1, "qrModules": check_qr(all_pixels, qr_box, run["modules"][index])})
+        for layout in run["layouts"]:
+            with fitz.open(directory / layout["pdf"]) as imposed:
+                assert len(imposed) == 2 and layout["coverPages"] == 1
+                for page in imposed:
+                    printed_page(page, layout["pdf"])
+            check_imposition(layout, directory, verify_certificate=False)
+        with fitz.open(directory / run["certificate"]) as certificate:
+            assert len(certificate) == 1
+            printed_page(certificate[0], run["certificate"])
+            subject = json.loads(certificate.metadata["subject"])
+            assert subject["colorSpace"] == "DeviceGray" and subject["monochromeProof"] is True
+            assert subject["contrastRatios"] == run["contrastRatios"]
+            assert subject["rosterName"] == "访客名单.csv"
+            spans = [bytes.fromhex(value.decode("ascii")).decode("utf-16")
+                     for value, _ in COVER_SPAN.findall(certificate[0].read_contents())]
+            assert "DeviceGray print proof" in spans and "إثبات الطباعة بتدرج الرمادي" in spans, spans
+
+    with fitz.open(directory / spec["packet"]) as packet:
+        assert len(packet) == 3
+        printed_page(packet[0], spec["packet"])
+        for index, run in enumerate(spec["runs"], start=1):
+            with fitz.open(directory / run["plain"]) as plain:
+                assert render(packet[index]) == render(plain[0]), "M29 packet record differs from merged form"
+    with fitz.open(directory / spec["colored"]["before"]) as source, fitz.open(directory / spec["colored"]["after"]) as filled:
+        before, after = render(source[0]), render(filled[0])
+        width = after[0]
+        boxes = [tuple((widget.rect * filled[0].rotation_matrix * SCALE).irect) for widget in filled[0].widgets()
+                 if widget.field_name in ("Name", "ID")]
+        assert len(boxes) == 2 and any(ink_bounds(before, after, box)[1] for box in boxes)
+        assert_same_outside(before, after, boxes, "M29 colored import and unmapped widget")
+        for left, top, right, bottom in boxes:
+            for y in range(top, bottom):
+                slice_start = (y * width + left) * CHANNELS
+                slice_end = (y * width + right) * CHANNELS
+                neutral((right - left, 1, after[2][slice_start:slice_end]), "M29 mapped field on colored import")
+        assert after[2][::3] != after[2][1::3], "M29 imported color disappeared"
+    return {"records": records, "imposedSheets": 4, "mergeCovers": 4, "packetCovers": 1, "certificates": 2,
+            "clippedInkPixels": 0, "outsideChangedPixels": 0, "nonNeutralGeneratedPixels": 0, "coloredStockPreserved": True}
+
+
 def main():
     arguments = argparse.ArgumentParser(description=__doc__)
     arguments.add_argument("manifest", nargs="?", type=Path, default=Path("test-results/pdf-pixels/manifest.json"))
@@ -1023,6 +1137,7 @@ def main():
     packet = check_packet(manifest["packetProof"], path.parent) if "packetProof" in manifest else None
     m27 = check_batch_diff_summary(manifest["m27Summary"], path.parent) if manifest.get("m27Summary") else None
     m28 = [check_m28_seal(spec, path.parent) for spec in manifest.get("m28Proofs", [])]
+    m29 = check_m29_monochrome(manifest["m29Proof"], path.parent) if "m29Proof" in manifest else None
     inks = [item["minWidgetEdgeInsetAt4x"] for result in results for item in result["widgets"] if item["minWidgetEdgeInsetAt4x"] is not None]
     summary = {
         "engine": f"PyMuPDF {fitz.__version__}", "scale": 4, "cases": results, "mergedPagesPixelIdentical": merged,
@@ -1034,6 +1149,7 @@ def main():
         **({"packetProof": packet} if packet else {}),
         **({"m27Summary": m27} if m27 else {}),
         **({"m28Proofs": m28} if m28 else {}),
+        **({"m29Proof": m29} if m29 else {}),
         "minWidgetEdgeInsetAt4x": min(inks) if inks else None,
         "leadingZeros": manifest.get("leadingZeros", {}), "m2Templates": manifest.get("m2Templates", []),
         "publicTemplates": manifest.get("publicTemplates", []),
@@ -1096,6 +1212,10 @@ def main():
     if m28:
         print(f"M28: {sum(len(proof['pages']) for proof in m28)} rectangular, rounded, and circular seal pages at 4x, "
               "0 clipped ink pixels, 0 widget overlap pixels, 0 changed QR pixels.")
+    if m29:
+        print(f"M29: {len(m29['records'])} Arabic/Latin records, {m29['imposedSheets']} imposed sheets, "
+              f"{m29['mergeCovers'] + m29['packetCovers']} covers and {m29['certificates']} certificates at 4x. "
+              "0 non-neutral generated pixels, 0 clipped or outside-change pixels, colored stock preserved.")
 
 
 if __name__ == "__main__":

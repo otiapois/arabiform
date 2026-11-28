@@ -45,7 +45,7 @@ Earlier batch manifests still support byte checks when they include output hashe
 
 ## Compare templates
 
-1. On `/` or `/ar/pdf-mail-merge`, open **Compare templates**. Choose the old and new fillable AcroForm PDFs. Optionally add the old mapping preset (JSON versions 1–14), or select **Try Synthetic 2026 → 2027 Upgrade** to practice with fictional files.
+1. On `/` or `/ar/pdf-mail-merge`, open **Compare templates**. Choose the old and new fillable AcroForm PDFs. Optionally add the old mapping preset (JSON versions 1–15), or select **Try Synthetic 2026 → 2027 Upgrade** to practice with fictional files.
 2. Review added and removed fields, type and choice changes, widget widths and heights in PDF points, and changes to `/MaxLen`. A smaller widget or a lower character limit can affect the values you can fill. For preset fields that need remapping, explicitly choose a compatible replacement. Resolve missing or conflicting targets and obsolete options in conditional rules before migrating.
 3. Download the **Migration Report** as CSV or JSON to keep the changes, migration diagnostics, and both original PDF fingerprints. When the preset's references pass validation, use **Download Migrated Preset (.json)** to save a copy. Choose **Open New Template & Migrated Preset in Fill PDFs** to check the revised form with the current roster, if one is loaded.
 
@@ -166,6 +166,13 @@ Open **Redacted review** in **Output settings**. Under **Mask for review**, choo
 
 The custody manifest records `redactedReview: true` and the names of fields actually masked in the exported scope. The mask covers the selected PDF fields. Source files, row editing and independently mapped or existing template content can still contain the original data. Keep review filenames free of sensitive values. If the filename pattern uses a protected column, ArabiForm assigns names such as `row-0002.pdf`. Choose other columns for grouping, custom QR text and email recipients or tokens if they reuse a protected column. Review static artwork, other fields, filenames, stamps, messages and any companion files before sharing. [Review mask contract](docs/subsystems/pdf-engine.md#redacted-review-copies)
 
+### Monochrome print proof
+
+1. In **Fill PDFs**, choose a ready row and turn on **Grayscale print proof** in the PDF preview to see the active page in grayscale. The switch affects what you see on the canvas.
+2. In **Output settings**, select **Emit DeviceGray monochrome print PDFs** to change what ArabiForm draws in the exported files. Mapped text and QR stamps appear black on white (21:1 nominal contrast). Approval seals use black, and watermarks, covers, and trim marks also use DeviceGray. Original template artwork and reused field appearances can still contain color.
+
+The output choice is stored in version 15 mapping presets when enabled, and in local batch drafts. Versions 1–14 load with color output. The custody manifest and, for the combined merged PDF, the print-shop certificate can record the proof for the generated drawing. The ratios describe colors against white. Inspect a test print to check the actual result on the intended printer and paper. [PDF drawing and proof fields](docs/subsystems/pdf-engine.md#monochrome-print)
+
 ### Print-shop certificate
 
 After preflight, use **Download Print-Shop Certificate (.pdf)** to save `print-shop-certificate.pdf`, a separate, one-page English and Arabic receipt for the current combined merged print PDF. Keep the ready selection and output settings in place while saving the certificate and `arabiform-merged.pdf` through **Download Merged Printable PDF**. Either download order uses the same merged bytes. The receipt lists filenames and full SHA-256 hashes for the original template, roster and merged output, the included and excluded row counts, the layout, sheet and cover counts, the embedded font inventory, and the smallest rendered size of mapped text after scaling, where measured.
@@ -213,6 +220,8 @@ Use `fill --seal-preset approved` for a built-in approval seal, or supply a seal
 
 Use `fill --imposition 4-up --print-certificate` for the merged A4 grid and its separate print-shop certificate. [Synthetic visitor badge example](docs/subsystems/cli-automation.md#4-up-print-shop-walkthrough--تجربة-الطباعة-بأربعة-سجلات-لكل-ورقة)
 
+Add `--monochrome-print` in `--mode fill` or `--mode packet` to draw ArabiForm-generated content in DeviceGray. [Offline fill and packet examples](docs/subsystems/cli-automation.md#monochrome-print-walkthrough--تجربة-الطباعة-بتدرجات-الرمادي)
+
 Use `fill --dispatch-eml` with a recipient column, subject and body templates to add the draft ZIP and both ledgers. Use `--redact-field` with `preflight` or `fill` to check and apply review masks for the current run. [CLI examples for drafts and masks](docs/subsystems/cli-automation.md#email-drafts-and-review-masks--مسودات-البريد-وحجب-القيم)
 
 Use `--mode diff-batch --previous <old.zip> --next <new.zip> --out-dir <dir>` to compare two PDF archives and write the four delta reprint artifacts. Exit `0` means that the comparison completed, including when changes were found. Exit `2` means that an archive or its PDFs were rejected. [Synthetic batch comparison command](docs/subsystems/cli-automation.md#batch-comparison-walkthrough--تجربة-مقارنة-الدفعات)
@@ -237,7 +246,7 @@ The committed synthetic PDFs, CSV, and workbook support offline testing after in
 
 For a local run, use `npm run dev`. Use `npm run preview` after a build to serve the production headers at `http://127.0.0.1:4173`. Run `npm run test:e2e` with Microsoft Edge installed. The Edge suite is separate from the CI checks above and uses the installed browser.
 
-The seeded fuzz tests cover roster parsing, worksheet selection, field design, form filling and extraction, mixed-direction text, filenames, fonts, print layout, stamps, custody hashes, and CLI input and failure paths. M27 acceptance requires at least 55,000 deterministic cases with zero discards or crashes, including comparisons of identical batches, Arabic name and checkbox corrections, exact delta member bytes, and rejection of unsafe archives. The 4× PyMuPDF checks compare rendered fixture output. Inspect a test export with your own templates, PDF viewer and printer before printing a batch. [M27 acceptance criteria](docs/tasks/M27-batch-pdf-diff-rerun-auditor.md)
+The seeded fuzz tests cover roster parsing, worksheet selection, field design, form filling and extraction, mixed-direction text, filenames, fonts, print layout, stamps, custody hashes, and CLI input and failure paths. M29 acceptance requires at least 60,000 deterministic cases with zero discards or crashes, including DeviceGray operators for generated content, nominal text and QR contrast, and preset round trips. The 4× PyMuPDF checks compare rendered fixture output. Inspect a test export with your own templates, PDF viewer and printer before printing a batch. [M29 acceptance criteria](docs/tasks/M29-print-grayscale-ink-coverage-proofer.md)
 
 For Windows development, keep the checkout, worktrees, dependencies, and Python environment on `D:`. Direct npm and pip caches to `D:\cache\arabiform\npm` and `D:\cache\arabiform\pip` with their `--cache` and `--cache-dir` flags. Point the local session’s `TEMP` and `TMP` to an existing `D:` directory. If you need a Playwright browser cache, set `PLAYWRIGHT_BROWSERS_PATH=D:\cache\ms-playwright`.
 
@@ -253,7 +262,7 @@ For Windows development, keep the checkout, worktrees, dependencies, and Python 
 
 Set `SITE_URL` to the intended public origin before building. Run `npm run verify:release -- --strict-origin` with the same `SITE_URL`, or pass that origin after `--strict-origin`. The gate rejects a mismatched origin and any `https://arabiform.example` fallback in the release metadata. Each route's entry JavaScript must be under 268,000 raw bytes and under 83,500 gzip bytes. Serve the files from the origin root with the response headers in `_headers`. The privacy and worker directives are `connect-src 'none'; worker-src 'self'; form-action 'none'`. [PowerShell and POSIX release commands](docs/launch/cloudflare-pages-7day-launch.md#strict-origin-build)
 
-See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md), [bilingual changelog](CHANGELOG.md), [project instructions](AGENTS.md), [subsystems](docs/subsystems/README.md), [code standards](docs/code-standards.md), [lessons](LESSONS.md), [v2.8.0 release brief](docs/tasks/M28-bilingual-stamp-library-reusable-overlays.md), and [earlier milestone briefs](docs/tasks/). [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md), [bilingual changelog](CHANGELOG.md), [project instructions](AGENTS.md), [subsystems](docs/subsystems/README.md), [code standards](docs/code-standards.md), [lessons](LESSONS.md), [v2.9.0 release brief](docs/tasks/M29-print-grayscale-ink-coverage-proofer.md), and [earlier milestone briefs](docs/tasks/). [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## العربية
 
@@ -302,7 +311,7 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 
 ### مقارنة القوالب
 
-1. من `/` أو `/ar/pdf-mail-merge`، افتح «مقارنة القوالب». اختر قالبَي AcroForm القابلَين للتعبئة، القديم والجديد. يمكنك إضافة ملف إعدادات الربط القديم بصيغة JSON من الإصدار 1 إلى 14، أو اختيار «جرّب تحديث القالب الاصطناعي (2026 → 2027)» للتجربة بملفات خيالية.
+1. من `/` أو `/ar/pdf-mail-merge`، افتح «مقارنة القوالب». اختر قالبَي AcroForm القابلَين للتعبئة، القديم والجديد. يمكنك إضافة ملف إعدادات الربط القديم بصيغة JSON من الإصدار 1 إلى 15، أو اختيار «جرّب تحديث القالب الاصطناعي (2026 → 2027)» للتجربة بملفات خيالية.
 2. راجع الحقول المضافة والمحذوفة، وتغيّرات الأنواع والخيارات وعرض كل عنصر وارتفاعه بالنقاط، وتغيّرات الحدّ الأقصى لعدد المحارف (`/MaxLen`). قد يحدّ صغر مساحة الحقل أو انخفاض حدّ المحارف من القيم التي يمكن تعبئتها. حدّد بديلًا متوافقًا لكل حقل يتطلّب إعادة الربط. قبل الترحيل، عالج الحقول البديلة المفقودة أو المتعارضة والخيارات التي لم تعد متاحة للقواعد الشرطية.
 3. نزّل «تقرير الترحيل» بصيغة CSV أو JSON لحفظ التغييرات ونتائج فحص الترحيل وبصمتَي القالبين الأصليين. بعد التحقّق من مراجع الإعدادات، اختر «نزّل الإعداد المسبق المُرحّل» لحفظ نسخة منه. اختر «افتح القالب الجديد والإعداد المُرحّل في وضع تعبئة ملفات PDF» لفحص القالب الجديد مع جدول البيانات الحالي إذا سبق تحميله.
 
@@ -423,6 +432,13 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 
 يسجّل بيان الحيازة `redactedReview: true` وأسماء الحقول التي حُجبت بالفعل ضمن التصدير. يقتصر الحجب على حقول PDF المحدّدة. قد تبقى القيم الأصلية في ملفات المصدر ومحرّر الصفوف ومحتوى القالب أو الحقول الأخرى. إذا استخدم نمط التسمية عمودًا محميًا، تعيّن ArabiForm أسماء مثل `row-0002.pdf`. اختر أعمدة أخرى إذا استُخدم عمود محمي للتجميع أو نص QR المخصّص أو عناوين البريد أو رموز الأعمدة داخل الرسالة. راجع محتوى القالب والحقول الأخرى والأسماء والأختام والرسائل وأي ملفات مرافقة قبل المشاركة. [تفاصيل الحجب](docs/subsystems/pdf-engine.md#redacted-review-copies)
 
+#### الطباعة بتدرجات الرمادي
+
+1. في واجهة تعبئة PDF، اختر صفًا جاهزًا وفعّل «معاينة الطباعة بتدرجات الرمادي» لرؤية الصفحة الحالية بالرمادي في المعاينة. يقتصر أثر هذا الخيار على العرض.
+2. من «إعدادات الإخراج»، فعّل «تصدير ملفات PDF أحادية اللون للطباعة (DeviceGray)» لتغيير الألوان التي ترسمها ArabiForm في الملفات الناتجة. يظهر النص المرتبط ورمز QR بالأسود على الأبيض، بنسبة تباين محسوبة قدرها 21 إلى 1. تُرسَم أختام الاعتماد بالأسود والعلامات المائية بالرمادي. ويستخدم الغلاف وعلامات القص تدرجات الرمادي أيضًا. قد تظلّ الألوان موجودة في عناصر القالب ومظاهر الحقول التي أُعيد استخدامها.
+
+يُحفَظ وضع الطباعة الأحادية عند تفعيله في الإصدار 15 من إعدادات الربط، وكذلك في مسودّة الدفعة المحلية. تظلّ الألوان هي الإعداد الافتراضي عند تحميل الإصدارات من 1 إلى 14. يمكن مراجعة نسب التباين في بيان الحيازة وشهادة ما قبل الطباعة الخاصة بالملف المدمج. تقيس النسب التباين على خلفية بيضاء. اطبع عيّنة على الطابعة والورق المخصّصَين للدفعة لمراجعة النتيجة. [تفاصيل الرسم وحقول بيانات الطباعة](docs/subsystems/pdf-engine.md#monochrome-print)
+
 #### شهادة ما قبل الطباعة
 
 بعد الفحص المسبق، اختر «نزّل شهادة ما قبل الطباعة (.pdf)» لحفظ `print-shop-certificate.pdf` في صفحة واحدة بالعربية والإنجليزية. تخصّ هذه الوثيقة ملف الطباعة المدمج `arabiform-merged.pdf`. يمكنك تنزيل أحد الملفَّين أولًا، ويظلّ محتوى ملف الطباعة مطابقًا لبصمته ما دام التحديد وإعدادات الإخراج كما هما. تعرض الوثيقة أسماء قالب PDF وجدول البيانات وملف الطباعة المدمج وبصمات SHA-256 الكاملة لها، وعدد الصفوف المدرجة والمستبعدة، والتخطيط وعدد الأوراق وصفحات الغلاف، والخطوط المضمّنة، وأصغر حجم للنص المرتبط بعد تغيير المقياس عند توفّر القياس.
@@ -469,6 +485,8 @@ npm run arabiform-cli -- --mode studio --template certificate-bilingual --out-di
 استخدم `fill --seal-preset approved` لإضافة ختم اعتماد مضمّن، أو مرّر مسار ملف JSON للختم مكان `approved`. يُستخدم الختم المحدَّد مكان أي ختم محفوظ في `--preset` لهذه الدفعة. إذا كان محتوى الختم غير صالح أو تعارض موضعه مع حقل أو رمز QR، تخرج الأداة بالرمز `2` قبل كتابة أي ملف من مخرجات الدفعة. [أمثلة الأختام ثنائية اللغة](docs/subsystems/cli-automation.md#approval-seal-walkthrough--تجربة-أختام-الاعتماد)
 
 استخدم `fill --imposition 4-up --print-certificate` للحصول على ملف الطباعة المدمج بأربعة سجلات لكل ورقة A4 وملف مستقل لشهادة ما قبل الطباعة. [تجربة بعينة اصطناعية](docs/subsystems/cli-automation.md#4-up-print-shop-walkthrough--تجربة-الطباعة-بأربعة-سجلات-لكل-ورقة)
+
+أضف `--monochrome-print` إلى `--mode fill` أو `--mode packet` لرسم محتوى ArabiForm بتدرجات الرمادي في الملفات الناتجة. [أمثلة التعبئة وتجميع الحزم من الطرفية](docs/subsystems/cli-automation.md#monochrome-print-walkthrough--تجربة-الطباعة-بتدرجات-الرمادي)
 
 استخدم `fill --dispatch-eml` مع عمود المستلم وقالبَي الموضوع والرسالة لإضافة أرشيف المسودات وسجلَّي التوزيع. استخدم `--redact-field` مع `preflight` أو `fill` لفحص قيم نسخ المراجعة وحجبها في التشغيل الحالي. [أمثلة إنشاء المسودات وحجب القيم من الطرفية](docs/subsystems/cli-automation.md#email-drafts-and-review-masks--مسودات-البريد-وحجب-القيم)
 

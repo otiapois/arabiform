@@ -1,4 +1,5 @@
 import type { ExportScope } from '../worker/row-selection';
+import type { MonochromeProof } from '../pdf/monochrome';
 import type { CustodyQrRecord } from '../custody/records';
 
 export interface CustodySources {
@@ -23,7 +24,7 @@ export interface GroupedCustodyEntry extends CustodyEntry {
 
 export type CustodyVariant = 'editable' | 'flattened' | 'merged';
 
-interface CustodyOutputs {
+interface CustodyOutputs extends Partial<MonochromeProof> {
   entries?: readonly CustodyEntry[];
   flattenedEntries?: readonly CustodyEntry[];
   mergedPdfSha256?: string;
@@ -56,12 +57,14 @@ export async function hashCustodySources(template: Uint8Array | ArrayBuffer, ros
 
 export function createCustodyManifest(
   { templateSha256, rosterSha256, sheetName }: CustodySources,
-  { entries, flattenedEntries, mergedPdfSha256, groupByColumn, groups, qrRecords, redactedFields, attachmentVariant }: CustodyOutputs = {},
+  { entries, flattenedEntries, mergedPdfSha256, groupByColumn, groups, qrRecords, redactedFields, attachmentVariant,
+    monochromeProof, colorSpace, contrastRatios }: CustodyOutputs = {},
   scope?: ExportScope,
 ): string {
   const manifest: CustodyManifest = {
     version: flattenedEntries && attachmentVariant === undefined ? 2 : 1, templateSha256, rosterSha256,
     ...(sheetName !== undefined && { sheetName }),
+    ...(monochromeProof && { monochromeProof, colorSpace, contrastRatios }),
     ...(scope && { exportScope: scope.exportScope, selectedRowNumbers: scope.selectedRowNumbers }),
     ...(redactedFields?.length && { redactedReview: true, redactedFields: [...new Set(redactedFields)] }),
     ...(attachmentVariant && { attachmentVariant }),

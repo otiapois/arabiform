@@ -10,11 +10,11 @@ type BatchFiles = { template: string; roster: string; outDir: string; preset?: s
 export type BatchCommandLine = { files: BatchFiles; maskPolicies?: Readonly<Record<string, MaskPolicy>> } & (
   | { mode: 'preflight' }
   | { mode: 'fill'; strict: boolean; imposition?: Imposition; cover: boolean; watermark?: string; qr: boolean;
-    printCertificate?: true; dispatch?: DispatchSettings; sealPreset?: { id: SealPresetId } | { path: string } });
+    monochromePrint?: true; printCertificate?: true; dispatch?: DispatchSettings; sealPreset?: { id: SealPresetId } | { path: string } });
 export type CliCommand =
   | { mode: 'help' }
   | BatchCommandLine
-  | { mode: 'packet'; templates: string[]; roster: string; outDir: string; mappings?: string; sheet?: string; groupBy?: string; cover: boolean }
+  | { mode: 'packet'; templates: string[]; roster: string; outDir: string; mappings?: string; sheet?: string; groupBy?: string; cover: boolean; monochromePrint?: true }
   | { mode: 'extract'; outDir: string; source: { inDir: string } | { paths: string[] } }
   | { mode: 'verify'; manifest: string; source: { qrPayload: string } | { paths: string[]; variant?: CustodyVariant } }
   | { mode: 'studio'; template: StudioTemplateId; outDir: string }
@@ -26,6 +26,7 @@ export const CLI_USAGE = [
   '  [--preset <json>] [--sheet <name>] [--group-by <header>] [--date YYYY-MM-DD]',
   '  [--redact-field <field>=<keep-last-4|full-mask>] (repeat for multiple mapped text fields)',
   '  fill only: [--strict] [--imposition 1-up|2-up|4-up] [--cover] [--watermark <text>] [--qr] [--print-certificate] [--seal-preset <id|json-path>]',
+  '  fill and packet: [--monochrome-print]',
   '  seal IDs: ' + SEAL_PRESET_IDS.join(', '),
   '  fill only: [--dispatch-eml <recipient-header> [--dispatch-cc <header>] --dispatch-subject <template> --dispatch-body <template>]',
   '  --sheet-base64url and --group-by-base64url accept unpadded UTF-8 base64url instead of the literal name.',
@@ -63,16 +64,16 @@ export function isSafeLocalPath(path: string): boolean {
 const batchFlags = ['template', 'roster', 'out-dir', 'preset', 'sheet', 'sheet-base64url', 'group-by', 'group-by-base64url', 'date', 'redact-field'];
 const flagsByMode = {
   preflight: batchFlags,
-  fill: [...batchFlags, 'strict', 'imposition', 'cover', 'watermark', 'qr', 'print-certificate', 'seal-preset',
+  fill: [...batchFlags, 'strict', 'imposition', 'cover', 'watermark', 'qr', 'print-certificate', 'seal-preset', 'monochrome-print',
     'dispatch-eml', 'dispatch-cc', 'dispatch-subject', 'dispatch-body'],
-  packet: ['template', 'roster', 'out-dir', 'mappings', 'sheet', 'sheet-base64url', 'group-by', 'group-by-base64url', 'cover'],
+  packet: ['template', 'roster', 'out-dir', 'mappings', 'sheet', 'sheet-base64url', 'group-by', 'group-by-base64url', 'cover', 'monochrome-print'],
   extract: ['in-dir', 'out-dir'],
   verify: ['manifest', 'qr-payload', 'variant'],
   studio: ['template', 'out-dir'],
   'diff-template': ['old', 'new', 'preset', 'rename-map', 'out-dir'],
   'diff-batch': ['previous', 'next', 'out-dir'],
 };
-const boolFlags = new Set(['strict', 'cover', 'qr', 'print-certificate']);
+const boolFlags = new Set(['strict', 'cover', 'qr', 'print-certificate', 'monochrome-print']);
 const valueFlags = new Set(['mode', ...Object.values(flagsByMode).flat()].filter((flag) => !boolFlags.has(flag)));
 
 export function cliWatermark(text: string) {
@@ -207,7 +208,8 @@ export function parseCliArgs(args: readonly string[]): CliCommand {
   if (mode === 'packet') {
     if (templates.length < 2 || templates.length > 4) throw new CliUsageError('Supply 2 to 4 ordered --template paths.');
     return { mode, templates: templates.map((path) => pathValue(path, '--template', /\.pdf$/i)),
-      roster, outDir, mappings: optionalPath('mappings', /\.json$/i), sheet, groupBy, cover: values.has('cover') };
+      roster, outDir, mappings: optionalPath('mappings', /\.json$/i), sheet, groupBy, cover: values.has('cover'),
+      ...(values.has('monochrome-print') && { monochromePrint: true }) };
   }
   const date = values.get('date');
   if (date !== undefined) {
@@ -235,5 +237,6 @@ export function parseCliArgs(args: readonly string[]): CliCommand {
   const sealId = SEAL_PRESET_IDS.find((id) => id === seal);
   const sealPreset = sealId ? { id: sealId } : seal === undefined ? undefined : { path: pathValue(seal, '--seal-preset', /\.json$/i) };
   return { mode, files, strict: values.has('strict'), imposition, cover: values.has('cover'), watermark, qr: values.has('qr'),
+    ...(values.has('monochrome-print') && { monochromePrint: true }),
     ...(values.has('print-certificate') && { printCertificate: true }), ...redaction, ...(dispatch && { dispatch }), ...(sealPreset && { sealPreset }) };
 }

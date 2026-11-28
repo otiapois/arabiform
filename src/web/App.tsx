@@ -240,6 +240,8 @@ export function App({ language, heading, summary, details }: AppProps) {
                 <section className="panel settings-panel" aria-labelledby="settings-heading">
                   <header><h2 id="settings-heading">{labels.pdfSettings}</h2></header>
                   <div className="panel-body settings-fields">
+                    {(desk.template || desk.colorMode === 'monochrome-print') &&
+                      <Suspense><DeferredFillView view="MonochromeOutput" desk={desk} arabic={arabic} /></Suspense>}
                     <label className="full-control">
                       <span className="range-label">
                         <span>{labels.minSize}</span>

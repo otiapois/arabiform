@@ -22,6 +22,7 @@ const views = {
   WorksheetPicker: lazy(() => import('./SourcePrintControls').then(({ WorksheetPicker }) => ({ default: WorksheetPicker }))),
   FilenameOptions: lazyOutput('FilenameOptions'),
   PrintLayout: lazyOutput('PrintLayout'),
+  MonochromeOutput: lazy(() => import('./MonochromeOutput')),
   ApprovalSealControl: lazy(() => import('./ApprovalSealControl')),
   ApprovalSealStatus: lazy(() => import('./ApprovalSealControl').then(({ ApprovalSealStatus }) => ({ default: ApprovalSealStatus }))),
   CheckedExportCounts: lazyOutput('CheckedExportCounts'),

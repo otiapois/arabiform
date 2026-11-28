@@ -11,6 +11,7 @@ import type { ExportScope } from '../worker/row-selection';
 import { ApprovalSealError, validateApprovalSealSettings, type ApprovalSealSettings } from './approval-seal-settings';
 import type { prepareApprovalSeal, SealBatchContext } from './approval-seal';
 import { prependMergeCover, type MergeCoverOptions } from './merge-cover';
+import { createMonochromeProof, type ColorMode } from './monochrome';
 import { hasUnsupportedPrintAnnotation, key, number, openTemplate, widgetFlags, type TemplateMetadata } from './template';
 import type { FieldDiagnostic, RowPreflightResult } from './index';
 import type { FontBytes } from './shaping';
@@ -25,7 +26,7 @@ export interface PrintWatermarkOptions { settings: WatermarkSettings; fonts: Fon
 export interface PrintApprovalSealOptions { settings: ApprovalSealSettings; fonts: FontBytes; context?: SealBatchContext }
 export type { Imposition } from './imposition-settings';
 type ExportRow = PdfExportRow | GeneratedPdfExportRow;
-type PrintStamp = (doc: PDFDocument) => Promise<void>;
+type PrintStamp = { opacity: number; paint: (doc: PDFDocument) => Promise<void> };
 type QrStamp = ReturnType<typeof prepareQrStamp>;
 type ApprovalSeal = ReturnType<typeof prepareApprovalSeal>;
 export interface AuditRow {
@@ -106,13 +107,13 @@ export function createZip(rows: readonly PdfExportRow[], onProgress?: ExportProg
   return zip.finish();
 }
 
-async function getPrintStamp(watermark: PrintWatermarkOptions | undefined): Promise<PrintStamp | undefined> {
+async function getPrintStamp(watermark: PrintWatermarkOptions | undefined, colorMode?: ColorMode): Promise<PrintStamp | undefined> {
   if (!watermark) return undefined;
   const settings = validateWatermarkSettings(watermark.settings);
   if (!settings) throw new Error('invalid-watermark');
   if (settings.kind === 'none') return undefined;
   const { preparePrintStamp } = await import('./watermark');
-  return preparePrintStamp(settings, watermark.fonts);
+  return { opacity: settings.opacity, paint: preparePrintStamp(settings, watermark.fonts, colorMode) };
 }
 
 async function getQrStamp(request: QrPrintRequest | undefined, rowCount: number): Promise<QrStamp | undefined> {
@@ -123,35 +124,38 @@ async function getQrStamp(request: QrPrintRequest | undefined, rowCount: number)
   return prepareQrStamp(safeRequest);
 }
 
-async function getApprovalSeal(options: PrintApprovalSealOptions | undefined): Promise<ApprovalSeal | undefined> {
+async function getApprovalSeal(options: PrintApprovalSealOptions | undefined, colorMode?: ColorMode): Promise<ApprovalSeal | undefined> {
   if (options === undefined) return undefined;
   const settings = validateApprovalSealSettings(options.settings);
   if (!settings) throw new ApprovalSealError({ code: 'approval-seal-invalid-settings' });
   const { prepareApprovalSeal } = await import('./approval-seal');
   const arabicLayout = 'version' in settings
     ? await (await import('./seal-harfbuzz')).prepareSealHarfBuzz(options.fonts) : undefined;
-  return prepareApprovalSeal(settings, options.fonts, options.context, arabicLayout);
+  return prepareApprovalSeal(settings, options.fonts, options.context, arabicLayout, colorMode);
 }
 
-export async function createStampedPreview(bytes: Uint8Array, options: PrintApprovalSealOptions, qrRequest?: QrPrintRequest): Promise<Uint8Array> {
+export async function createStampedPreview(
+  bytes: Uint8Array, options?: PrintApprovalSealOptions, qrRequest?: QrPrintRequest, colorMode?: ColorMode, watermark?: PrintWatermarkOptions,
+): Promise<Uint8Array> {
   const { doc } = await openTemplate(bytes);
   const pages = doc.getPages();
   const qr = (await getQrStamp(qrRequest, 1))?.(pages, 0);
-  const seal = (await getApprovalSeal(options))!;
-  const matrices = seal.layout(pages, qr?.footprints);
-  await seal.paint(doc, matrices);
+  const seal = await getApprovalSeal(options, colorMode);
+  const matrices = seal?.layout(pages, qr?.footprints);
+  await (await getPrintStamp(watermark, colorMode))?.paint(doc);
+  if (seal && matrices) await seal.paint(doc, matrices);
   qr?.paint(pages);
   return doc.save({ updateFieldAppearances: false });
 }
 
 export async function createFlattenedZip(
   rows: readonly PdfExportRow[], onProgress?: ExportProgress, watermark?: PrintWatermarkOptions, qrStamp?: QrPrintRequest,
-  approvalSeal?: PrintApprovalSealOptions,
+  approvalSeal?: PrintApprovalSealOptions, colorMode?: ColorMode,
 ): Promise<Uint8Array> {
   const zip = openZip(rows.map(({ filename }) => filename), onProgress);
-  const stamp = await getPrintStamp(watermark);
+  const stamp = await getPrintStamp(watermark, colorMode);
   const qr = await getQrStamp(qrStamp, rows.length);
-  const seal = await getApprovalSeal(approvalSeal);
+  const seal = await getApprovalSeal(approvalSeal, colorMode);
   for (const [index, row] of rows.entries()) {
     zip.add((await buildMergedPdf([row], undefined, undefined, stamp, qr && ((pages) => qr(pages, index)), '1-up', seal)).bytes);
   }
@@ -160,16 +164,16 @@ export async function createFlattenedZip(
 
 export async function createGeneratedZip(
   rows: readonly GeneratedPdfExportRow[], onProgress?: ExportProgress, flatten = false, watermark?: PrintWatermarkOptions, qrStamp?: QrPrintRequest,
-  zipPaths?: readonly string[], approvalSeal?: PrintApprovalSealOptions,
+  zipPaths?: readonly string[], approvalSeal?: PrintApprovalSealOptions, colorMode?: ColorMode,
 ) {
   const paths = zipPaths ? [...zipPaths] : rows.map(({ filename }) => filename);
   if (zipPaths && (paths.length !== rows.length || paths.some((path, index) => path.split('/')[1] !== rows[index]!.filename))) {
     throw new Error('invalid-export-filename');
   }
   const zip = openZip(paths, onProgress, true, zipPaths ? 'grouped' : 'flat');
-  const stamp = flatten ? await getPrintStamp(watermark) : undefined;
+  const stamp = flatten ? await getPrintStamp(watermark, colorMode) : undefined;
   const qr = flatten ? await getQrStamp(qrStamp, rows.length) : undefined;
-  const seal = flatten ? await getApprovalSeal(approvalSeal) : undefined;
+  const seal = flatten ? await getApprovalSeal(approvalSeal, colorMode) : undefined;
   const entries: CustodyEntry[] = [];
   for (const [index, row] of rows.entries()) {
     const bytes = await (flatten
@@ -179,7 +183,7 @@ export async function createGeneratedZip(
     entries.push({ filename: row.filename, sha256: await sha256(bytes), bytes: bytes.byteLength, ...(zipPath !== undefined && { zipPath }) });
     zip.add(bytes);
   }
-  return { bytes: zip.finish(), entries };
+  return { bytes: zip.finish(), entries, ...createMonochromeProof(colorMode, { qr: !!qr, seal: !!seal, watermark: stamp?.opacity }) };
 }
 
 function activeAppearance(widget: PDFDict, plannedState?: PDFName) {
@@ -282,19 +286,20 @@ export async function appendFlattenedForm(target: PDFDocument, bytes: Uint8Array
 
 export async function createMergedPdf(
   rows: readonly ExportRow[], onProgress?: ExportProgress, cover?: MergeCoverOptions, watermark?: PrintWatermarkOptions, qrStamp?: QrPrintRequest,
-  imposition: Imposition = '1-up', approvalSeal?: PrintApprovalSealOptions, fourUp?: FourUpOptions,
+  imposition: Imposition = '1-up', approvalSeal?: PrintApprovalSealOptions, fourUp?: FourUpOptions, colorMode?: ColorMode,
 ): Promise<Uint8Array> {
-  return (await createMergedPrint(rows, onProgress, cover, watermark, qrStamp, imposition, approvalSeal, fourUp)).bytes;
+  return (await createMergedPrint(rows, onProgress, cover, watermark, qrStamp, imposition, approvalSeal, fourUp, colorMode)).bytes;
 }
 
 export async function createMergedPrint(
   rows: readonly ExportRow[], onProgress?: ExportProgress, cover?: MergeCoverOptions, watermark?: PrintWatermarkOptions, qrStamp?: QrPrintRequest,
-  imposition: Imposition = '1-up', approvalSeal?: PrintApprovalSealOptions, fourUp?: FourUpOptions,
+  imposition: Imposition = '1-up', approvalSeal?: PrintApprovalSealOptions, fourUp?: FourUpOptions, colorMode?: ColorMode,
 ) {
   if (!rows.length) throw new Error('empty-export');
   if (!isImposition(imposition)) throw new Error('invalid-imposition');
   const options = fourUpOptionsFor(imposition, fourUp);
-  return buildMergedPdf(rows, onProgress, cover, await getPrintStamp(watermark), await getQrStamp(qrStamp, rows.length), imposition, await getApprovalSeal(approvalSeal), options);
+  return buildMergedPdf(rows, onProgress, cover, await getPrintStamp(watermark, colorMode), await getQrStamp(qrStamp, rows.length),
+    imposition, await getApprovalSeal(approvalSeal, colorMode), options, colorMode);
 }
 
 type SplitPrintGroup = OutputGroup & { rows: readonly GeneratedPdfExportRow[]; cover?: MergeCoverOptions };
@@ -302,7 +307,7 @@ type SplitPrintGroup = OutputGroup & { rows: readonly GeneratedPdfExportRow[]; c
 export async function createSplitMergedZip(
   groups: readonly SplitPrintGroup[], sources: CustodySources, scope: ExportScope, groupByColumn: string, onProgress?: ExportProgress,
   watermark?: PrintWatermarkOptions, qrStamp?: QrPrintRequest, imposition: Imposition = '1-up', qrRecords?: readonly CustodyQrRecord[],
-  approvalSeal?: PrintApprovalSealOptions, fourUp?: FourUpOptions, redactedFields?: string[],
+  approvalSeal?: PrintApprovalSealOptions, fourUp?: FourUpOptions, redactedFields?: string[], colorMode?: ColorMode,
 ) {
   if (!groups.length) throw new Error('empty-export');
   if (!isImposition(imposition)) throw new Error('invalid-imposition');
@@ -315,27 +320,29 @@ export async function createSplitMergedZip(
     throw new Error('qr-stamp-invalid-settings');
   }
   const qr = await getQrStamp(qrStamp, total);
-  const stamp = await getPrintStamp(watermark);
-  const seal = await getApprovalSeal(approvalSeal);
+  const stamp = await getPrintStamp(watermark, colorMode);
+  const seal = await getApprovalSeal(approvalSeal, colorMode);
   const qrIndices = new Map(scope.selectedRowNumbers.map((number, index) => [number, index]));
   const entries: GroupedCustodyEntry[] = [];
   let completed = 0;
   for (const [index, { groupValue, folder, rowNumbers, rows, cover }] of groups.entries()) {
     const filename = paths[index]!;
     const { bytes } = await buildMergedPdf(rows, (count) => onProgress?.(completed + count, total), cover, stamp,
-      qr && ((pages, ordinal) => qr(pages, qrIndices.get(rowNumbers[ordinal]!)!)), imposition, seal, options);
+      qr && ((pages, ordinal) => qr(pages, qrIndices.get(rowNumbers[ordinal]!)!)), imposition, seal, options, colorMode);
     entries.push({ groupValue, folder, zipPath: filename, rowNumbers, filename, sha256: await sha256(bytes), bytes: bytes.byteLength });
     zip.add(bytes);
     completed += rows.length;
   }
-  const receipt = createCustodyManifest(sources, { groupByColumn, groups: entries, qrRecords, redactedFields }, scope);
+  const proof = createMonochromeProof(colorMode, { qr: !!qr, seal: !!seal, watermark: stamp?.opacity, coverRule: groups.some(({ cover }) => !!cover),
+    trimMarks: imposition !== '1-up', centerCutGuides: options?.centerCutGuides });
+  const receipt = createCustodyManifest(sources, { groupByColumn, groups: entries, qrRecords, redactedFields, ...proof }, scope);
   zip.add(new TextEncoder().encode(receipt));
-  return { bytes: zip.finish(), groupByColumn, groups: entries, ...(qrRecords && { qrRecords }), ...(redactedFields && { redactedFields }) };
+  return { bytes: zip.finish(), groupByColumn, groups: entries, ...proof, ...(qrRecords && { qrRecords }), ...(redactedFields && { redactedFields }) };
 }
 
 async function buildMergedPdf(
   rows: readonly ExportRow[], onProgress?: ExportProgress, cover?: MergeCoverOptions, stamp?: PrintStamp, qr?: QrStamp,
-  imposition: Imposition = '1-up', seal?: ApprovalSeal, fourUp?: FourUpOptions,
+  imposition: Imposition = '1-up', seal?: ApprovalSeal, fourUp?: FourUpOptions, colorMode?: ColorMode,
 ) {
   let merged = await PDFDocument.create({ updateMetadata: false });
   const recordGeometry: TemplateMetadata['pages'] = [];
@@ -359,7 +366,7 @@ async function buildMergedPdf(
     if (cover) coverEntries.push({ filename: row.filename, pageCount: sourcePages.length });
     onProgress?.(index + 1, rows.length);
   }
-  await stamp?.(merged);
+  await stamp?.paint(merged);
   await seal?.paint(merged, sealMatrices);
   stampQr.forEach((paint) => paint());
   let recordScales: number[] | undefined;
@@ -369,8 +376,10 @@ async function buildMergedPdf(
     merged = imposed.doc;
     recordScales = imposed.recordScales;
   }
-  const coverPages = cover ? await prependMergeCover(merged, coverEntries, cover, imposition, fourUp) : 0;
-  return { bytes: await merged.save({ updateFieldAppearances: false }), pageCount: merged.getPageCount(), coverPages, recordScales };
+  const coverPages = cover ? await prependMergeCover(merged, coverEntries, cover, imposition, fourUp, colorMode) : 0;
+  const proof = createMonochromeProof(colorMode, { qr: !!qr, seal: !!seal, watermark: stamp?.opacity, coverRule: coverPages > 0,
+    trimMarks: imposition !== '1-up', centerCutGuides: fourUp?.centerCutGuides });
+  return { bytes: await merged.save({ updateFieldAppearances: false }), pageCount: merged.getPageCount(), coverPages, recordScales, ...proof };
 }
 
 export function createAudit(rows: readonly AuditRow[], scope?: ExportScope, options?: { schemaEnabled?: boolean }): { json: string; csv: string } {

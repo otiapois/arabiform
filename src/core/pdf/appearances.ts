@@ -1,4 +1,6 @@
-import { PDFArray, PDFDict, PDFDocument, PDFFont, PDFHexString, PDFOperator, PDFOperatorNames as Op } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFFont, PDFHexString, PDFOperator, PDFOperatorNames as Op,
+  setFillingGrayscaleColor, setStrokingGrayscaleColor } from 'pdf-lib';
+import { PRINT_GRAY, type ColorMode } from './monochrome';
 import { key, number, type WidgetTarget } from './template';
 import type { FontKey, PlacedLine, Placement } from './shaping';
 
@@ -47,13 +49,17 @@ function textColor(appearance: string) {
   return color(last?.[1]?.trim().split(/\s+/).map(Number)) ?? operator(Op.NonStrokingColorGray, [number(0)]);
 }
 
-export function installAppearance(doc: PDFDocument, target: WidgetTarget, placement: Placement, fonts: Partial<Record<FontKey, AppearanceFont>>) {
+export function installAppearance(doc: PDFDocument, target: WidgetTarget, placement: Placement,
+  fonts: Partial<Record<FontKey, AppearanceFont>>, colorMode?: ColorMode,
+) {
   const { width, height, rotation } = target.meta;
+  const monochrome = colorMode === 'monochrome-print';
   const operators = [operator(Op.PushGraphicsState)];
   const mk = target.widget.getAppearanceCharacteristics();
-  const background = color(mk?.getBackgroundColor());
+  const background = monochrome ? setFillingGrayscaleColor(PRINT_GRAY.paper) : color(mk?.getBackgroundColor());
   if (background) operators.push(background, operator(Op.AppendRectangle, [0, 0, width, height].map(number)), operator(Op.FillNonZero));
-  const stroke = color(mk?.getBorderColor(), true);
+  const originalStroke = color(mk?.getBorderColor(), true);
+  const stroke = monochrome && originalStroke ? setStrokingGrayscaleColor(PRINT_GRAY.text) : originalStroke;
   const { border } = target;
   if (stroke && border > 0 && border < Math.min(width, height)) {
     operators.push(stroke, operator(Op.SetLineWidth, [number(border)]));
@@ -71,7 +77,8 @@ export function installAppearance(doc: PDFDocument, target: WidgetTarget, placem
   }
 
   const matrix = widgetTextMatrix(rotation, width, height);
-  operators.push(operator(Op.ConcatTransformationMatrix, matrix.map(number)), textColor(target.appearance));
+  operators.push(operator(Op.ConcatTransformationMatrix, matrix.map(number)),
+    monochrome ? setFillingGrayscaleColor(PRINT_GRAY.text) : textColor(target.appearance));
   operators.push(operator(Op.BeginMarkedContent, [key('Tx')]));
   const resources: Record<string, PDFFont['ref']> = {};
   for (const placed of placement.lines) {

@@ -1,9 +1,10 @@
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFOperator, PDFOperatorNames as Op, PDFString, setDashPattern,
-  type PDFPage } from 'pdf-lib';
+  setFillingGrayscaleColor, setStrokingGrayscaleColor, type PDFPage } from 'pdf-lib';
 import { ApprovalSealError, isSealDate, type ApprovalSealSettings } from './approval-seal-settings';
 import { appendPositionedText, type AppearanceFont } from './appearances';
 import { copyBundledFont } from './bundled-fonts';
 import { boundsOverlap, cornerStampLayout, readStampPageGeometry } from './corner-stamp';
+import { PRINT_GRAY, type ColorMode } from './monochrome';
 import { SEAL_INK_HEX, type SealGeometry, type SealPreset } from './seal-presets';
 import { createShaper, fitText, type ArabicRunLayout, type FontBytes, type FontKey } from './shaping';
 import { intersectPageBounds, key, number, readBounds, rotationOf, widgetFlags, type RectangleBounds } from './template';
@@ -165,10 +166,15 @@ function curvedFrame(width: number, height: number, radius: number, weight: numb
   ];
 }
 
-export function prepareApprovalSeal(settings: ApprovalSealSettings, fonts: FontBytes, context?: SealBatchContext, arabicLayout?: ArabicRunLayout) {
+export function prepareApprovalSeal(settings: ApprovalSealSettings, fonts: FontBytes, context?: SealBatchContext,
+  arabicLayout?: ArabicRunLayout, colorMode?: ColorMode,
+) {
   const labels = layoutSealLabels(settings, createShaper(fonts, 'auto', undefined, arabicLayout), context);
   const preset = 'version' in settings ? settings : undefined;
   const color = preset ? Array.from(SEAL_INK_HEX[preset.ink].slice(1).matchAll(/../g), ([channel]) => number(parseInt(channel, 16) / 255)) : ink;
+  const colors = colorMode === 'monochrome-print'
+    ? [setStrokingGrayscaleColor(PRINT_GRAY.seal), setFillingGrayscaleColor(PRINT_GRAY.seal)]
+    : [op(Op.StrokingColorRgb, color), op(Op.NonStrokingColorRgb, color)];
   const [width, height] = preset ? sealDimensions[preset.geometry] : [widthPt, heightPt];
   // The outer stroke is centered exactly one half-width inside the planned box.
   const border = !preset ? [...rectangleFrame(0.6, 0.75, width, height), ...rectangleFrame(2.7, 0.4, width, height)]
@@ -190,7 +196,7 @@ export function prepareApprovalSeal(settings: ApprovalSealSettings, fonts: FontB
           ref, name: page.node.newFontDictionary('ArabiFormApprovalSeal', ref).decodeText(),
         }]));
         const operators = [op(Op.PushGraphicsState), op(Op.ConcatTransformationMatrix, matrices[index]!.map(number)),
-          op(Op.StrokingColorRgb, color), op(Op.NonStrokingColorRgb, color)];
+          ...colors];
         if (preset) operators.push(setDashPattern([], 0), op(Op.SetLineJoinStyle, [number(1)]));
         operators.push(...border);
         for (const { text, lines, size } of labels) appendPositionedText(operators, text, lines, size, (family) => pageFonts.get(family)!);

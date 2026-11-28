@@ -1,5 +1,6 @@
 import type { FieldDiagnostic } from '../pdf';
 import type { FontBytes } from '../pdf/shaping';
+import type { ColorMode, MonochromeProof } from '../pdf/monochrome';
 import type { RosterWarning } from '../roster';
 
 export interface PacketTemplate {
@@ -17,6 +18,7 @@ export interface PacketInput {
   filenamePattern?: string;
   localDate?: string;
   includeCover?: boolean;
+  colorMode?: ColorMode;
 }
 
 export interface PacketRunOptions {
@@ -51,7 +53,7 @@ export interface PacketDocument {
   pageCount: number;
 }
 
-export interface PacketManifest {
+export interface PacketManifest extends Partial<MonochromeProof> {
   version: 1;
   kind: 'arabiform-packet-custody';
   sources: {

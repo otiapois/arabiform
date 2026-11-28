@@ -4,6 +4,7 @@ import { maskText, type MaskPolicy } from '../shaping/redaction';
 import type { ConditionalFieldEvaluation, RuleApplication } from '../rules/conditional-fields';
 import { explicitQuadding, type AlignOverride } from './alignment';
 import { installAppearance, widgetTextMatrix, type AppearanceFont } from './appearances';
+import type { ColorMode } from './monochrome';
 import { applyButton, parseCheckbox, planCheckbox, planRadio } from './buttons';
 import { copyBundledFont } from './bundled-fonts';
 import { matchChoice, type FieldChoice } from './choice-match';
@@ -54,6 +55,7 @@ export interface RowPreflightResult {
 }
 
 export interface PreflightOptions {
+  colorMode?: ColorMode;
   fonts: FontBytes;
   minFontSize?: number;
   preferredFont?: 'auto' | keyof FontBytes;
@@ -407,7 +409,7 @@ export async function preflightRow(
       const mainGlyph = placement.lines.find(({ line }) => line.painted)?.line.glyphs[0];
       const mainFont = mainGlyph && embedded[mainGlyph.font];
       if (mainFont) widget.widget.setDefaultAppearance(`/${mainFont.name} ${placement.size} Tf 0 g`);
-      installAppearance(doc, widget, placement, embedded);
+      installAppearance(doc, widget, placement, embedded, options.colorMode);
     }
     const first = placed[0];
     const mainGlyph = first?.placement.lines.find(({ line }) => line.painted)?.line.glyphs[0];

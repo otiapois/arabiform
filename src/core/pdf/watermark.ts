@@ -1,6 +1,7 @@
 import fontkit from '@pdf-lib/fontkit';
-import { PDFDocument, PDFOperator, PDFOperatorNames as Op, type PDFPage, type PDFRef } from 'pdf-lib';
+import { PDFDocument, PDFOperator, PDFOperatorNames as Op, setFillingGrayscaleColor, type PDFPage, type PDFRef } from 'pdf-lib';
 import { appendPositionedText, type AppearanceFont } from './appearances';
+import { PRINT_GRAY, type ColorMode } from './monochrome';
 import { createShaper, type FontBytes, type FontKey } from './shaping';
 import { key, number, rotationOf } from './template';
 import type { WatermarkSettings } from './watermark-settings';
@@ -50,14 +51,15 @@ function effectiveCropBox(page: PDFPage): PageBox {
     height: Math.min(crop.y + crop.height, media.y + media.height) - y };
 }
 
-export function preparePrintStamp(settings: ActiveWatermark, fonts: FontBytes) {
+export function preparePrintStamp(settings: ActiveWatermark, fonts: FontBytes, colorMode?: ColorMode) {
   const text = settings.kind === 'custom' ? settings.text : presetText[settings.kind];
   const line = createShaper(fonts, 'auto').line(text);
   if (!line?.painted) throw new Error('watermark-missing-glyph');
-  return (doc: PDFDocument) => stampPrintPages(doc, settings, fonts, line);
+  const gray = colorMode === 'monochrome-print' ? PRINT_GRAY.watermark : 0;
+  return (doc: PDFDocument) => stampPrintPages(doc, settings, fonts, line, gray);
 }
 
-async function stampPrintPages(doc: PDFDocument, settings: ActiveWatermark, fonts: FontBytes, line: InkLine) {
+async function stampPrintPages(doc: PDFDocument, settings: ActiveWatermark, fonts: FontBytes, line: InkLine, gray: number) {
   doc.registerFontkit(fontkit);
   const refs = new Map<FontKey, PDFRef>();
   for (const family of new Set(line.glyphs.map(({ font }) => font))) {
@@ -72,7 +74,7 @@ async function stampPrintPages(doc: PDFDocument, settings: ActiveWatermark, font
     for (const [family, ref] of refs) fonts.set(family, { ref, name: page.node.newFontDictionary('ArabiFormWatermark', ref).decodeText() });
     const state = page.node.newExtGState('ArabiFormWatermark', graphics);
     const operators = [
-      op(Op.PushGraphicsState), op(Op.SetGraphicsStateParams, [state]), op(Op.NonStrokingColorGray, [number(0)]),
+      op(Op.PushGraphicsState), op(Op.SetGraphicsStateParams, [state]), setFillingGrayscaleColor(gray),
       op(Op.ConcatTransformationMatrix, matrix.map(number)),
     ];
     appendPositionedText(operators, line.text, [{ line, origin, baseline }], size, (family) => fonts.get(family)!);

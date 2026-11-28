@@ -140,7 +140,10 @@ export async function auditPage(page: Page, phase: 'idle' | 'dialog' | 'workbenc
   const samples: (typeof measures.native[number] & { png: string })[] = [];
   const root = phase === 'dialog' ? page.getByRole('dialog') : page.locator('body');
   for (const native of measures.native) {
-    const bytes = await root.locator(measures.selector).nth(native.index).screenshot({ animations: 'disabled' });
+    const control = root.locator(measures.selector).nth(native.index);
+    await control.scrollIntoViewIfNeeded();
+    await page.evaluate(() => new Promise<void>(ready => requestAnimationFrame(() => requestAnimationFrame(() => ready()))));
+    const bytes = await control.screenshot({ animations: 'disabled' });
     samples.push({ ...native, png: bytes.toString('base64') });
   }
   const nativeRatios: number[] = samples.length ? JSON.parse(execFileSync('python', ['tests/e2e/m10-native-contrast.py'], {

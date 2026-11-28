@@ -116,6 +116,7 @@ export default function WorkbenchPreview({ template, desk, language }: {
         )}
         <PdfPreview bytes={bytes} fields={template.info.fields} overlays={template.overlays} diagnostics={selectedResult?.diagnostics}
           minSize={desk.minFontSize} unavailable={status === 'pass' && desk.previewError} language={language}
+          allowGrayscaleProof
           fieldSelection={desk.fieldSelection} onWidgetSelect={desk.selectWidget}
           requestedPage={desk.previewPage} onPageChange={desk.setPreviewPage} />
       </>}

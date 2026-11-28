@@ -1,8 +1,9 @@
 import fontkit from '@pdf-lib/fontkit';
-import { PDFDocument, PDFOperator, PDFOperatorNames as Op, type PDFPage } from 'pdf-lib';
+import { PDFDocument, PDFOperator, PDFOperatorNames as Op, setFillingGrayscaleColor, setStrokingGrayscaleColor, type PDFPage } from 'pdf-lib';
 import { CUSTODY_PREFIX_LENGTH, type CustodySources } from '../audit/custody';
 import { localVirtualDate } from '../roster/virtual-columns';
 import { appendPositionedText } from './appearances';
+import { PRINT_GRAY, type ColorMode } from './monochrome';
 import { sheetForRecord, type FourUpOptions, type Imposition } from './imposition-settings';
 import { createShaper, DEFAULT_MIN_FONT_SIZE, textInputDiagnostic, type FontBytes, type PlacedLine } from './shaping';
 import { key, number } from './template';
@@ -147,12 +148,13 @@ function layoutText(shaper: Shaper, text: string, size: number, width: number, m
 }
 
 export function addCoverText(page: PDFPage, text: CoverText, left: number, top: number, width: number, align: BaseDirection | 'center',
-  fonts: Record<'arabic' | 'latin', { name: string; ref: PDFPage['ref'] }>) {
+  fonts: Record<'arabic' | 'latin', { name: string; ref: PDFPage['ref'] }>, colorMode?: ColorMode,
+) {
   const lines = text.lines.map(({ line, origin, baseline }) => {
     const remaining = width - (line.bounds.maxX - line.bounds.minX) * text.size;
     return { line, origin: left + origin + (align === 'rtl' ? remaining : align === 'center' ? remaining / 2 : 0), baseline: top + baseline };
   });
-  const operators: PDFOperator[] = [];
+  const operators = colorMode === 'monochrome-print' ? [setFillingGrayscaleColor(PRINT_GRAY.text)] : [];
   appendPositionedText(operators, text.text, lines, text.size, (family) => fonts[family === 'arabic' ? 'arabic' : 'latin']);
   page.pushOperators(...operators);
 }
@@ -262,7 +264,7 @@ export function countMergeCoverPages(
 }
 
 export async function prependMergeCover(
-  doc: PDFDocument, entries: readonly CoverEntry[], options: MergeCoverOptions, imposition: Imposition = '1-up', fourUp?: FourUpOptions,
+  doc: PDFDocument, entries: readonly CoverEntry[], options: MergeCoverOptions, imposition: Imposition = '1-up', fourUp?: FourUpOptions, colorMode?: ColorMode,
 ) {
   const {
     pages, fonts, footer, panels, headings, translatedHeadings, direction, bilingual, panelWidth, labelWidth, valueWidth,
@@ -283,7 +285,7 @@ export async function prependMergeCover(
       const page = doc.insertPage(pageIndex, PAGE_SIZE);
       for (const { name, ref } of Object.values(resources)) page.node.setFontDictionary(key(name), ref);
       const rule = (y: number) => page.pushOperators(
-        PDFOperator.of(Op.StrokingColorGray, [number(0.72)]),
+        setStrokingGrayscaleColor(colorMode === 'monochrome-print' ? PRINT_GRAY.coverRule : 0.72),
         PDFOperator.of(Op.SetLineWidth, [number(0.45)]),
         PDFOperator.of(Op.MoveTo, [number(MARGIN), number(y)]),
         PDFOperator.of(Op.LineTo, [number(MARGIN + WIDTH), number(y)]),
@@ -292,11 +294,11 @@ export async function prependMergeCover(
       const cell = (text: CoverText, index: number, top: number, height: number, align: BaseDirection | 'center') => {
         const offset = COLUMNS.slice(0, index).reduce((sum, width) => sum + width, 0);
         const width = COLUMNS[index]! - 2 * CELL_PADDING;
-        addCoverText(page, text, xAt(offset + CELL_PADDING, width), top - (height - text.height) / 2, width, align, resources);
+        addCoverText(page, text, xAt(offset + CELL_PADDING, width), top - (height - text.height) / 2, width, align, resources, colorMode);
       };
       const drawPanel = ({ left, direction }: typeof panels[number], text: CoverText, offset: number, top: number, width: number) => {
         const x = left + (direction === 'rtl' ? panelWidth - offset - width : offset);
-        addCoverText(page, text, x, top, width, direction, resources);
+        addCoverText(page, text, x, top, width, direction, resources, colorMode);
       };
       for (const panel of panels) drawPanel(panel, panel.title, 0, TOP, panelWidth);
       if (!pageIndex) {
@@ -322,7 +324,7 @@ export async function prependMergeCover(
         cells.forEach((content, column) => cell(content, column, top, height, column === FILE_COLUMN ? direction : 'center'));
         rule(top - height);
       }
-      if (footer) addCoverText(page, footer, MARGIN, MARGIN + footer.height, WIDTH, 'center', resources);
+      if (footer) addCoverText(page, footer, MARGIN, MARGIN + footer.height, WIDTH, 'center', resources, colorMode);
     }
     return pages.length;
   } catch (cause) {

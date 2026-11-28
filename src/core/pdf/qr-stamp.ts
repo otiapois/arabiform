@@ -1,5 +1,6 @@
-import { PDFArray, PDFDict, PDFName, PDFOperator, PDFOperatorNames as Op, type PDFPage } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFName, PDFOperator, PDFOperatorNames as Op, setFillingGrayscaleColor, type PDFPage } from 'pdf-lib';
 import { boundsOverlap, cornerStampLayout, readStampPageGeometry } from './corner-stamp';
+import { PRINT_GRAY } from './monochrome';
 import { encodeQr } from './qr-encoder';
 import { type QrCorner, type QrPrintRequest } from './qr-settings';
 import { key, number, readBounds, widgetFlags, type RectangleBounds } from './template';
@@ -62,8 +63,8 @@ export function prepareQrStamp({ placement, sizePt, payloads }: QrPrintRequest) 
         const unit = side / (matrix.size + 2 * QUIET_MODULES);
         const ops = [
           op(Op.PushGraphicsState), op(Op.ConcatTransformationMatrix, transform.map(number)),
-          op(Op.NonStrokingColorGray, [number(1)]), rectangle(0, 0, side, side), op(Op.FillNonZero),
-          op(Op.NonStrokingColorGray, [number(0)]),
+          setFillingGrayscaleColor(PRINT_GRAY.paper), rectangle(0, 0, side, side), op(Op.FillNonZero),
+          setFillingGrayscaleColor(PRINT_GRAY.text),
         ];
         for (const [row, modules] of matrix.modules.entries()) {
           let start = -1;
