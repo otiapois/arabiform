@@ -86,6 +86,7 @@ for (const lang of ['en', 'ar'] as const) {
       await expect(preset(page, 'ink')).toHaveValue(ink);
     }
     await preset(page, 'geometry').selectOption('circular-ring');
+    await expect(preset(page, 'certified-copy')).toHaveAttribute('aria-pressed', 'false');
     await preset(page, 'ink').selectOption('forest-green');
     await preset(page, 'subline').selectOption('{{Date}}');
     await seal(page, 'corner').selectOption('bottom-left');
