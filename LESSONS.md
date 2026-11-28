@@ -114,7 +114,7 @@ Worker A 在实现前记录了下列四项失败。M2 独立验收复跑了对�
 
 | 规则 | 原因与实测证据 | Seen |
 |---|---|---|
-| 保留测试超时的首轮日志，按用例复跑并核对实际耗时。保留原有输入、用例数及断言，按测量结果调整确实耗时的单项。 | M6 并行验收时，严格来源的子进程检查超过默认 5 秒，提交 `38bc40f` 为该项设置 15 秒。M11 再次记录该检查实际耗时 22.248 秒，串行主线复跑全部 100 项通过。M18 首轮 50 例 PDF 字节比对和 150 例验真超过各自的 60 秒和 5 秒，改为逐字节比较并给这两项 180 秒和 30 秒后，冻结主线的 55 项种子测试全部通过。已纳入[代码标准](docs/code-standards.md)。[M6](docs/reports/M6-verification.md) · [M11 超时](test-results/m11-evidence/core-test-full-native.log) · [M11 全套](test-results/m11-evidence/qa-main-unit.log) · [M18 首轮](test-results/m18-evidence/worker-a/fuzz-and-regressions.log) · [M18 冻结复验](test-results/m18-evidence/qa-fuzz.log) | 3（M6、M11、M18，各计一次） |
+| 保留测试超时的首轮日志，按用例复跑并核对实际耗时。保留原有输入、用例数及断言，按测量结果调整确实耗时的单项。 | M6 并行验收时，严格来源的子进程检查超过默认 5 秒，提交 `38bc40f` 为该项设置 15 秒。M11 再次记录该检查实际耗时 22.248 秒，串行主线复跑全部 100 项通过。M18 首轮 50 例 PDF 字节比对和 150 例验真超过各自的 60 秒和 5 秒，改为逐字节比较并给这两项 180 秒和 30 秒后，冻结主线的 55 项种子测试全部通过。已纳入[代码标准](docs/code-standards.md)。[M6](docs/reports/M6-verification.md) · [M11 超时](test-results/m11-evidence/core-test-full-native.log) · [M11 全套](test-results/m11-evidence/qa-main-unit.log) · [M18 首轮](test-results/m18-evidence/worker-a/fuzz-and-regressions.log) · [M18 冻结复验](test-results/m18-evidence/qa-fuzz.log) M30 并行时组包和两项发布检查分别用时 5.182、17.770、21.040 秒。归档报错并调整单项预算后，关闭其他重负载，在同机单独复跑这三项分别为 0.905、0.833、1.061 秒。核心工作树的 625 份证书在 300 秒超时，冻结主线完整 fuzz 中为 72.609 秒。[M30 首轮](test-results/m30-evidence/qa-main/first-9e008b9/unit.log) · [M30 专项](test-results/m30-evidence/qa-main/unit-isolation.log) · [完整 fuzz](test-results/m30-evidence/qa-main/fuzz.log) | 4（M6、M11、M18、M30，各计一次） |
 | Windows PowerShell 收集原生命令的 stdout 与 stderr 时，命令结束即保存并显式返回 `$LASTEXITCODE`，同时保留测试运行器的状态文件。 | Edge 通过 58 项，运行器保存了 `passed` 和空失败列表。Node 将颜色配置警告写到 stderr，PowerShell 合流后整段命令的退出值为 1。仅让原生退出 0 的 Node 程序写一行 stderr，同样复现了该外壳状态。显式返回保存的原生退出值后为 0。[主线验收](docs/reports/M6-verification.md) | 1（M6） |
 
 ### 用浏览器字符坐标验证阿文转换示例（2026-11-27）
@@ -257,3 +257,7 @@ M20 的碰撞提示隐藏了带章画布，缓存中仍有上一帧的章。M25 
 ### 同时读回 DeviceGray 操作符并逐通道渲染印章（M29）
 
 合成灰底表单使用 `0.2 G` 描边时，压平页左下印章在 PyMuPDF 4× RGB 渲染中出现 11,175 个三通道值不相等的像素，其中 8,146 个为 `(51, 51, 50)`。PDF 的灰阶操作符检查已经通过。黑白模式改用纯黑后，用相同渲染器检查实际 ZIP 成员、合并页和证书，同时对照含彩色图案的原件和未映射字段外观。**Seen: 1**（M29）。[初次像素、位置及颜色](test-results/m29-evidence/lead-chroma-initial.json) · [四倍渲染入口](scripts/verify-pdf-pixels.py)
+
+### 按源文件的物理位置处理 CSV 空记录（M30）
+
+同一份单列 CSV 在表头前后都写了 `""`。查询表解析器曾把表头前的空记录当作表头。修复后跳过这条记录，表头后的空键仍报告为物理第 4 行。员工表另有 `007`、显式空键和 `7` 三行；接入查询表时，工作台要把空键计入匹配率，保留操作员之前在另一行做的编辑。回归同时覆盖前导空记录、数据中的空键、带引号的跨行文本，以及 XLSX 跨行号的重复键。**Seen: 1**（M30）。[解析用例](tests/core/lookup-join.test.ts) · [双语工作台复验](tests/e2e/m30-lookup-join.spec.ts) · [CSV 行 8、10](test-results/m30-evidence/qa-main/cli-native/csv-dupe-allow/execution.json) · [XLSX 行 101、402](test-results/m30-evidence/qa-main/cli-native/xlsx-dupe/execution.json)
