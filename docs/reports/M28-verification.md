@@ -35,3 +35,7 @@ Microsoft Edge 124.0.2478.80 使用一个 Playwright 测试进程串行运行 26
 按各页面实际声明的入口模块和预加载模块，用 Node 单独读取构建文件复算。五条路由各为 264,453 字节，gzip 后 82,566 字节，均低于发布检查的 268,000 和 83,500 字节上限。[五条路由复算](../../test-results/m28-evidence/qa-main/entry-per-route.json)
 
 Windows 沙箱里的 tsx 在读取本机账户信息时收到 `uv_os_get_passwd ENOMEM`。独立 CLI、像素入口和原有 M25 单测中的 CLI 子进程都复现了这项环境错误。M25 在第 162 行检查标准错误流，收到了 tsx 的启动堆栈。在同一提交、同一输入与 D 盘临时目录下，本机 Node 重跑该用例及完整套件后通过。37 个测试文件共 307 项，Vitest 用时 477.10 秒。类型检查通过。[M25 沙箱复现](../../test-results/m28-evidence/qa-main/m25-sandbox-isolation.log) · [M25 本机复跑](../../test-results/m28-evidence/qa-main/m25-native-isolation.log) · [像素首次启动错误](../../test-results/m28-evidence/qa-main/sandbox-pixels.log) · [完整本机单测](../../test-results/m28-evidence/qa-main/unit.log) · [类型检查](../../test-results/m28-evidence/qa-main/typecheck.json)
+
+## 主线收尾
+
+预览端口已验证关闭。D 盘四个临时工作树和专用目录已移除，Git 仅登记主工作树。冻结验收后的提交仅更新验收与复盘文档。夹具属性的 Git 哈希仍为 `16687c743d52cd6832cb834023e0b8160b38bf1e`。[清理回执](../../test-results/m28-evidence/lead-worktree-cleanup.json)
