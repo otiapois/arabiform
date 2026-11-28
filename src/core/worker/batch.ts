@@ -64,7 +64,7 @@ async function selectPrintQr(qr: BatchQrPrintRequest | undefined, rowCount: numb
 
 export function createBatchProcessor() {
   let preflightStarted = false;
-  let retained: { input: RowInputs; checked: BatchPreflightResult } | undefined;
+  let retained: { input: RowInputs & { localDate: string }; checked: BatchPreflightResult } | undefined;
   let printSource: Awaited<ReturnType<typeof inspectImpositionCompatibility>> | undefined;
   let estimatePrint: ReturnType<typeof preparePrintJobEstimator> | undefined;
   let lastMergedReceipt: PrintPreflightReceipt | undefined;
@@ -82,7 +82,8 @@ export function createBatchProcessor() {
       const { renderRows, ...preflight } = await preflightBatch(input, progress);
       const custody = await hashCustodySources(input.template, roster, sheetName);
       const checked = { ...preflight, custody };
-      retained = { input: { template: input.template, options: input.options, rows: renderRows }, checked };
+      retained = { input: { template: input.template, options: input.options, rows: renderRows,
+        localDate: input.localDate ?? localVirtualDate(new Date()) }, checked };
       return checked;
     }
     if (!retained) throw new Error('batch-not-ready');
@@ -107,7 +108,8 @@ export function createBatchProcessor() {
       if (!pdfBytes) throw new Error('batch-render-failed');
       return pdfBytes;
     };
-    const approvalSeal = command.approvalSeal === undefined ? undefined : { settings: command.approvalSeal, fonts: input.options.fonts };
+    const approvalSeal = command.approvalSeal === undefined ? undefined : { settings: command.approvalSeal, fonts: input.options.fonts,
+      context: { date: input.localDate, batchId: custody.templateSha256.slice(0, 8) + '-' + custody.rosterSha256.slice(0, 8) } };
     if (phase === 'preview') {
       if (results[command.rowIndex]?.status !== 'pass') return undefined;
       if (!approvalSeal) return getPdfBytes(command.rowIndex);

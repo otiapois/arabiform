@@ -17,6 +17,7 @@ export interface BatchInput {
   template: Uint8Array | ArrayBuffer;
   roster: Uint8Array | ArrayBuffer;
   sheetName?: string;
+  localDate?: string;
   rows: readonly Record<string, string>[];
   conditional?: { rules: readonly ConditionalFieldRule[]; columns: readonly string[]; rows: readonly Record<string, string>[] };
   schema?: { rules: readonly RosterSchemaRule[]; columns: readonly string[]; rows: readonly Record<string, string>[] };

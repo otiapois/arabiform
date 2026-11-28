@@ -3,6 +3,7 @@ import { basename, dirname, join, parse, resolve, sep } from 'node:path';
 import { CLI_USAGE, CliUsageError, isSafeLocalComponent, isSafeLocalPath, parseCliArgs, type CliCommand } from '../src/core/cli/arguments';
 import { dispatchCli, type CliJob } from '../src/core/cli/dispatch';
 import { BatchDiffError, MAX_BATCH_ZIP_BYTES } from '../src/core/diff/batch-diff';
+import { MAX_SEAL_PRESET_BYTES } from '../src/core/pdf/seal-presets';
 import { MIGRATED_PRESET_FILENAME } from '../src/core/template/diff-migrator';
 
 function nativePath(path: string) {
@@ -24,6 +25,22 @@ async function localInput(path: string, kind: 'file' | 'directory') {
 
 async function readLocal(path: string) {
   return readFile(await localInput(path, 'file'));
+}
+
+async function readSealPresetFile(path: string) {
+  const file = await open(await localInput(path, 'file'), 'r');
+  try {
+    const bytes = new Uint8Array(MAX_SEAL_PRESET_BYTES + 1);
+    let offset = 0;
+    while (offset < bytes.length) {
+      const { bytesRead } = await file.read(bytes, offset, bytes.length - offset, offset);
+      if (!bytesRead) break;
+      offset += bytesRead;
+    }
+    return bytes.subarray(0, offset);
+  } finally {
+    await file.close();
+  }
 }
 
 async function readBatchInput(path: string, batch: BatchDiffError['batch']) {
@@ -97,12 +114,14 @@ async function loadJob(command: Exclude<CliCommand, { mode: 'help' }>, date: str
     const { template, roster, preset, outDir } = command.files;
     // Validate platform-specific path spelling even when a strict job will emit no files.
     nativePath(outDir);
-    const [templateBytes, rosterBytes, fonts, presetBytes] = await Promise.all([
+    const seal = command.mode === 'fill' ? command.sealPreset : undefined;
+    const [templateBytes, rosterBytes, fonts, presetBytes, sealPresetJson] = await Promise.all([
       readLocal(template), readLocal(roster), loadFonts(), preset && readLocal(preset),
+      seal && 'path' in seal ? readSealPresetFile(seal.path) : undefined,
     ]);
     return { outDir, job: { mode: command.mode, command, sources: {
       template: templateBytes, roster: rosterBytes, templateName: basename(template), rosterName: basename(roster),
-      presetJson: presetBytes ? new TextDecoder('utf-8', { fatal: true }).decode(presetBytes) : undefined, fonts, date,
+      presetJson: presetBytes ? new TextDecoder('utf-8', { fatal: true }).decode(presetBytes) : undefined, sealPresetJson, fonts, date,
     } } };
   }
   if (command.mode === 'studio') {

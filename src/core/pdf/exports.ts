@@ -9,7 +9,7 @@ import { filenameKey, isSafePdfFilename } from '../roster/filenames';
 import type { RosterSchemaDiagnostic } from '../validation/roster-schema';
 import type { ExportScope } from '../worker/row-selection';
 import { ApprovalSealError, validateApprovalSealSettings, type ApprovalSealSettings } from './approval-seal-settings';
-import type { prepareApprovalSeal } from './approval-seal';
+import type { prepareApprovalSeal, SealBatchContext } from './approval-seal';
 import { prependMergeCover, type MergeCoverOptions } from './merge-cover';
 import { hasUnsupportedPrintAnnotation, key, number, openTemplate, widgetFlags, type TemplateMetadata } from './template';
 import type { FieldDiagnostic, RowPreflightResult } from './index';
@@ -22,7 +22,7 @@ import { validateWatermarkSettings, type WatermarkSettings } from './watermark-s
 export interface PdfExportRow { filename: string; pdfBytes: Uint8Array }
 export interface GeneratedPdfExportRow { filename: string; getPdfBytes: () => Promise<Uint8Array> }
 export interface PrintWatermarkOptions { settings: WatermarkSettings; fonts: FontBytes }
-export interface PrintApprovalSealOptions { settings: ApprovalSealSettings; fonts: FontBytes }
+export interface PrintApprovalSealOptions { settings: ApprovalSealSettings; fonts: FontBytes; context?: SealBatchContext }
 export type { Imposition } from './imposition-settings';
 type ExportRow = PdfExportRow | GeneratedPdfExportRow;
 type PrintStamp = (doc: PDFDocument) => Promise<void>;
@@ -128,7 +128,9 @@ async function getApprovalSeal(options: PrintApprovalSealOptions | undefined): P
   const settings = validateApprovalSealSettings(options.settings);
   if (!settings) throw new ApprovalSealError({ code: 'approval-seal-invalid-settings' });
   const { prepareApprovalSeal } = await import('./approval-seal');
-  return prepareApprovalSeal(settings, options.fonts);
+  const arabicLayout = 'version' in settings
+    ? await (await import('./seal-harfbuzz')).prepareSealHarfBuzz(options.fonts) : undefined;
+  return prepareApprovalSeal(settings, options.fonts, options.context, arabicLayout);
 }
 
 export async function createStampedPreview(bytes: Uint8Array, options: PrintApprovalSealOptions, qrRequest?: QrPrintRequest): Promise<Uint8Array> {

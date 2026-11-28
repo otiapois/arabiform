@@ -11,6 +11,7 @@ import { createAudit, inspectTemplate } from '../pdf';
 import { ApprovalSealError, type ApprovalSealProblem } from '../pdf/approval-seal-settings';
 import { resolveQrPayload } from '../pdf/qr-encoder';
 import { DEFAULT_QR_SIZE_PT, type BatchQrPrintRequest } from '../pdf/qr-settings';
+import { BUILT_IN_SEAL_PRESETS, parseSealPreset } from '../pdf/seal-presets';
 import type { FontBytes } from '../pdf/shaping';
 import { PACKET_MANIFEST_FILENAME, PACKET_ZIP_FILENAME, preflightPacket, type PacketInput } from '../packet/assembler';
 import { PdfIntakeError } from '../pdf/template';
@@ -33,6 +34,7 @@ type BatchSources = {
   templateName: string;
   rosterName: string;
   presetJson?: string;
+  sealPresetJson?: Uint8Array;
   fonts: FontBytes;
   date: string;
 };
@@ -147,6 +149,10 @@ function blockedBatch(mode: BatchCommandLine['mode'], code: string, message: str
 
 async function runBatch(command: BatchCommandLine, sources: BatchSources): Promise<CliResult> {
   const { mode, files } = command;
+  const sealOption = mode === 'fill' ? command.sealPreset : undefined;
+  const selectedSeal = sealOption && ('id' in sealOption ? BUILT_IN_SEAL_PRESETS[sealOption.id]
+    : sources.sealPresetJson && parseSealPreset(sources.sealPresetJson));
+  if (sealOption && !selectedSeal) return blockedBatch(mode, 'approval-seal-invalid-settings', 'Use a valid v1 UTF-8 seal preset of at most 4096 bytes.');
   let preset: ReturnType<typeof validateMappingPreset>;
   if (sources.presetJson !== undefined) {
     try {
@@ -154,7 +160,7 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
     } catch {
       // Fall through to the same usage error for invalid JSON and invalid preset structure.
     }
-    if (!preset) return { exitCode: 1, report: { status: 'usage-error', message: 'Invalid mapping preset. Export a mapping preset (v1–v13) from ArabiForm.' }, artifacts: [], diagnostic: true };
+    if (!preset) return { exitCode: 1, report: { status: 'usage-error', message: 'Invalid mapping preset. Export a mapping preset (v1–v14) from ArabiForm.' }, artifacts: [], diagnostic: true };
   }
 
   let template: Awaited<ReturnType<typeof inspectTemplate>>;
@@ -190,7 +196,7 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
   const alignOverrides = preset && 'alignOverrides' in preset ? preset.alignOverrides : undefined;
   const fieldTypography = preset && 'fieldTypography' in preset ? preset.fieldTypography : undefined;
   const conditionalRules = preset && 'conditionalRules' in preset && preset.conditionalRules.length ? preset.conditionalRules : undefined;
-  const schemaRules = preset?.version === 13 && preset.schemaRules.length ? preset.schemaRules : undefined;
+  const schemaRules = preset && 'schemaRules' in preset && preset.schemaRules.length ? preset.schemaRules : undefined;
   const mismatches = [
     ...actualMappings.filter(([field, column]) => !fields.has(field) || !headers.includes(column)).map(([field, column]) => JSON.stringify([field, column])),
     ...virtualMappings.filter(([field]) => fields.get(field)?.kind !== 'text').map(([field]) => JSON.stringify(field)),
@@ -220,7 +226,7 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
   const cells = rows.map(({ values }) => values);
   const run = createBatchProcessor();
   const checked = await run({ phase: 'preflight', input: {
-    template: sources.template, roster: sources.roster, sheetName: files.sheet,
+    template: sources.template, roster: sources.roster, sheetName: files.sheet, localDate,
     rows: rows.map(({ values }, index) => Object.fromEntries([
       ...actualMappings.map(([field, column]) => [field, values[column]!]),
       ...virtualMappings.map(([field, binding]) => [field, resolveVirtualMapping(binding, index + 1, localDate)]),
@@ -263,7 +269,7 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
   }
   const fourUp = imposition === '4-up' && preset && 'fourUpOrder' in preset ? { fourUpOrder: preset.fourUpOrder, centerCutGuides: preset.centerCutGuides } : undefined;
   const watermark = command.watermark === undefined ? (preset && 'watermark' in preset ? preset.watermark : undefined) : cliWatermark(command.watermark);
-  const approvalSeal = preset && 'approvalSeal' in preset ? preset.approvalSeal ?? undefined : undefined;
+  const approvalSeal = selectedSeal ?? (preset && 'approvalSeal' in preset ? preset.approvalSeal ?? undefined : undefined);
   const qr = preset && 'qrStamp' in preset ? preset.qrStamp : undefined;
   const activeQr = qr?.placement === 'none' ? undefined : qr;
   let qrStamp: BatchQrPrintRequest | undefined;

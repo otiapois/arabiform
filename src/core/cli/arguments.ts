@@ -4,12 +4,13 @@ import { DEFAULT_WATERMARK_ANGLE, DEFAULT_WATERMARK_OPACITY, validateWatermarkSe
 import type { CustodyVariant } from '../audit/custody';
 import type { DispatchSettings } from '../dispatch/eml-pack';
 import type { MaskPolicy } from '../shaping/redaction';
+import { SEAL_PRESET_IDS, type SealPresetId } from '../pdf/seal-presets';
 
 type BatchFiles = { template: string; roster: string; outDir: string; preset?: string; sheet?: string; groupBy?: string; date?: string };
 export type BatchCommandLine = { files: BatchFiles; maskPolicies?: Readonly<Record<string, MaskPolicy>> } & (
   | { mode: 'preflight' }
   | { mode: 'fill'; strict: boolean; imposition?: Imposition; cover: boolean; watermark?: string; qr: boolean;
-    printCertificate?: true; dispatch?: DispatchSettings });
+    printCertificate?: true; dispatch?: DispatchSettings; sealPreset?: { id: SealPresetId } | { path: string } });
 export type CliCommand =
   | { mode: 'help' }
   | BatchCommandLine
@@ -24,7 +25,8 @@ export const CLI_USAGE = [
   'npm run arabiform-cli -- --mode preflight|fill --template <pdf> --roster <csv|xlsx> --out-dir <dir>',
   '  [--preset <json>] [--sheet <name>] [--group-by <header>] [--date YYYY-MM-DD]',
   '  [--redact-field <field>=<keep-last-4|full-mask>] (repeat for multiple mapped text fields)',
-  '  fill only: [--strict] [--imposition 1-up|2-up|4-up] [--cover] [--watermark <text>] [--qr] [--print-certificate]',
+  '  fill only: [--strict] [--imposition 1-up|2-up|4-up] [--cover] [--watermark <text>] [--qr] [--print-certificate] [--seal-preset <id|json-path>]',
+  '  seal IDs: ' + SEAL_PRESET_IDS.join(', '),
   '  fill only: [--dispatch-eml <recipient-header> [--dispatch-cc <header>] --dispatch-subject <template> --dispatch-body <template>]',
   '  --sheet-base64url and --group-by-base64url accept unpadded UTF-8 base64url instead of the literal name.',
   'npm run arabiform-cli -- --mode packet --template <pdf> --template <pdf> [--template <pdf> ...] --roster <csv|xlsx> --out-dir <dir>',
@@ -61,7 +63,7 @@ export function isSafeLocalPath(path: string): boolean {
 const batchFlags = ['template', 'roster', 'out-dir', 'preset', 'sheet', 'sheet-base64url', 'group-by', 'group-by-base64url', 'date', 'redact-field'];
 const flagsByMode = {
   preflight: batchFlags,
-  fill: [...batchFlags, 'strict', 'imposition', 'cover', 'watermark', 'qr', 'print-certificate',
+  fill: [...batchFlags, 'strict', 'imposition', 'cover', 'watermark', 'qr', 'print-certificate', 'seal-preset',
     'dispatch-eml', 'dispatch-cc', 'dispatch-subject', 'dispatch-body'],
   packet: ['template', 'roster', 'out-dir', 'mappings', 'sheet', 'sheet-base64url', 'group-by', 'group-by-base64url', 'cover'],
   extract: ['in-dir', 'out-dir'],
@@ -229,6 +231,9 @@ export function parseCliArgs(args: readonly string[]): CliCommand {
   const dispatch = recipientColumn === undefined ? undefined : {
     recipientColumn, ccColumn, subjectTemplate: required('dispatch-subject'), bodyTemplate: required('dispatch-body'),
   };
+  const seal = values.get('seal-preset');
+  const sealId = SEAL_PRESET_IDS.find((id) => id === seal);
+  const sealPreset = sealId ? { id: sealId } : seal === undefined ? undefined : { path: pathValue(seal, '--seal-preset', /\.json$/i) };
   return { mode, files, strict: values.has('strict'), imposition, cover: values.has('cover'), watermark, qr: values.has('qr'),
-    ...(values.has('print-certificate') && { printCertificate: true }), ...redaction, ...(dispatch && { dispatch }) };
+    ...(values.has('print-certificate') && { printCertificate: true }), ...redaction, ...(dispatch && { dispatch }), ...(sealPreset && { sealPreset }) };
 }
