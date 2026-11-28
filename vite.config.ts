@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, type Plugin } from 'vite';
+import { normalizeBasePath } from './src/core/ux/base-path.mjs';
 
 const assets = {
   fonts: {
@@ -53,6 +54,7 @@ function bundledAssets(): Plugin {
 }
 
 export default defineConfig({
+  base: normalizeBasePath(process.env.VITE_BASE),
   plugins: [react(), tailwindcss(), bundledAssets()],
   worker: { format: 'es' },
   build: {

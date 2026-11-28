@@ -22,14 +22,13 @@
     "clinicFeature": "Consent checkboxes",
     "hrFeature": "Dropdowns & radio buttons",
     "badgeFeature": "Rotated form & font fit",
-    "realNotice": "Your selected files stay in this tab.",
     "loading": "Loading files…",
     "files": "Source files",
     "yourTemplate": "PDF template",
     "yourRoster": "CSV or Excel roster",
     "choosePdf": "Choose PDF",
     "chooseRoster": "Choose CSV or Excel",
-    "noPdf": "Fillable AcroForm",
+    "noPdf": "PDF with editable fields",
     "noRoster": "CSV or",
     "settings": "Field mapping",
     "mappingWait": "Add a PDF and a roster to match fields.",
@@ -79,7 +78,31 @@
     "checklistSummary": "Use the scope checklist to document your template, data rules and review process before the next run.",
     "checklist": "Download scope checklist",
     "footer": "ArabiForm · Local PDF mail merge",
-    "shortcuts": "Shortcuts (?)"
+    "shortcuts": "Shortcuts (?)",
+    "guided": {
+      "goals": "What do you want to do?",
+      "tools": "All tools",
+      "verify": "Check a receipt instead",
+      "extract": "Extract data instead",
+      "progress": "Steps to fill a form",
+      "steps": [
+        "Add your files",
+        "Check the preview",
+        "Download clean PDFs"
+      ],
+      "complete": "Completed",
+      "review": "Open preview",
+      "downloads": "Go to downloads",
+      "starter": "Download starter CSV",
+      "help": "What do these terms mean?",
+      "terms": [
+        "PDF form with editable fields",
+        "Print using shades of gray",
+        "Four per sheet, then stack",
+        "Match values from another table",
+        "File fingerprint for checking copies"
+      ]
+    }
   },
   "ar": {
     "title": "دمج بيانات عربية في نماذج PDF",
@@ -104,14 +127,13 @@
     "clinicFeature": "خانات اختيار للموافقة",
     "hrFeature": "قوائم منسدلة وأزرار اختيار",
     "badgeFeature": "نموذج مدوّر وضبط حجم الخط",
-    "realNotice": "تبقى ملفاتك المحددة في علامة التبويب هذه.",
     "loading": "جارٍ تحميل الملفات…",
     "files": "ملفات المصدر",
     "yourTemplate": "قالب PDF",
     "yourRoster": "جدول بيانات CSV أو Excel",
     "choosePdf": "اختر ملف PDF",
     "chooseRoster": "اختر ملف CSV أو Excel",
-    "noPdf": "نموذج AcroForm قابل للتعبئة",
+    "noPdf": "نموذج قابل للتعبئة",
     "noRoster": "CSV أو",
     "settings": "ربط الحقول",
     "mappingWait": "أضف ملف PDF وجدول بيانات لربط الحقول.",
@@ -161,6 +183,30 @@
     "checklistSummary": "استخدم قائمة التحقق لتوثيق القالب وقواعد البيانات وخطوات المراجعة قبل الدفعة التالية.",
     "checklist": "نزّل قائمة التحقق",
     "footer": "أرابي فورم · دمج بيانات PDF داخل المتصفح",
-    "shortcuts": "اختصارات لوحة المفاتيح (؟)"
+    "shortcuts": "اختصارات لوحة المفاتيح (؟)",
+    "guided": {
+      "goals": "ماذا تريد أن تفعل؟",
+      "tools": "كل الأدوات",
+      "verify": "تحقّق من بيان تسليم",
+      "extract": "استخرج البيانات",
+      "progress": "خطوات تعبئة النموذج",
+      "steps": [
+        "أضف ملفاتك",
+        "راجع المعاينة",
+        "نزّل الملفات الجاهزة"
+      ],
+      "complete": "مكتملة",
+      "review": "افتح المعاينة",
+      "downloads": "انتقل إلى التنزيلات",
+      "starter": "نزّل ملف CSV للبدء",
+      "help": "ما معنى هذه المصطلحات؟",
+      "terms": [
+        "نموذج بخانات يمكنك الكتابة فيها",
+        "طباعة بدرجات الرمادي",
+        "أربع نسخ للورقة تُقصّ وتُرتّب",
+        "مطابقة القيم من جدول آخر",
+        "بصمة الملف للتحقّق من نسخه"
+      ]
+    }
   }
 }

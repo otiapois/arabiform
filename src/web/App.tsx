@@ -1,13 +1,14 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import FilePicker, { chooseLocalFile } from './FilePicker';
+import { GuidedProgress, QuickStart, SourceHelp } from './GuidedStart';
 import { fillLabel, type translator } from './labels';
 import { QueuePanel } from './QueuePanel';
 import { saveDownload } from './resources';
 import type { FlatSource, MigratedTemplate } from './fill-template-source';
-import { sampleWorkflows, useWorkbench } from './useWorkbench';
+import type { useWorkbench } from './useWorkbench';
+import { DEFAULT_FILENAME, sampleWorkflows } from './workbench-defaults';
 import type { DesignSession, UtilityMode } from './UtilityModes';
-import { WatermarkControls } from './WatermarkControls';
 
 const DeferredFillView = lazy(() => import('./DeferredFillView'));
 const LocalCliCommand = lazy(() => import('./LocalCliCommand'));
@@ -15,9 +16,14 @@ const LookupJoinDrawer = lazy(() => import('./LookupJoinDrawer'));
 const PdfExtractor = lazy(() => import('./PdfExtractor'));
 const ShortcutsDialog = lazy(() => import('./ShortcutsDialog'));
 const UtilityModes = lazy(() => import('./UtilityModes'));
+const WorkbenchRuntime = lazy(() => import('./WorkbenchRuntime'));
+const WorkbenchSettings = lazy(() => import('./WorkbenchSettings'));
 
+type Desk = ReturnType<typeof useWorkbench>;
 type Mode = 'fill' | 'extract' | UtilityMode;
 const modes: readonly Mode[] = ['fill', 'extract', 'design', 'create', 'verify', 'packet', 'compare', 'compare-batches'];
+const base = import.meta.env.BASE_URL;
+const appPath = (path: string) => base + path + (base !== '/' && path ? '/' : '');
 
 type AppProps = {
   language: ReturnType<typeof translator>;
@@ -28,7 +34,23 @@ type AppProps = {
 
 export function App({ language, heading, summary, details }: AppProps) {
   const { arabic, labels } = language;
-  const desk = useWorkbench(arabic ? 'ar' : 'en');
+  const [desk, setDesk] = useState<Desk>();
+  const [started, setStarted] = useState(false);
+  const [coldPattern, setColdPattern] = useState(DEFAULT_FILENAME);
+  const pending = useRef<((current: Desk) => void)[]>([]);
+  const publishDesk = useCallback((current: Desk) => {
+    setDesk(current);
+    for (const action of pending.current.splice(0)) action(current);
+  }, []);
+
+  function withDesk(action: (current: Desk) => void) {
+    if (desk) action(desk);
+    else {
+      pending.current.push(action);
+      setStarted(true);
+    }
+  }
+
   const [mode, setMode] = useState<Mode>('fill');
   const fillMode = mode === 'fill';
   const utilityMode = mode === 'fill' || mode === 'extract' ? undefined : mode;
@@ -42,8 +64,10 @@ export function App({ language, heading, summary, details }: AppProps) {
   const [rulesOpen, setRulesOpen] = useState(false);
   const [lookupOpen, setLookupOpen] = useState(false);
   const [validationOpen, setValidationOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState<boolean>();
+  const showSettings = settingsOpen ?? Boolean(desk && (desk.template || desk.roster || desk.busy.pdf || desk.busy.roster));
   const [sealOpen, setSealOpen] = useState<boolean>();
-  const showSealOptions = sealOpen ?? Boolean(desk.approvalSeal);
+  const showSealOptions = sealOpen ?? Boolean(desk?.approvalSeal);
   const modeLabels = {
     fill: arabic ? <>تعبئة ملفات <bdi dir="ltr">PDF</bdi></> : 'Fill PDFs',
     extract: arabic ? <>استخراج بيانات <bdi dir="ltr">PDF</bdi> إلى <bdi dir="ltr">CSV / .xlsx</bdi></> : 'Extract PDFs → CSV / .xlsx',
@@ -65,11 +89,18 @@ export function App({ language, heading, summary, details }: AppProps) {
     setMode(next);
   }
 
+  function openGoal(next: Mode) {
+    flushSync(() => openMode(next));
+    if (next !== 'extract' && next !== 'verify') {
+      document.getElementById(next === 'fill' ? 'files-heading' : 'active-mode')?.focus();
+    }
+  }
+
   function useTemplateInFill(file: File, migration?: MigratedTemplate) {
     if (activeMode.current !== 'design' && activeMode.current !== 'create' && activeMode.current !== 'compare') return;
     flushSync(() => openMode('fill'));
     document.getElementById('files-heading')?.focus();
-    void desk.loadPdf(file, migration);
+    withDesk((current) => void current.loadPdf(file, migration));
   }
 
   useEffect(() => {
@@ -99,9 +130,11 @@ export function App({ language, heading, summary, details }: AppProps) {
     return () => document.removeEventListener('keydown', handleCharacterShortcut);
   }, [arabic, characterKeys, fillMode]);
 
-  const { customFont } = desk;
-  const subset = desk.exportScope.exportScope === 'selected-subset';
-  const emptySubset = subset && desk.exportCount === 0;
+  const subset = desk?.exportScope.exportScope === 'selected-subset';
+  const exportCount = desk?.exportCount ?? 0;
+  const emptySubset = subset && exportCount === 0;
+  const zipEligible = Boolean(desk && exportCount && !desk.groupingBlocked && !(desk.flattenZip && desk.printSettingsBlocked));
+  const pdfEligible = Boolean(desk && exportCount && !desk.printSettingsBlocked);
   const custodyLabel = arabic
     ? <>نزّل بيان سلسلة الحيازة <bdi dir="ltr">(.json)</bdi></>
     : 'Download Custody Manifest (.json)';
@@ -109,21 +142,21 @@ export function App({ language, heading, summary, details }: AppProps) {
 
   return (
     <>
-      {desk.batchSession && <Suspense><DeferredFillView view="BatchSession" {...desk.batchSession} /></Suspense>}
+      {started && <Suspense><WorkbenchRuntime locale={arabic ? 'ar' : 'en'} publish={publishDesk} /></Suspense>}
       <a className="skip-link" href="#workbench">{labels.skip}</a>
       <header className="site-header">
         <div className="shell header-inner">
-          <a href={arabic ? '/ar/pdf-mail-merge' : '/'} className="brand">
+          <a href={appPath(arabic ? 'ar/pdf-mail-merge' : '')} className="brand">
             <span className="brand-mark" aria-hidden="true"><span /></span>
             <span>ArabiForm</span>
           </a>
           <nav aria-label={labels.studio} className="site-nav">
             <a href="#workbench">{labels.studio}</a>
-            <a href="/arabic-pdf-form-filler">{labels.arabicGuide}</a>
-            <a href="/preserve-leading-zeros-pdf">{labels.zeroGuide}</a>
-            <a href="/privacy-and-proof">{labels.privacyGuide}</a>
+            <a href={appPath('arabic-pdf-form-filler')}>{labels.arabicGuide}</a>
+            <a href={appPath('preserve-leading-zeros-pdf')}>{labels.zeroGuide}</a>
+            <a href={appPath('privacy-and-proof')}>{labels.privacyGuide}</a>
           </nav>
-          <a className="locale" href={arabic ? '/' : '/ar/pdf-mail-merge'} lang={arabic ? 'en' : 'ar'}>{labels.locale}</a>
+          <a className="locale" href={appPath(arabic ? '' : 'ar/pdf-mail-merge')} lang={arabic ? 'en' : 'ar'}>{labels.locale}</a>
         </div>
       </header>
 
@@ -138,236 +171,87 @@ export function App({ language, heading, summary, details }: AppProps) {
               <span className="privacy-dot" aria-hidden="true" />
               {labels.privacyBadge}
             </div>
-            <button type="button" className="button primary sample-button" hidden={!fillMode} disabled={desk.busy.pdf && desk.busy.roster} onClick={() => void desk.loadSample()}>
+            <button type="button" className="button primary sample-button" hidden={!fillMode} disabled={desk?.busy.pdf && desk.busy.roster} onClick={() => withDesk((current) => void current.loadSample())}>
               {labels.trySample}
             </button>
           </div>
         </section>
 
         <div id="workbench" tabIndex={-1}>
-          <div className="workbench-modes" role="group" aria-label={arabic ? 'وضع العمل' : 'Workspace mode'}>
-            {modes.map((name) => (
-              <button type="button" id={'mode-' + name} className="button" data-testid={'mode-' + name} key={name}
-                aria-pressed={mode === name} onClick={() => openMode(name)}>
-                <span>{modeLabels[name]}</span>
-              </button>
-            ))}
-          </div>
-
-          <section className="sample-gallery" hidden={!fillMode} aria-labelledby="sample-workflows-heading" data-testid="sample-gallery">
-            <h2 id="sample-workflows-heading">{labels.sampleWorkflows}</h2>
-            <div className="sample-cards">
-              {sampleWorkflows.map(workflow => (
-                <button key={workflow} type="button" className="button secondary sample-card" data-testid={`sample-${workflow}`}
-                  aria-label={`${labels[workflow]} · ${labels.synthetic}`}
-                  aria-current={desk.sample?.workflow === workflow ? 'true' : undefined}
-                  disabled={desk.busy.pdf || desk.busy.roster} onClick={() => void desk.loadSample(workflow)}>
-                  <span>{labels[workflow]}</span>
-                  <small>{labels.synthetic}{' · '}{labels[`${workflow}Feature`]}</small>
-                </button>
-              ))}
-            </div>
-          </section>
-
+          <QuickStart language={language} mode={mode} open={openGoal} />
           <div className="workbench" hidden={!fillMode}>
-            {desk.template && (
-              <Suspense><DeferredFillView view="CapacityDisclosure" template={desk.template.info} minFontSize={desk.minFontSize} arabic={arabic} labels={labels} /></Suspense>
-            )}
+            <GuidedProgress language={language} input={{
+              hasTemplate: Boolean(desk?.template),
+              hasRoster: Boolean(desk?.roster),
+              checking: desk?.checking,
+              processingBlocked: Boolean(desk && (desk.preflightError || desk.paused || desk.fontBlocked || desk.virtualTemplateBlocked || !desk.rows.length || !desk.hasMapping)),
+              lookupHeld: Boolean(desk?.lookup && desk.lookupResult?.status !== 'ready'),
+              flaggedRows: desk?.flagged,
+              emptySubset,
+              canDownloadZip: zipEligible,
+              canDownloadPdf: pdfEligible,
+              redacted: Boolean(desk?.maskPolicies),
+            }} />
             <div className="workbench-grid">
-              <div className="setup">
-                <section className="panel source-panel" aria-labelledby="files-heading">
-                  <header><h2 id="files-heading" tabIndex={-1}>{labels.files}</h2></header>
-                  <div className="panel-body file-stack">
-                    <FilePicker
-                      id="pdf-upload"
-                      label={labels.yourTemplate}
-                      pickerLabel={labels.choosePdf}
-                      accept=".pdf,application/pdf"
-                      filename={desk.template?.name}
-                      placeholder={labels.noPdf}
-                      isLoading={desk.busy.pdf}
-                      loadingLabel={labels.loading}
-                      onChoose={desk.loadPdf}
-                      allowDrop
-                    />
-                    {desk.errors.pdf && <Suspense><DeferredFillView view="SourceError" code={desk.errors.pdf} arabic={arabic}
-                      onDesign={desk.flatSource ? () => {
-                        openMode('design', desk.flatSource);
-                        document.getElementById('mode-design')?.focus();
-                      } : undefined} /></Suspense>}
-                    <FilePicker
-                      id="roster-upload"
-                      label={labels.yourRoster}
-                      pickerLabel={labels.chooseRoster}
-                      accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                      filename={desk.roster?.name}
-                      placeholder={<>{labels.noRoster}{' '}<bdi dir="ltr">.xlsx</bdi></>}
-                      isLoading={desk.busy.roster}
-                      loadingLabel={labels.loading}
-                      onChoose={desk.loadRoster}
-                    />
-                    {desk.errors.roster && <Suspense><DeferredFillView view="SourceError" code={desk.errors.roster} arabic={arabic} /></Suspense>}
-                    {desk.roster?.workbook && <Suspense><DeferredFillView view="WorksheetPicker" desk={desk} language={language} /></Suspense>}
-                    <details className="conditional-rules" onToggle={(event) => setLookupOpen(event.currentTarget.open)}>
-                      <summary data-testid="lookup-join-toggle">
-                        {arabic ? <>إرفاق جدول البحث <bdi dir="ltr">(CSV/XLSX)</bdi></> : 'Attach lookup table (CSV/XLSX)'}
-                      </summary>
-                      {lookupOpen && <Suspense fallback={<p className="quiet" role="status">{labels.loading}</p>}>
-                        <LookupJoinDrawer desk={desk} arabic={arabic} loading={labels.loading} />
-                      </Suspense>}
-                    </details>
-                    <div className="source-note" aria-live="polite">
-                      {(desk.sample || desk.template?.synthetic) && <strong className="tag tag-pass">{labels.synthetic}</strong>}
-                      <p>{desk.sample?.notice ?? labels.realNotice}</p>
-                    </div>
-                  </div>
-                </section>
-                <section className="panel mapping-panel" aria-labelledby="mapping-heading">
-                  <header className="wide-heading">
-                    <h2 id="mapping-heading">{labels.settings}</h2>
-                    {desk.fields.length > 0 && desk.sheet && (
-                      <button type="button" className="text-button" onClick={desk.resetMapping}>{labels.autoMap}</button>
-                    )}
-                  </header>
-                  <div className="panel-body">
-                    {desk.templateFields.length > 0
-                      ? <Suspense fallback={<p className="quiet" role="status">{labels.loading}</p>}><DeferredFillView view="MappingRows" desk={desk} language={language} /></Suspense>
-                      : <p className="quiet">{labels.mappingWait}</p>}
-                    <details className="conditional-rules" onToggle={(event) => setRulesOpen(event.currentTarget.open)}>
-                      <summary data-testid="conditional-rules-toggle">{arabic ? 'قواعد التعبئة الشرطية' : 'Conditional rules'}</summary>
-                      {rulesOpen && <Suspense fallback={<p className="quiet" role="status">{labels.loading}</p>}>
-                        <DeferredFillView view="ConditionalRules" desk={desk} arabic={arabic} />
-                      </Suspense>}
-                    </details>
-                    <details className="conditional-rules" onToggle={(event) => setValidationOpen(event.currentTarget.open)}>
-                      <summary data-testid="data-validation-toggle">{arabic ? 'التحقق من بيانات الجدول' : 'Data validation'}</summary>
-                      {validationOpen && <Suspense fallback={<p className="quiet" role="status">{labels.loading}</p>}>
-                        <DeferredFillView view="DataValidation" desk={desk} arabic={arabic} />
-                      </Suspense>}
-                    </details>
-                  </div>
-                </section>
-                <section className="panel settings-panel" aria-labelledby="settings-heading">
-                  <header><h2 id="settings-heading">{labels.pdfSettings}</h2></header>
-                  <div className="panel-body settings-fields">
-                    {(desk.template || desk.colorMode === 'monochrome-print') &&
-                      <Suspense><DeferredFillView view="MonochromeOutput" desk={desk} arabic={arabic} /></Suspense>}
-                    <label className="full-control">
-                      <span className="range-label">
-                        <span>{labels.minSize}</span>
-                        <output htmlFor="min-font-size">{desk.minFontSize} {labels.points}</output>
-                      </span>
-                      <input id="min-font-size" aria-label={labels.minSize} type="range" min={6} max={10} step={0.01} value={desk.minFontSize} onChange={(event) => desk.changeSize(Number(event.currentTarget.value))} />
-                    </label>
-                    <label className="full-control">
-                      {labels.font}
-                      <select value={desk.font} disabled={Boolean(customFont)} onChange={(event) => desk.changeFont(event.currentTarget.value as typeof desk.font)}>
-                        <option value="auto">{labels.fontAuto}</option>
-                        <option value="arabic">{labels.fontNaskh}</option>
-                        <option value="latin">{labels.fontSans}</option>
-                      </select>
-                    </label>
-                    <div className="custom-font">
-                      <FilePicker
-                        id="custom-font-upload"
-                        label={labels.customFont}
-                        pickerLabel={labels.chooseFont}
-                        accept=".ttf,.otf"
-                        filename={customFont?.status === 'ready' ? customFont.family : undefined}
-                        placeholder={labels.noCustomFont}
-                        isLoading={customFont?.status === 'loading'}
-                        loadingLabel={labels.customFontLoading}
-                        onChoose={desk.loadCustomFont}
-                      />
-                      <div className="custom-font-help">
-                        <small>{labels.customFontLocal}</small>
-                        {customFont && <button type="button" className="text-button" data-testid="custom-font-clear" onClick={desk.clearCustomFont}>{labels.clearFont}</button>}
-                      </div>
-                      {customFont && customFont.status !== 'loading' && (
-                        <Suspense><DeferredFillView view="CustomFontFeedback" customFont={customFont} desk={desk} arabic={arabic} /></Suspense>
-                      )}
-                    </div>
-                    <label className="full-control">
-                      {labels.pattern}
-                      <input type="text" dir="auto" aria-label={labels.pattern} className="pattern-input" value={desk.pattern}
-                        disabled={desk.exporting} onChange={(event) => desk.changePattern(event.currentTarget.value)} />
-                      <small>{labels.patternHelp}</small>
-                    </label>
-                    {(desk.template || desk.roster || desk.groupByColumn !== null) && <Suspense><DeferredFillView view="FilenameOptions" desk={desk} arabic={arabic} /></Suspense>}
-                    <label className="output-mode zip-mode">
-                      <input type="checkbox" data-testid="flatten-zip" checked={desk.flattenZip} disabled={desk.exporting}
-                        onChange={(event) => desk.changeFlattenZip(event.currentTarget.checked)} />
-                      <span>{labels.flattenZip}</span>
-                    </label>
-                    {desk.template && <Suspense><DeferredFillView view="PrintLayout" desk={desk} arabic={arabic} /></Suspense>}
-                    <label className="output-mode">
-                      <input type="checkbox" data-testid="include-cover-sheet" checked={desk.includeCoverSheet} disabled={desk.exporting}
-                        onChange={(event) => desk.changeIncludeCoverSheet(event.currentTarget.checked)} />
-                      <span>{labels.includeCoverSheet}</span>
-                    </label>
-                    {desk.includeCoverSheet && (
-                      <Suspense fallback={<p className="quiet" role="status">{labels.loading}</p>}>
-                        <DeferredFillView view="CoverOptions" desk={desk} arabic={arabic} />
-                      </Suspense>
-                    )}
-                    <WatermarkControls settings={desk.watermark} change={desk.changeWatermark} disabled={desk.exporting}
-                      invalid={desk.watermarkBlocked} arabic={arabic} />
-                    <details className="qr-stamp" open={desk.qrOpen} onToggle={(event) => desk.setQrOpen(event.currentTarget.open)}>
-                      <summary data-testid="qr-stamp-toggle">{arabic ? 'رمز QR للطباعة (اختياري)' : 'Print QR stamp (optional)'}</summary>
-                      {desk.qrOpen && (
-                        <Suspense fallback={<p className="quiet" role="status">{labels.loading}</p>}>
-                          <DeferredFillView view="QrStampOptions" desk={desk} arabic={arabic} />
-                        </Suspense>
-                      )}
-                    </details>
+              <section className="panel source-panel" aria-labelledby="files-heading">
+                <header className="wide-heading">
+                  <h2 id="files-heading" tabIndex={-1}>{labels.files}</h2>
+                  {(desk?.sample || desk?.template?.synthetic) && <strong className="tag tag-pass">{labels.synthetic}</strong>}
+                </header>
+                <div className="panel-body file-stack">
+                  <div className="primary-sources">
                     <div>
-                      <details className="approval-seal" open={showSealOptions}
-                        onToggle={(event) => setSealOpen(event.currentTarget.open)}>
-                        <summary id="approval-seal-heading" data-testid="approval-seal-toggle">
-                          {arabic ? 'ختم الاعتماد الرسمي (اختياري)' : 'Official approval seal (optional)'}
-                        </summary>
-                        {showSealOptions && <Suspense fallback={<p className="quiet" role="status">{labels.loading}</p>}>
-                          <DeferredFillView view="ApprovalSealControl" desk={desk} arabic={arabic} />
-                        </Suspense>}
-                      </details>
-                      {(showSealOptions || desk.approvalSeal) && <Suspense>
-                        <DeferredFillView view="ApprovalSealStatus" desk={desk} arabic={arabic} />
-                      </Suspense>}
+                      <FilePicker
+                        id="pdf-upload"
+                        label={labels.yourTemplate}
+                        pickerLabel={labels.choosePdf}
+                        accept=".pdf,application/pdf"
+                        filename={desk?.template?.name}
+                        placeholder={labels.noPdf}
+                        isLoading={desk?.busy.pdf}
+                        loadingLabel={labels.loading}
+                        onChoose={(file) => withDesk((current) => void current.loadPdf(file))}
+                        allowDrop
+                      />
+                      {desk?.errors.pdf && <Suspense><DeferredFillView view="SourceError" code={desk.errors.pdf} arabic={arabic}
+                        onDesign={desk.flatSource ? () => {
+                          openMode('design', desk.flatSource);
+                          document.getElementById('mode-design')?.focus();
+                        } : undefined} /></Suspense>}
                     </div>
-                    {(desk.template || desk.roster) && <Suspense><DeferredFillView view="ReviewAndDispatchOptions" desk={desk} language={language} /></Suspense>}
-                    <div className="preset-controls">
-                      <h3>{labels.preset}</h3>
-                      <p className="quiet">{labels.presetHelp}</p>
-                      <div className="actions compact">
-                        <label className="button secondary preset-picker">
-                          {labels.presetImport}
-                          <input type="file" data-testid="preset-upload" aria-label={labels.presetImport} accept=".json,application/json" disabled={desk.exporting}
-                            onChange={(event) => chooseLocalFile(event, desk.importPreset)} />
-                        </label>
-                        <button type="button" className="button secondary" data-testid="preset-download" disabled={!desk.template || !desk.sheet || desk.settingsSaveBlocked || desk.virtualTemplateBlocked || desk.conditionalSaveBlocked}
-                          onClick={() => void desk.exportPreset()}>{labels.presetExport}</button>
-                      </div>
-                      {(desk.presetError || desk.presetWarnings) && (
-                        <Suspense><DeferredFillView view="PresetFeedback" invalid={desk.presetError} warnings={desk.presetWarnings} arabic={arabic} /></Suspense>
-                      )}
-                      <details className="cli-command" data-testid="cli-command-helper" onToggle={(event) => setCliOpen(event.currentTarget.open)}>
-                        <summary>{arabic ? 'أمر التشغيل المحلي' : 'Local CLI command'}</summary>
-                        {cliOpen && <Suspense fallback={<p className="quiet" role="status">{labels.loading}</p>}>
-                          <LocalCliCommand desk={desk} arabic={arabic} />
-                        </Suspense>}
-                      </details>
+                    <div>
+                      <FilePicker
+                        id="roster-upload"
+                        label={labels.yourRoster}
+                        pickerLabel={labels.chooseRoster}
+                        accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                        filename={desk?.roster?.name}
+                        placeholder={<>{labels.noRoster}{' '}<bdi dir="ltr">.xlsx</bdi></>}
+                        isLoading={desk?.busy.roster}
+                        loadingLabel={labels.loading}
+                        onChoose={(file) => withDesk((current) => void current.loadRoster(file))}
+                      />
+                      {desk?.errors.roster && <Suspense><DeferredFillView view="SourceError" code={desk.errors.roster} arabic={arabic} /></Suspense>}
+                      {desk?.roster?.workbook && <Suspense><DeferredFillView view="WorksheetPicker" desk={desk} language={language} /></Suspense>}
                     </div>
-                    {desk.template && desk.sheet && (
-                      <Suspense>
-                        <DeferredFillView view="BatchDraftControls" key={desk.sourceRevision} desk={desk} arabic={arabic} />
-                      </Suspense>
-                    )}
                   </div>
-                </section>
-              </div>
-
+                  <SourceHelp language={language} />
+                  <details className="conditional-rules source-lookup" onToggle={(event) => {
+                      const open = event.currentTarget.open;
+                      setLookupOpen(open);
+                      if (open) setStarted(true);
+                    }}>
+                    <summary data-testid="lookup-join-toggle">
+                      {arabic ? <>إرفاق جدول البحث <bdi dir="ltr">(CSV/XLSX)</bdi></> : 'Attach lookup table (CSV/XLSX)'}
+                    </summary>
+                    {lookupOpen && desk && <Suspense fallback={<p className="quiet" role="status">{labels.loading}</p>}>
+                      <LookupJoinDrawer desk={desk} arabic={arabic} loading={labels.loading} />
+                    </Suspense>}
+                  </details>
+                </div>
+              </section>
               <section id="preview" tabIndex={-1} className="panel preview" aria-labelledby="preview-heading">
-                {desk.template
+                {desk?.template
                   ? (
                     <Suspense fallback={<>
                       <h2 className="preview-heading" id="preview-heading">{labels.preview}</h2>
@@ -395,58 +279,192 @@ export function App({ language, heading, summary, details }: AppProps) {
                     </>
                   )}
               </section>
+
+              <div className="setup">
+                {desk?.sample && <div className="source-note" aria-live="polite"><p>{desk.sample.notice}</p></div>}
+                {desk?.template && (
+                  <Suspense><DeferredFillView view="CapacityDisclosure" template={desk.template.info} minFontSize={desk.minFontSize} arabic={arabic} labels={labels} /></Suspense>
+                )}
+                <section className="panel mapping-panel" aria-labelledby="mapping-heading">
+                  <header className="wide-heading">
+                    <h2 id="mapping-heading">{labels.settings}</h2>
+                    {desk && desk.fields.length > 0 && desk.sheet && (
+                      <button type="button" className="text-button" onClick={desk.resetMapping}>{labels.autoMap}</button>
+                    )}
+                  </header>
+                  <div className="panel-body">
+                    {desk && desk.templateFields.length > 0
+                      ? <Suspense fallback={<p className="quiet" role="status">{labels.loading}</p>}><DeferredFillView view="MappingRows" desk={desk} language={language} /></Suspense>
+                      : <p className="quiet">{labels.mappingWait}</p>}
+                    <details className="conditional-rules" onToggle={(event) => {
+                        const open = event.currentTarget.open;
+                        setRulesOpen(open);
+                        if (open) setStarted(true);
+                      }}>
+                      <summary data-testid="conditional-rules-toggle">{arabic ? 'قواعد التعبئة الشرطية' : 'Conditional rules'}</summary>
+                      {rulesOpen && desk && <Suspense fallback={<p className="quiet" role="status">{labels.loading}</p>}>
+                        <DeferredFillView view="ConditionalRules" desk={desk} arabic={arabic} />
+                      </Suspense>}
+                    </details>
+                    <details className="conditional-rules" onToggle={(event) => {
+                        const open = event.currentTarget.open;
+                        setValidationOpen(open);
+                        if (open) setStarted(true);
+                      }}>
+                      <summary data-testid="data-validation-toggle">{arabic ? 'التحقق من بيانات الجدول' : 'Data validation'}</summary>
+                      {validationOpen && desk && <Suspense fallback={<p className="quiet" role="status">{labels.loading}</p>}>
+                        <DeferredFillView view="DataValidation" desk={desk} arabic={arabic} />
+                      </Suspense>}
+                    </details>
+                  </div>
+                </section>
+                <section className="panel settings-panel" aria-labelledby="settings-heading">
+                  <header><h2 id="settings-heading">{labels.pdfSettings}</h2></header>
+                  <div className="panel-body settings-fields">
+                    <label className="full-control">
+                      {labels.pattern}
+                      <input type="text" dir="auto" aria-label={labels.pattern} className="pattern-input" value={desk?.pattern ?? coldPattern}
+                        disabled={desk?.exporting} onChange={(event) => {
+                          const value = event.currentTarget.value;
+                          if (!desk) setColdPattern(value);
+                          withDesk((current) => current.changePattern(value));
+                        }} />
+                      <small>{labels.patternHelp}</small>
+                    </label>
+                    <details className="print-options" open={showSettings} onToggle={(event) => {
+                      const open = event.currentTarget.open;
+                      if (open !== showSettings) setSettingsOpen(open);
+                      if (open) setStarted(true);
+                    }}>
+                      <summary>{arabic ? 'الخطوط وخيارات الطباعة' : 'Fonts and print options'}</summary>
+                      {showSettings && desk && <div className="settings-fields">
+                        <Suspense fallback={<p className="quiet" role="status">{labels.loading}</p>}>
+                          <WorkbenchSettings desk={desk} language={language} />
+                        </Suspense>
+                      </div>}
+                    </details>
+                    <div>
+                      <details className="approval-seal" open={showSealOptions}
+                        onToggle={(event) => {
+                          const open = event.currentTarget.open;
+                          setSealOpen(open);
+                          if (open) setStarted(true);
+                        }}>
+                        <summary id="approval-seal-heading" data-testid="approval-seal-toggle">
+                          {arabic ? 'ختم الاعتماد الرسمي (اختياري)' : 'Official approval seal (optional)'}
+                        </summary>
+                        {showSealOptions && desk && <Suspense fallback={<p className="quiet" role="status">{labels.loading}</p>}>
+                          <DeferredFillView view="ApprovalSealControl" desk={desk} arabic={arabic} />
+                        </Suspense>}
+                      </details>
+                      {desk && (showSealOptions || desk.approvalSeal) && <Suspense>
+                        <DeferredFillView view="ApprovalSealStatus" desk={desk} arabic={arabic} />
+                      </Suspense>}
+                    </div>
+                    <div className="preset-controls">
+                      <h3>{labels.preset}</h3>
+                      <p className="quiet">{labels.presetHelp}</p>
+                      <div className="actions compact">
+                        <label className="button secondary preset-picker">
+                          {labels.presetImport}
+                          <input type="file" data-testid="preset-upload" aria-label={labels.presetImport} accept=".json,application/json" disabled={desk?.exporting}
+                            onChange={(event) => chooseLocalFile(event, (file) => withDesk((current) => void current.importPreset(file)))} />
+                        </label>
+                        <button type="button" className="button secondary" data-testid="preset-download" disabled={!desk?.template || !desk.sheet || desk.settingsSaveBlocked || desk.virtualTemplateBlocked || desk.conditionalSaveBlocked}
+                          onClick={() => void desk?.exportPreset()}>{labels.presetExport}</button>
+                      </div>
+                      {desk && (desk.presetError || desk.presetWarnings) && (
+                        <Suspense><DeferredFillView view="PresetFeedback" invalid={desk.presetError} warnings={desk.presetWarnings} arabic={arabic} /></Suspense>
+                      )}
+                    </div>
+                    <details className="cli-command" data-testid="cli-command-helper" onToggle={(event) => setCliOpen(event.currentTarget.open)}>
+                      <summary>{arabic ? 'أمر التشغيل المحلي' : 'Local CLI command'}</summary>
+                      {cliOpen && <Suspense fallback={<p className="quiet" role="status">{labels.loading}</p>}>
+                        <LocalCliCommand desk={desk} arabic={arabic} />
+                      </Suspense>}
+                    </details>
+                  </div>
+                </section>
+              </div>
+
             </div>
 
-            {desk.rows.length > 0 && (
+            <section className="sample-gallery" hidden={!fillMode} aria-labelledby="sample-workflows-heading" data-testid="sample-gallery">
+              <h2 id="sample-workflows-heading">{labels.sampleWorkflows}</h2>
+              <div className="sample-cards">
+                {sampleWorkflows.map(workflow => (
+                  <button key={workflow} type="button" className="button secondary sample-card" data-testid={`sample-${workflow}`}
+                    aria-label={`${labels[workflow]} · ${labels.synthetic}`}
+                    aria-current={desk?.sample?.workflow === workflow ? 'true' : undefined}
+                    disabled={desk?.busy.pdf || desk?.busy.roster} onClick={() => withDesk((current) => void current.loadSample(workflow))}>
+                    <span>{labels[workflow]}</span>
+                    <small>{labels.synthetic}{' · '}{labels[`${workflow}Feature`]}</small>
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            {desk && desk.rows.length > 0 && (
               <Suspense>
                 <DeferredFillView view="Hygiene" key={desk.sourceRevision} desk={desk} arabic={arabic} />
               </Suspense>
             )}
             <QueuePanel desk={desk} language={language} characterKeys={characterKeys} />
 
-            <section className="panel exports" aria-labelledby="export-heading">
+            <section id="exports" tabIndex={-1} className="panel exports" aria-labelledby="export-heading">
               <header>
                 <h2 id="export-heading">{labels.export}</h2>
-                {desk.results
+                {desk?.results
                   ? <Suspense><DeferredFillView view="CheckedExportCounts" desk={desk} arabic={arabic} /></Suspense>
                   : <p data-testid="export-counts">{labels.exportWait}</p>}
               </header>
               <div className="panel-body export-actions">
-                {!subset && <p role="status" className="tag tag-pass" data-testid="export-scope">{fillLabel(labels.exportAll, { count: desk.exportCount })}</p>}
-                {(subset || desk.checkedWorker || (desk.grouping && desk.results)) &&
+                {!subset && <p role="status" className="tag tag-pass" data-testid="export-scope">{fillLabel(labels.exportAll, { count: exportCount })}</p>}
+                {desk && (subset || desk.checkedWorker || (desk.grouping && desk.results)) &&
                   <Suspense><DeferredFillView view="ExportDetails" desk={desk} language={language} /></Suspense>}
                 <div className="actions">
-                  <button type="button" className="button primary" data-testid="download-zip" disabled={!desk.exportCount || desk.exporting || desk.groupingBlocked || (desk.flattenZip && desk.printSettingsBlocked)}
-                    onClick={() => desk.download('zip')}>{arabic ? <span>{labels.zip} <bdi dir="ltr">(ZIP)</bdi></span> : labels.zip}</button>
-                  <button type="button" className="button secondary" disabled={!desk.exportCount || desk.exporting || desk.printSettingsBlocked}
-                    onClick={() => desk.download('merged')}>{labels.merged}</button>
-                  {desk.template && <Suspense><DeferredFillView view="PrintCertificateDownload" desk={desk} arabic={arabic} /></Suspense>}
-                  {desk.grouping && <Suspense><DeferredFillView view="SplitDownload" desk={desk} arabic={arabic} /></Suspense>}
+                  <button type="button" className="button primary" data-testid="download-zip" disabled={!zipEligible || desk?.exporting}
+                    onClick={() => desk?.download('zip')}>{arabic ? <span>{labels.zip} <bdi dir="ltr">(ZIP)</bdi></span> : labels.zip}</button>
+                  <button type="button" className="button secondary" disabled={!pdfEligible || desk?.exporting}
+                    onClick={() => desk?.download('merged')}>{labels.merged}</button>
+                  {desk?.template && <Suspense><DeferredFillView view="PrintCertificateDownload" desk={desk} arabic={arabic} /></Suspense>}
+                  {desk?.grouping && <Suspense><DeferredFillView view="SplitDownload" desk={desk} arabic={arabic} /></Suspense>}
                 </div>
                 <div className="actions audit-actions" role="group" aria-label={labels.audit}>
-                  <button type="button" className="button secondary" disabled={!desk.results || emptySubset || desk.exporting || desk.groupingBlocked}
-                    onClick={() => desk.download('csv')}>{arabic ? <span>{labels.auditCsv} <bdi dir="ltr">(CSV)</bdi></span> : labels.auditCsv}</button>
-                  <button type="button" className="button secondary" disabled={!desk.results || emptySubset || desk.exporting || desk.groupingBlocked}
-                    onClick={() => desk.download('json')}>{arabic ? <span>{labels.auditJson} <bdi dir="ltr">(JSON)</bdi></span> : labels.auditJson}</button>
+                  <button type="button" className="button secondary" disabled={!desk?.results || emptySubset || desk.exporting || desk.groupingBlocked}
+                    onClick={() => desk?.download('csv')}>{arabic ? <span>{labels.auditCsv} <bdi dir="ltr">(CSV)</bdi></span> : labels.auditCsv}</button>
+                  <button type="button" className="button secondary" disabled={!desk?.results || emptySubset || desk.exporting || desk.groupingBlocked}
+                    onClick={() => desk?.download('json')}>{arabic ? <span>{labels.auditJson} <bdi dir="ltr">(JSON)</bdi></span> : labels.auditJson}</button>
                 </div>
                 <div className="custody-controls">
-                  {desk.custody ? (
+                  {desk?.custody ? (
                     <Suspense fallback={custodyPending}>
                       <DeferredFillView view="CompletedCustody" desk={desk} arabic={arabic} label={custodyLabel} />
                     </Suspense>
                   ) : custodyPending}
                 </div>
-                {(desk.exporting || desk.exportError) && <Suspense><DeferredFillView view="ExportFeedback" desk={desk} language={language} /></Suspense>}
+                {desk && (desk.exporting || desk.exportError) && <Suspense><DeferredFillView view="ExportFeedback" desk={desk} language={language} /></Suspense>}
               </div>
             </section>
           </div>
 
-          {extractOpened && <div hidden={mode !== 'extract'}>
-            <Suspense fallback={<p role="status" className="quiet">{labels.loading}</p>}><PdfExtractor arabic={arabic} /></Suspense>
-          </div>}
-          {opened && <Suspense fallback={utilityMode && <p role="status" className="quiet">{labels.loading}</p>}>
-            <UtilityModes mode={utilityMode} opened={opened} design={design} arabic={arabic} loading={labels.loading} onUseInFill={useTemplateInFill} />
-          </Suspense>}
+          <div id="workspace-modes" tabIndex={-1} className="workbench-modes" role="group" aria-label={arabic ? 'وضع العمل' : 'Workspace mode'}>
+            {modes.map((name) => (
+              <button type="button" id={'mode-' + name} className="button" data-testid={'mode-' + name} key={name}
+                aria-pressed={mode === name} onClick={() => openMode(name)}>
+                <span>{modeLabels[name]}</span>
+              </button>
+            ))}
+          </div>
+
+          <div id="active-mode" tabIndex={-1}>
+            {extractOpened && <div hidden={mode !== 'extract'}>
+              <Suspense fallback={<p role="status" className="quiet">{labels.loading}</p>}><PdfExtractor arabic={arabic} /></Suspense>
+            </div>}
+            {opened && <Suspense fallback={utilityMode && <p role="status" className="quiet">{labels.loading}</p>}>
+              <UtilityModes mode={utilityMode} opened={opened} design={design} arabic={arabic} loading={labels.loading} onUseInFill={useTemplateInFill} />
+            </Suspense>}
+          </div>
         </div>
 
         {details && <div className="route-details" dangerouslySetInnerHTML={details} />}

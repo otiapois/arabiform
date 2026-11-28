@@ -9,7 +9,7 @@ import { expect, it } from 'vitest';
 
 const project = fileURLToPath(new URL('../../', import.meta.url));
 
-function withBundle(site: string | undefined, check: (dist: string, verify: (args?: string[], origin?: string) => SpawnSyncReturns<string>) => void) {
+function withBundle(site: string | undefined, check: (dist: string, verify: (args?: string[], origin?: string) => SpawnSyncReturns<string>) => void, base = '/') {
   const configuredTemp = tmpdir();
   const cache = process.platform === 'win32' && parse(configuredTemp).root.toUpperCase() !== 'D:\\'
     ? 'D:\\cache\\arabiform\\tmp' : configuredTemp;
@@ -19,13 +19,14 @@ function withBundle(site: string | undefined, check: (dist: string, verify: (arg
   function run(script: string, args: string[] = [], origin?: string) {
     const env = { ...process.env };
     delete env.SITE_URL;
+    env.VITE_BASE = base;
     if (origin !== undefined) env.SITE_URL = origin;
     return spawnSync(process.execPath, [join(temporary, script), ...args], { encoding: 'utf8', cwd: temporary, env });
   }
   try {
     const files = [
       'scripts/prerender.mjs', 'scripts/verify-release-bundle.mjs', 'LICENSE', 'THIRD_PARTY_NOTICES.md',
-      'src/web/workbench-labels.json',
+      'src/web/workbench-labels.json', 'src/core/ux/base-path.mjs',
       'public/fonts/NotoNaskhArabic-OFL.txt', 'public/fonts/NotoSans-OFL.txt', '.github/workflows/ci.yml',
     ];
     for (const file of files) {
@@ -36,7 +37,7 @@ function withBundle(site: string | undefined, check: (dist: string, verify: (arg
     const dist = join(temporary, 'dist');
     mkdirSync(join(dist, 'assets'), { recursive: true });
     const index = readFileSync(join(project, 'index.html'), 'utf8');
-    writeFileSync(join(dist, 'index.html'), index.replace('/src/web/main.tsx', '/assets/index-test.js'));
+    writeFileSync(join(dist, 'index.html'), index.replace('/src/web/main.tsx', base + 'assets/index-test.js'));
     writeFileSync(join(dist, 'assets/index-test.js'), '// synthetic entry');
     const prerender = run('scripts/prerender.mjs', [], site);
     expect(prerender.status, prerender.stderr).toBe(0);
@@ -76,26 +77,44 @@ it('accepts the default local build and rejects an extra HTML page', () => {
 it('enforces the raw and gzip entry limits independently', () => {
   withBundle(undefined, (dist, verify) => {
     const entry = join(dist, 'assets/index-test.js');
-    writeFileSync(entry, ' '.repeat(267_999));
+    writeFileSync(entry, ' '.repeat(257_999));
     const belowRawLimit = verify();
     expect(belowRawLimit.status, belowRawLimit.stderr).toBe(0);
-    writeFileSync(entry, ' '.repeat(268_000));
+    writeFileSync(entry, ' '.repeat(258_000));
     const atRawLimit = verify();
     expect(atRawLimit.status).toBe(1);
-    expect(atRawLimit.stderr).toContain('entry JS exceeds its budget: 268000 raw');
+    expect(atRawLimit.stderr).toContain('entry JS exceeds its budget: 258000 raw');
 
-    const lowCompressibility = createHash('shake256', { outputLength: 83_500 }).update('release budget fixture').digest();
+    const lowCompressibility = createHash('shake256', { outputLength: 80_500 }).update('release budget fixture').digest();
     const gzipOverhead = gzipSync(lowCompressibility).length - lowCompressibility.length;
-    const rawAtGzipLimit = 83_500 - gzipOverhead;
+    const rawAtGzipLimit = 80_500 - gzipOverhead;
     writeFileSync(entry, lowCompressibility.subarray(0, rawAtGzipLimit - 1));
     const belowGzipLimit = verify();
     expect(belowGzipLimit.status, belowGzipLimit.stderr).toBe(0);
-    expect(belowGzipLimit.stdout).toContain(' / 83499 gzip bytes');
+    expect(belowGzipLimit.stdout).toContain(' / 80499 gzip bytes');
     writeFileSync(entry, lowCompressibility.subarray(0, rawAtGzipLimit));
     const atGzipLimit = verify();
     expect(atGzipLimit.status).toBe(1);
-    expect(atGzipLimit.stderr).toContain('entry JS exceeds its budget: ' + rawAtGzipLimit + ' raw / 83500 gzip bytes');
+    expect(atGzipLimit.stderr).toContain('entry JS exceeds its budget: ' + rawAtGzipLimit + ' raw / 80500 gzip bytes');
   });
+}, 30_000);
+
+it.each(['/arabiform/', '/tools/arabiform/'])('verifies five indexable routes and confined assets under %s', (base) => {
+  const origin = 'https://release-check.invalid';
+  withBundle(origin, (dist, verify) => {
+    const valid = verify(['--strict-origin', origin]);
+    expect(valid.status, valid.stderr).toBe(0);
+    const page = join(dist, 'ar/pdf-mail-merge/index.html');
+    const html = readFileSync(page, 'utf8');
+    writeFileSync(page, html.replace(`${base}assets/index-test.js`, '/assets/index-test.js'));
+    expect(verify(['--strict-origin', origin]).stderr).toContain('non-local entry asset');
+    writeFileSync(page, html.replace("connect-src 'none'", "connect-src 'self'"));
+    expect(verify(['--strict-origin', origin]).stderr).toContain('must enforce the Pages HTML CSP');
+    writeFileSync(page, html);
+    const fallback = join(dist, '404.html');
+    writeFileSync(fallback, readFileSync(fallback, 'utf8').replace('content="noindex"', 'content="index"'));
+    expect(verify(['--strict-origin', origin]).stderr).toContain('stay out of the index');
+  }, base);
 }, 30_000);
 
 it('accepts either strict origin input and rejects mismatches or placeholder metadata', () => {

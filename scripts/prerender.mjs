@@ -1,6 +1,12 @@
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { normalizeBasePath } from '../src/core/ux/base-path.mjs'
+
+const base = normalizeBasePath(process.env.VITE_BASE)
+const mountedPath = (path) => base === '/' || path === '/' ? base + path.slice(1) : base + path.slice(1) + '/'
+const policy = "default-src 'self'; connect-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; worker-src 'self'; font-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'"
+const pagesPolicy = `<meta http-equiv="Content-Security-Policy" content="${policy}">`
 
 const routes = [
   {
@@ -8,7 +14,7 @@ const routes = [
     title: 'Fill PDF Forms from CSV & Excel | ArabiForm',
     description: 'Fill interactive PDF templates from CSV or Excel in your browser. Preview Arabic and Unicode text, review flagged rows, and export ready PDFs.',
     heading: 'Fill PDF forms from CSV or Excel',
-    summary: 'Use one interactive PDF template for a whole roster. Map your columns, review Arabic and mixed-script text in the PDF preview, and export the rows that pass.',
+    summary: 'Fill a PDF for each row in your spreadsheet. Review the results before saving or printing.',
     guide: 'The PDF mail merge workflow',
     paragraphs: [
       'Choose an editable AcroForm PDF and a CSV or .xlsx roster. Map text, checkboxes, dropdowns, and radio buttons, then review flagged entries. Select a listed value for an invalid choice or adjust the minimum font size for text that needs more room.',
@@ -52,7 +58,7 @@ const routes = [
     title: 'دمج بيانات CSV وExcel في نماذج PDF | ArabiForm',
     description: 'املأ حقول نماذج PDF التفاعلية من جدول CSV أو Excel. عاين الأسماء العربية والأرقام قبل تصدير الملفات، وكل ذلك داخل متصفحك.',
     heading: 'املأ نماذج PDF من جدول بيانات',
-    summary: 'اربط أعمدة جدول CSV أو Excel بالحقول النصية وخانات الاختيار والقوائم المنسدلة وأزرار الاختيار في نموذج PDF. يفحص المتصفح مساحة الحروف والتشكيل داخل الحقل قبل التنزيل.',
+    summary: 'أنشئ ملفًا لكل صف في جدولك. راجع الأسماء والأرقام في المعاينة قبل حفظ الملفات أو طباعتها.',
     guide: 'لماذا نفحص حدود الحروف قبل التصدير؟',
     inkSpecimen: true,
     paragraphs: [
@@ -180,8 +186,9 @@ function inkSpecimen(lang) {
 
 async function writeRoute(route) {
   const lang = route.lang ?? 'en'
-  const canonical = `${site.origin}${route.path}`
+  const canonical = `${site.origin}${mountedPath(route.path)}`
   const metadata = [
+    ...(base === '/' ? [] : [pagesPolicy]),
     `<meta name="description" content="${escapeHtml(route.description)}">`,
     `<link rel="canonical" href="${escapeHtml(canonical)}">`,
     structuredData({
@@ -196,7 +203,7 @@ async function writeRoute(route) {
     structuredData({
       '@type': 'SoftwareApplication',
       name: 'ArabiForm',
-      url: `${site.origin}/`,
+      url: `${site.origin}${base}`,
       inLanguage: lang,
       description: route.description,
       applicationCategory: 'BusinessApplication',
@@ -207,7 +214,7 @@ async function writeRoute(route) {
   const faq = route.faq.map(([question, answer]) =>
     `<dt>${escapeHtml(question)}</dt><dd>${escapeHtml(answer)}</dd>`).join('\n')
   const links = route.links.map(([path, label, language]) =>
-    `<li><a href="${path}"${language ? ` lang="${language}"` : ''}>${escapeHtml(label)}</a></li>`).join('\n')
+    `<li><a href="${mountedPath(path)}"${language ? ` lang="${language}"` : ''}>${escapeHtml(label)}</a></li>`).join('\n')
   const content = `<script type="application/json" data-workbench-labels>${escapeScriptJson(translations[lang])}</script>
 <section data-route-content>
   <h1>${escapeHtml(route.heading)}</h1>
@@ -233,15 +240,38 @@ async function writeRoute(route) {
 }
 
 const headers = `/*
-  Content-Security-Policy: default-src 'self'; connect-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; worker-src 'self'; font-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: ${policy}; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
 `
 const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${routes.map(({ path }) => `  <url><loc>${escapeHtml(`${site.origin}${path}`)}</loc></url>`).join('\n')}
+${routes.map(({ path }) => `  <url><loc>${escapeHtml(`${site.origin}${mountedPath(path)}`)}</loc></url>`).join('\n')}
 </urlset>
 `
+
+const pagesFiles = base === '/' ? [] : [
+  writeFile(join(dist, '.nojekyll'), ''),
+  writeFile(join(dist, '404.html'), `<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8">
+  ${pagesPolicy}
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Page not found | ArabiForm</title>
+</head>
+<body>
+  <main>
+    <h1>Page not found</h1>
+    <p><a href="${base}">Open ArabiForm in English</a></p>
+    <p lang="ar" dir="rtl"><a href="${mountedPath('/ar/pdf-mail-merge')}">افتح ArabiForm بالعربية</a></p>
+  </main>
+</body>
+</html>
+`),
+  writeFile(join(dist, '_redirects'), ['ar', 'ar/'].map(path => `${base}${path} ${mountedPath('/ar/pdf-mail-merge')} 301\n`).join('')),
+]
 
 // Preserve the relative links inside the unchanged notices file.
 await mkdir(join(dist, 'public/fonts'), { recursive: true })
@@ -250,6 +280,7 @@ await Promise.all([
   ...routes.map(writeRoute),
   writeFile(join(dist, '_headers'), headers),
   writeFile(join(dist, 'sitemap.xml'), sitemap),
-  writeFile(join(dist, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${site.origin}/sitemap.xml\n`),
+  writeFile(join(dist, 'robots.txt'), `User-agent: *\nAllow: ${base}\nSitemap: ${site.origin}${base}sitemap.xml\n`),
+  ...pagesFiles,
   ...notices.map((path) => copyFile(join(project, path), join(dist, path))),
 ])

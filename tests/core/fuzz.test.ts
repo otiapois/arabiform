@@ -51,6 +51,8 @@ import { selectBoundaryRows } from '../../src/core/preflight/spotlight';
 import { createBatchProcessor } from '../../src/core/worker/batch';
 import { conditionalRuleColumns, prepareConditionalFields, type ConditionalFieldRule } from '../../src/core/rules/conditional-fields';
 import { resolveRowSelection, type RowSelection } from '../../src/core/worker/row-selection';
+import { normalizeBasePath } from '../../src/core/ux/base-path.mjs';
+import { deriveGuidedStepState, generateQuickStarterCsv } from '../../src/core/ux/guided-flow';
 import { inspectRosterWorkbook, makeFilenames, planFilenames, readRoster, type RosterSheet } from '../../src/core/roster';
 import { filenameKey } from '../../src/core/roster/filenames';
 import { applyRosterHygiene, previewRosterHygiene } from '../../src/core/roster/hygiene';
@@ -213,7 +215,86 @@ async function verify<T extends unknown[]>(property: IAsyncProperty<T>, numRuns:
 afterAll(() => {
   console.info(`fast-check seed ${seed}: ${acceptedCases} total accepted cases, ${discardedCases} discarded, ${failedProperties} failed properties.`);
   expect(discardedCases).toBe(0);
-  expect(acceptedCases).toBeGreaterThanOrEqual(63_296);
+  expect(acceptedCases).toBeGreaterThanOrEqual(65_796);
+});
+
+describe('seeded M31 guided workflow, starter CSV and safe base paths', () => {
+  it('checks 1,250 live step combinations without suggesting a blocked download', async () => {
+    const stateCount = 2 ** 10;
+    const everyState = Array.from({ length: stateCount }, (_, state): [number, number] => [state, state % 999 + 1]);
+    await verify(fc.asyncProperty(fc.nat({ max: stateCount - 1 }), fc.integer({ min: 1, max: 999 }), async (state, flaggedRows) => {
+      const flag = (position: number) => Boolean(state & (1 << position));
+      const input = {
+        hasTemplate: flag(0), hasRoster: flag(1), checking: flag(2), processingBlocked: flag(3), lookupHeld: flag(4),
+        flaggedRows: flag(5) ? flaggedRows : 0, emptySubset: flag(6), canDownloadZip: flag(7), canDownloadPdf: flag(8), redacted: flag(9),
+      };
+      const result = deriveGuidedStepState(Object.freeze(input));
+      expect(result).toEqual(deriveGuidedStepState({ ...input }));
+      expect(result.nextAction.en).toMatch(/[A-Za-z].*\.$/);
+      expect(result.nextAction.ar).toMatch(/\p{Script=Arabic}.*\.$/u);
+
+      const hasSources = input.hasTemplate && input.hasRoster;
+      const held = input.lookupHeld || input.checking || input.processingBlocked;
+      const canExport = input.canDownloadZip || input.canDownloadPdf;
+      const clean = hasSources && !held && !input.flaggedRows && !input.emptySubset && canExport;
+      const marked = hasSources && !held && input.flaggedRows > 0;
+      expect(result.step).toBe(!hasSources ? 1 : clean ? 3 : 2);
+      expect(result.status === 'ready-clean').toBe(clean);
+      expect(result.status === 'ready-with-flags').toBe(marked);
+      expect(result.status === 'blocked').toBe(hasSources && !clean && !marked);
+      expect(result.nextAction.en.startsWith('Download')).toBe(clean);
+      if (clean) {
+        expect(result.nextAction.en.includes('ZIP')).toBe(input.canDownloadZip);
+        expect(result.nextAction.en.includes('printable PDF')).toBe(input.canDownloadPdf);
+        expect(result.nextAction.ar.includes('مضغوط')).toBe(input.canDownloadZip);
+        expect(result.nextAction.en.includes('selected values hidden')).toBe(input.redacted);
+      }
+    }), 1250, everyState);
+  }, 180_000);
+
+  it('roundtrips 625 edited copies of the UTF-8 starter in the real roster parser', async () => {
+    const name = fc.array(fc.constantFrom('بَ', 'نِ', 'مُ', 'رْ', 'يّ', 'ى', 'َ', 'ِ', 'ّ'), { minLength: 2, maxLength: 14 })
+      .map((pieces) => pieces.join(''));
+    const note = fc.constantFrom('Check-in, Room A', 'Session "A"', 'Day one\r\nDay two', 'مُحَمَّد فِي القَاعَةِ');
+    await verify(fc.asyncProperty(name, note, fc.nat({ max: 999 }), fc.nat({ max: 29 }), fc.boolean(),
+      async (Name, Notes, serial, prefix, withBuffer) => {
+        const csv = generateQuickStarterCsv();
+        expect(Array.from(csv.subarray(0, 3))).toEqual([0xef, 0xbb, 0xbf]);
+        const ID = String(serial).padStart(5, '0');
+        const row = encoder.encode(`${Name},${ID},Participant,"${Notes.replaceAll('"', '""')}"\r\n`);
+        const view = new Uint8Array(prefix + csv.length + row.length).subarray(prefix);
+        view.set(csv);
+        view.set(row, csv.length);
+        const sheet = (await readRoster(withBuffer ? view.slice().buffer : view, withBuffer ? 'starter.CSV' : 'starter.csv')).sheets[0]!;
+        expect(sheet.headers).toEqual(['Name', 'ID', 'Title', 'Notes']);
+        expect(sheet.rows.map(({ values }) => [values.Name, values.ID])).toEqual([
+          ['مُحَمَّد سَالِم', '00123'], ['لَيْلَى حَسَن', '00007'], [Name, ID],
+        ]);
+        expect(sheet.rows[2]?.values.Notes).toBe(Notes);
+        expect(sheet.rows.map(({ sourceRowNumber }) => sourceRowNumber)).toEqual([2, 3, 4]);
+      }), 625);
+  }, 180_000);
+
+  it('checks 625 safe, encoded and hostile URL bases against absolute URL resolution', async () => {
+    const segment = fc.array(fc.constantFrom('a', 'Z', '7', '-', '_', '.', '~'), { minLength: 0, maxLength: 10 })
+      .map((characters) => 'a' + characters.join(''));
+    const malicious = fc.constantFrom('.', '..', '%2e%2E', '.%2E', '%2f', '%5C', '%252f', '/', '\\', ' ', '\t',
+      '%09', '%00', '\n', 'ar?x=1', 'ar#frag', ':', '%', '%ff', '%3f', '%23', '%20', 'عربي');
+    await verify(fc.asyncProperty(fc.array(segment, { minLength: 1, maxLength: 4 }), fc.boolean(), malicious,
+      async (segments, trailingSlash, bad) => {
+        const normalized = '/' + segments.join('/') + '/';
+        const escaped = segments.map((part) => '%61' + part.slice(1)).join('/');
+        const base = '/' + escaped + (trailingSlash ? '/' : '');
+        expect(normalizeBasePath(base)).toBe(normalized);
+        expect(normalizeBasePath(normalized)).toBe(normalized);
+        const resolved = new URL(normalizeBasePath(base) + 'ar/pdf-mail-merge', 'https://example.test');
+        expect(resolved.origin).toBe('https://example.test');
+        expect(resolved.pathname).toBe(normalized + 'ar/pdf-mail-merge');
+        expect(() => normalizeBasePath(normalized + bad + '/child')).toThrow(TypeError);
+        expect(() => normalizeBasePath('//' + escaped)).toThrow(TypeError);
+        expect(() => normalizeBasePath('https://example.test/' + escaped)).toThrow(TypeError);
+      }), 625);
+  }, 180_000);
 });
 
 describe('seeded M30 exact roster lookup across CSV and Excel', () => {

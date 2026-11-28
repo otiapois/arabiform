@@ -1,7 +1,8 @@
 import { decodeBase64 } from './bundled-assets';
 import { rosterViews } from './roster-source';
 import type { ConditionalFieldRule } from '../core/rules/conditional-fields';
-import type { FillSample, SampleWorkflow } from './useWorkbench';
+import type { FillSample } from './useWorkbench';
+import type { SampleWorkflow } from './workbench-defaults';
 import { inspectFillTemplate, type FillTemplate } from './fill-template-source';
 import type { restorePresetSettings } from './presets';
 import type { RosterSource } from './roster-source';

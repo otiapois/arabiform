@@ -6,7 +6,9 @@ import './styles.css';
 const root = document.querySelector('#root')!;
 const route = root.querySelector('[data-route-content]');
 const details = route?.querySelector('[data-route-details]');
-const arabic = location.pathname.replace(/\/$/, '') === '/ar/pdf-mail-merge';
+const base = import.meta.env.BASE_URL;
+const routePath = location.pathname.startsWith(base) ? location.pathname.slice(base.length).replace(/\/$/, '') : '';
+const arabic = routePath === 'ar/pdf-mail-merge';
 const language: ReturnType<typeof translator> = import.meta.env.DEV ? translator(arabic) : {
   arabic,
   labels: JSON.parse(root.querySelector<HTMLScriptElement>('[data-workbench-labels]')!.text),
