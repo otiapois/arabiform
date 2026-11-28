@@ -48,3 +48,7 @@ Microsoft Edge 124.0.2478.80 在 1440 × 900、390 × 844 各通过 119 项。�
 公开地址 `https://otiapois.github.io/arabiform/` 在 2026-11-29 05:48:55（UTC+8）的无凭据 HEAD 检查中返回 HTTP 404。本轮完成了本地部署演练。工作流在 `main` 推送或从 `main` 手动触发时，以 `actions/configure-pages@v5` 配置 Pages，严格校验后用 `actions/upload-pages-artifact@v3` 上传 `dist`，部署任务使用 `actions/deploy-pages@v4`。英、阿、简中三份首次填表指南均列出 Pages 地址，两个 README 内的三处语言切换行与 M30 一致。[公开地址回执](../../test-results/m31-evidence/public-pages-head.json) · [部署工作流](../../.github/workflows/pages.yml) · [英阿手册](../../README.md) · [简中手册](../../README.zh-CN.md)
 
 原有 CI、第三方声明、字体、许可证和夹具 Git 属性与 M30 一致，`fixtures/.gitattributes` 的 Git 对象为 `16687c743d52cd6832cb834023e0b8160b38bf1e`。M5、M27、M31 三轮都遇到首屏与首次操作分包需要分别验证的问题，已将复验方法纳入代码标准。[复盘](../../LESSONS.md) · [代码标准](../code-standards.md)
+
+## 主线收尾
+
+已确认两个预览端口关闭，D 盘四个已合入的临时工作树及专用目录已移除。Git 仅登记主工作树。冻结后提交内容限于验收文档、复盘、三张原尺寸实机截图，以及四份手册和发布说明中的入口体积上限校正。生产代码和构建配置保持冻结版本。夹具属性文件仍为 `16687c743d52cd6832cb834023e0b8160b38bf1e`。[清理回执](../../test-results/m31-evidence/lead-worktree-cleanup.json) · [冻结交叉核对](../../test-results/m31-evidence/lead-frozen-recount.json)
