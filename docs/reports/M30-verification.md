@@ -39,3 +39,7 @@ pdf-lib 读回 96 份表单。PyMuPDF 1.26.7 在四倍分辨率检查了 287 个
 首轮主线 `9e008b9` 的 320 例 CSV 属性将整行与旧结构比较，漏掉了新记录的物理行号。实际读到 `sourceRowNumber: 2`，计数停在 62,976。并行负载下，组包与两项发布检查分别耗时 5.182、17.770、21.040 秒，超过原用例时限，核心工作树的 625 份证书用例也超过 300 秒。二次冻结只改动三个测试文件，在原断言中明确校验物理行号 2，并调整这些用例各自的时间预算。单独复跑组包与发布的 16 项全部通过，其中上述三项分别为 0.905、0.833、1.061 秒。冻结版完整 fuzz 中的 625 份证书耗时 72.609 秒。[首轮主线单测](../../test-results/m30-evidence/qa-main/first-9e008b9/unit.log) · [核心首轮 fuzz](../../test-results/m30-evidence/worker-core/fuzz.log) · [专项复跑](../../test-results/m30-evidence/qa-main/unit-isolation.log)
 
 验收使用本机 Node.js 24.22.1、npm 11.19.1 和已安装的 Microsoft Edge。首次在沙箱运行 CLI 时，tsx 在获取用户信息时返回 `uv_os_get_passwd ENOMEM`。首次错误已保存，正式 CLI 使用相同合成输入和 D 盘临时目录运行。[启动错误](../../test-results/m30-evidence/qa-main/first-9e008b9/sandbox-cli/xlsx-fill/stderr.jsonl) · [冻结版 CLI 回执](../../test-results/m30-evidence/qa-main/cli-native/receipt.json)
+
+## 主线收尾
+
+已确认两个预览端口关闭，D 盘四个已合入的临时工作树及专用目录已移除。Git 仅登记主工作树。冻结后仅提交验收文档、复盘和三张原尺寸实机截图。已核对英文、阿语和简体中文查找表说明，以及两份 README 的语言切换入口。夹具属性文件仍为 `16687c743d52cd6832cb834023e0b8160b38bf1e`。[清理回执](../../test-results/m30-evidence/lead-worktree-cleanup.json) · [冻结交叉核对](../../test-results/m30-evidence/lead-frozen-recount.json)
