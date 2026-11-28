@@ -58,14 +58,14 @@ function python<T>(program: string, args: string[]): T {
 
 async function canvasChroma(canvas: Locator, path: string) {
   await canvas.scrollIntoViewIfNeeded();
-  // Sample the rendered canvas without the independent mapping interaction layer.
-  await canvas.screenshot({ path, animations: 'disabled', style: '.widget-overlay, .widget-target { visibility: hidden !important; }' });
+  await canvas.screenshot({ path, animations: 'disabled' });
   return python<{ chroma: number; dark: number }>(`
 import json, sys
 from PIL import Image
 
 image = Image.open(sys.argv[1]).convert("RGB")
-pixels = image.crop((2, 2, image.width - 2, image.height - 2)).tobytes()
+# The specimen's heading and added color strip sit above the mapping controls.
+pixels = image.crop((3, 3, image.width - 3, int(image.height * 0.24))).tobytes()
 triples = list(zip(pixels[0::3], pixels[1::3], pixels[2::3]))
 print(json.dumps({"chroma": sum(max(rgb) != min(rgb) for rgb in triples),
                   "dark": sum(max(rgb) < 140 for rgb in triples)}))
@@ -90,7 +90,8 @@ function renderedInks(canvas: Locator) {
       return { chroma, dark };
     }
     return {
-      seal: sample(page.width - 135 * x, page.height - 63 * y, 126 * x, 54 * y),
+      // Use the vector border. Edge can give neutral text colored LCD subpixel edges.
+      seal: sample(page.width - 122 * x, page.height - 63 * y, 100 * x, 3 * y),
       qr: sample(9 * x, page.height - 57 * y, 48 * x, 48 * y),
       art: sample(24 * x, 4 * y, 121 * x, 2 * y),
     };
@@ -175,7 +176,7 @@ for (const lang of ['en', 'ar'] as const) {
     const manifest = page.getByTestId('custody-download');
     const manifestName = 'arabiform-custody-manifest.json';
     await expect(merged).toBeEnabled();
-    await expect.poll(async () => (await renderedInks(canvas))?.seal.chroma ?? 0).toBeGreaterThan(100);
+    await expect.poll(async () => (await renderedInks(canvas))?.seal.chroma ?? 0).toBeGreaterThan(60);
     const colorInks = (await renderedInks(canvas))!;
     await proof.check();
     await expect(output).not.toBeChecked();
@@ -192,11 +193,9 @@ for (const lang of ['en', 'ar'] as const) {
     expect(pending.mergedPdfSha256).toBeUndefined();
     expect(pending.monochromeProof).toBeUndefined();
     await proof.uncheck();
-    await expect.poll(async () => {
-      const ink = await renderedInks(canvas);
-      return ink?.seal.chroma === 0 && ink.seal.dark > 100;
-    }).toBe(true);
+    await expect.poll(async () => (await renderedInks(canvas))?.seal.chroma ?? -1).toBe(0);
     const monoInks = (await renderedInks(canvas))!;
+    expect(monoInks.seal.dark).toBeGreaterThan(60);
     expect(monoInks.art.chroma).toBeGreaterThan(100);
     expect(monoInks.art).toEqual(colorInks.art);
     expect(monoInks.qr.chroma).toBe(0);
