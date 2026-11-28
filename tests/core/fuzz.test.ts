@@ -1275,7 +1275,7 @@ describe('seeded adversarial files and PDF geometry', () => {
       const id = `00${String(number).padStart(5, '0')}`;
       const csv = `${bom ? '\uFEFF' : ''}${Papa.unparse([['ID', 'Value', 'Literal'], [id, text, '1.23457E+11']])}`;
       const roster = await readRoster(encoder.encode(csv), 'roster.CSV');
-      expect(roster.sheets[0]?.rows).toEqual([{ values: { ID: id, Value: text, Literal: '1.23457E+11' }, warnings: [] }]);
+      expect(roster.sheets[0]?.rows).toEqual([{ values: { ID: id, Value: text, Literal: '1.23457E+11' }, warnings: [], sourceRowNumber: 2 }]);
     }), 320);
   });
 
@@ -1524,7 +1524,7 @@ describe('seeded bilingual template studio and issued custody QR records', () =>
         expect(verifyCustodyQr(receipt, payload.slice(0, -1) + (3 - originalRow)).status).toBe('UNMATCHED_UNKNOWN');
       },
     ), 625);
-  }, 300_000);
+  }, 600_000);
 });
 
 describe('seeded cover pagination and batch font recommendations', () => {

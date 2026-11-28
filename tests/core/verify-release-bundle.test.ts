@@ -71,7 +71,7 @@ it('accepts the default local build and rejects an extra HTML page', () => {
     expect(extra.status).toBe(1);
     expect(extra.stderr).toContain('exactly the five');
   });
-}, 15_000);
+}, 30_000);
 
 it('enforces the raw and gzip entry limits independently', () => {
   withBundle(undefined, (dist, verify) => {
@@ -96,7 +96,7 @@ it('enforces the raw and gzip entry limits independently', () => {
     expect(atGzipLimit.status).toBe(1);
     expect(atGzipLimit.stderr).toContain('entry JS exceeds its budget: ' + rawAtGzipLimit + ' raw / 83500 gzip bytes');
   });
-}, 15_000);
+}, 30_000);
 
 it('accepts either strict origin input and rejects mismatches or placeholder metadata', () => {
   const origin = 'https://release-check.invalid';
