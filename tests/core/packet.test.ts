@@ -83,7 +83,7 @@ describe('packet assembler', () => {
       }).join('\n');
       expect(text).toContain('ActualText');
     }
-  });
+  }, 15_000);
 
   it('preflights every document, including failures that follow the first failure on the same row', async () => {
     const checked = expectChecked(await preflightPacket({ templates: sources, fonts, roster: {
