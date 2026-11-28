@@ -5,6 +5,7 @@ import type { ApprovalSealSettings } from '../core/pdf/approval-seal-settings';
 import type { Imposition } from '../core/pdf/exports';
 import type { FourUpOptions } from '../core/pdf/imposition-settings';
 import type { FieldTypography, FieldTypographyMap } from '../core/pdf/field-typography';
+import type { ColorMode } from '../core/pdf/monochrome';
 import { DEFAULT_QR_STAMP, DEFAULT_WATERMARK } from '../core/pdf/print-setting-defaults';
 import type { CoverLanguage, QrStampSettings } from '../core/pdf/qr-settings';
 import type { WatermarkSettings } from '../core/pdf/watermark-settings';
@@ -92,6 +93,7 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
   const [customFont, setCustomFont] = useState<CustomFont>();
   const [pattern, setPattern] = useState('{{ID}}-{{Name}}.pdf');
   const [flattenZip, setFlattenZip] = useState(false);
+  const [colorMode, setColorMode] = useState<ColorMode>('color');
   const [groupByColumn, setGroupByColumn] = useState<string | null>(null);
   const [includeCoverSheet, setIncludeCoverSheet] = useState(false);
   const [coverLanguage, setCoverLanguage] = useState<CoverLanguage>('auto');
@@ -179,14 +181,14 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
   const printLayout = (imposition === '2-up' && compatibility?.twoUpUnavailableReason)
     || (imposition === '4-up' && compatibility?.fourUpUnavailableReason) ? '1-up' : imposition;
   const output = useMemo(() => ({
-    filenamePlans, flattenZip, rowSelection, grouping, groupingBlocked,
+    filenamePlans, flattenZip, colorMode, rowSelection, grouping, groupingBlocked,
     cover: includeCoverSheet && templateName ? { locale, templateName, includeCustody, coverLanguage: activeCoverLanguage } : undefined,
-    watermark: watermark.kind !== 'none' ? watermark : undefined,
-    qrStamp: qrStamp.placement !== 'none' && !qrProtected ? qrStamp : undefined,
+    watermark: watermark.kind !== 'none' && validWatermark ? watermark : undefined,
+    qrStamp: qrStamp.placement !== 'none' && validQrStamp && !qrProtected ? qrStamp : undefined,
     approvalSeal: validSeal ?? undefined,
     imposition: printLayout,
     fourUp: printLayout === '4-up' ? fourUp : undefined,
-  }), [filenamePlans, flattenZip, rowSelection, grouping, groupingBlocked, includeCoverSheet, templateName, locale, includeCustody, watermark, qrStamp, qrProtected, validSeal, activeCoverLanguage, printLayout, fourUp]);
+  }), [filenamePlans, flattenZip, colorMode, rowSelection, grouping, groupingBlocked, includeCoverSheet, templateName, locale, includeCustody, watermark, validWatermark, qrStamp, validQrStamp, qrProtected, validSeal, activeCoverLanguage, printLayout, fourUp]);
   const sealPreviewBlocked = sealSettingsBlocked || Boolean(approvalSeal && qrSettingsBlocked);
   const batchSession = batch || publication ? { batch, selected, output, sealPreviewBlocked, publish: publishBatch } : undefined;
   const { invalidate = noop, clearExportError = noop, download, cancel = noop, exportLocked = noop } = publication?.job ?? {};
@@ -321,6 +323,7 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
       setFont('auto');
       if (workflow !== 'payroll') setPattern(samplePatterns[workflow === 'conditional' ? 'clinic' : workflow]);
       setFlattenZip(false);
+      setColorMode('color');
       setGroupByColumn(null);
       setIncludeCoverSheet(false);
       setCoverLanguage('auto');
@@ -533,6 +536,7 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
     setMinFontSize(settings.minFontSize);
     setFont(settings.font);
     setFlattenZip(settings.flattenZip);
+    setColorMode(settings.colorMode);
     setGroupByColumn(settings.group);
     setIncludeCoverSheet(settings.includeCover);
     setIncludeCustody(false);
@@ -548,7 +552,7 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
   function presetInputs() {
     const included = Object.fromEntries(fields.flatMap(({ name, kind }) =>
       !Object.hasOwn(virtualMappings, name) && (kind === 'text' || kind === 'checkbox' || mapping[name]) ? [[name, mapping[name]!]] : []));
-    return [included, pattern, minFontSize, font, flattenZip, includeCoverSheet, alignOverrides, watermark, virtualMappings, qrStamp, coverLanguage, imposition, groupByColumn, fieldTypography, validSeal ?? null, conditionalRules, fourUp, schemaRules] as const;
+    return [included, pattern, minFontSize, font, flattenZip, includeCoverSheet, alignOverrides, watermark, virtualMappings, qrStamp, coverLanguage, imposition, groupByColumn, fieldTypography, validSeal ?? null, conditionalRules, fourUp, schemaRules, colorMode] as const;
   }
 
   async function exportPreset() {
@@ -590,6 +594,7 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
     hasMapping, selected, selectRow, previewPage, setPreviewPage: setRequestedPage, filter, setFilter,
     rowSelection, changeRowSelection: changeOutput(setRowSelection, false),
     minFontSize, font, customFont, fontBlocked, pattern, filenamePlans: grouping?.rows ?? filenamePlans,
+    colorMode, changeColorMode: changeOutput(setColorMode),
     flattenZip, changeFlattenZip: changeOutput(setFlattenZip), includeCoverSheet, changeIncludeCoverSheet: changeOutput((enabled: boolean) => {
       setIncludeCoverSheet(enabled);
       if (!enabled) setIncludeCustody(false);

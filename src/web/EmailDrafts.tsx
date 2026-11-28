@@ -104,7 +104,7 @@ export default function EmailDrafts({ desk, arabic }: { desk: ReturnType<typeof 
     setDone({ job, outcome: { status: 'building' } });
     try {
       const { worker, rows, output, localDate, protectedColumns } = job;
-      const { flattenZip, filenamePlans, watermark, rowSelection, qrStamp, grouping, approvalSeal } = output;
+      const { flattenZip, filenamePlans, watermark, rowSelection, qrStamp, grouping, approvalSeal, colorMode } = output;
       const qr = flattenZip ? await makeQrPrintRequest({ rows, localDate }, qrStamp, job.rowNumbers, isCurrent) : undefined;
       if (!isCurrent()) return;
       const values = rows.map((row) => row.values);
@@ -114,6 +114,7 @@ export default function EmailDrafts({ desk, arabic }: { desk: ReturnType<typeof 
         protectedColumns: protectedColumns ? [...protectedColumns] : undefined,
         flattenZip, watermark: flattenZip ? watermark : undefined, rowSelection, qrStamp: qr, grouping,
         approvalSeal: flattenZip ? approvalSeal : undefined,
+        ...(colorMode === 'monochrome-print' && { colorMode }),
       });
       if (!isCurrent()) return;
       if (result.status === 'blocked') setDone({ job, outcome: { status: 'blocked', issues: result.issues } });

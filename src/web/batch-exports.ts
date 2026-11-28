@@ -37,7 +37,7 @@ export async function buildDownload(
   onProgress: (progress: BatchProgress) => void,
   roster: Pick<BatchSettings, 'rows' | 'localDate' | 'schema'>,
   results: BatchRowResult[],
-  { filenamePlans, flattenZip, cover, watermark, rowSelection, qrStamp, approvalSeal, imposition, fourUp, grouping }: OutputSettings,
+  { filenamePlans, flattenZip, cover, watermark, rowSelection, qrStamp, approvalSeal, imposition, fourUp, grouping, colorMode }: OutputSettings,
   scope: ExportScope,
   isCurrent: () => boolean,
   mergedCache?: MergedPrintCache,
@@ -67,8 +67,9 @@ export async function buildDownload(
   if (!isCurrent()) return;
   const coverSheet = prints && !isZip ? mergeCoverRequest(cover, filenamePlans) : undefined;
   const printArgs = [onProgress, coverSheet, watermark, rowSelection, qrRequest, imposition] as const;
-  const extraPrintArgs: [seal?: typeof approvalSeal, grid?: typeof fourUp] = imposition === '4-up' && fourUp
-    ? [approvalSeal, fourUp] : approvalSeal ? [approvalSeal] : [];
+  const grid = imposition === '4-up' ? fourUp : undefined;
+  const extraPrintArgs: [seal?: typeof approvalSeal, grid?: typeof grid, ink?: typeof colorMode] = colorMode === 'monochrome-print'
+    ? [approvalSeal, grid, colorMode] : grid ? [approvalSeal, grid] : approvalSeal ? [approvalSeal] : [];
   if (kind === 'split') {
     const { bytes, ...digests } = await client.split(grouping!, ...printArgs, ...extraPrintArgs);
     return { data: bytes, filename: 'arabiform-split-merged.zip', mime: 'application/zip', digests };
@@ -76,8 +77,9 @@ export async function buildDownload(
   if (isZip) {
     const filenames = filenamePlans.map(({ filename }) => filename);
     const zipArgs = [filenames, onProgress, flattenZip, flattenZip ? watermark : undefined, rowSelection, qrRequest] as const;
-    const { bytes, ...digests } = await (flattenZip && approvalSeal ? client.zip(...zipArgs, grouping, approvalSeal)
-      : grouping ? client.zip(...zipArgs, grouping) : client.zip(...zipArgs));
+    const seal = flattenZip ? approvalSeal : undefined;
+    const { bytes, ...digests } = await (colorMode === 'monochrome-print' ? client.zip(...zipArgs, grouping, seal, colorMode)
+      : seal ? client.zip(...zipArgs, grouping, seal) : grouping ? client.zip(...zipArgs, grouping) : client.zip(...zipArgs));
     return { data: bytes, filename: 'arabiform-clean.zip', mime: 'application/zip', digests };
   }
   merged ??= await client.merged(...printArgs, ...extraPrintArgs);

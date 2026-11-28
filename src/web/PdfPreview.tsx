@@ -13,6 +13,8 @@ const en = {
   zoom: 'Preview zoom',
   fit: 'Fit',
   marginGuide: '9 pt margin guide',
+  grayscaleProof: 'Grayscale print proof',
+  grayscaleScope: 'Preview only. Source artwork keeps its original PDF colors.',
   previousPage: 'Previous page',
   nextPage: 'Next page',
   pageCount: 'Page {page} of {total}',
@@ -29,6 +31,8 @@ const ar: typeof en = {
   zoom: 'تكبير المعاينة',
   fit: 'ملاءمة الصفحة',
   marginGuide: 'دليل هامش 9 نقاط',
+  grayscaleProof: 'معاينة الطباعة بتدرجات الرمادي',
+  grayscaleScope: 'للمعاينة فقط. تحتفظ رسومات المصدر بألوانها الأصلية في ملف PDF.',
   previousPage: 'الصفحة السابقة',
   nextPage: 'الصفحة التالية',
   pageCount: 'الصفحة {page} من {total}',
@@ -53,6 +57,7 @@ type PreviewProps = {
   onWidgetSelect?: (fieldName: string, widgetIndex: number) => void;
   canvasLabel?: string;
   compact?: boolean;
+  allowGrayscaleProof?: boolean;
 };
 
 type Position = {
@@ -67,7 +72,7 @@ type Position = {
 
 export default function PdfPreview({
   bytes, fields, overlays, diagnostics, minSize, unavailable, language, requestedPage, onPageChange, fieldSelection, onWidgetSelect,
-  canvasLabel, compact = false,
+  canvasLabel, compact = false, allowGrayscaleProof = false,
 }: PreviewProps) {
   const { arabic, labels } = language;
   const copy = arabic ? ar : en;
@@ -85,6 +90,7 @@ export default function PdfPreview({
   }>();
   const [zoom, setZoom] = useState('fit');
   const [marginGuide, setMarginGuide] = useState(false);
+  const [grayscale, setGrayscale] = useState(false);
   const [frameWidth, setFrameWidth] = useState(0);
   const frame = useRef<HTMLDivElement>(null);
   const pageRail = useRef<HTMLDivElement>(null);
@@ -245,6 +251,15 @@ export default function PdfPreview({
           <span>{copy.marginGuide}</span>
         </label></>}
       </div>}
+      {allowGrayscaleProof && <div className="preview-proof">
+        <label className="output-mode">
+          <input type="checkbox" data-testid="grayscale-print-proof" checked={grayscale} disabled={!pdf}
+            aria-describedby={grayscale ? 'grayscale-proof-scope' : undefined}
+            onChange={(event) => setGrayscale(event.currentTarget.checked)} />
+          <span>{copy.grayscaleProof}</span>
+        </label>
+        {grayscale && <p className="quiet" id="grayscale-proof-scope">{copy.grayscaleScope}</p>}
+      </div>}
       {pageCount > (compact ? 1 : 0) && (
         <div className="preview-page-rail" ref={pageRail} role="group" aria-label={copy.previewPages} data-testid="preview-pages">
           {Array.from({ length: pageCount }, (_, index) => {
@@ -270,6 +285,7 @@ export default function PdfPreview({
         <div className="canvas-paper" style={{ width: raster?.width, aspectRatio: raster?.ratio }} hidden={!raster?.complete}>
           <canvas
             aria-label={canvasLabel ?? copy.previewCanvas}
+            className={grayscale ? 'grayscale-proof-canvas' : undefined}
             dir="ltr"
             role="img"
             data-testid="pdf-canvas"

@@ -53,6 +53,7 @@ export default function LocalCliCommand({ desk, arabic }: { desk: ReturnType<typ
     `--imposition ${desk.printLayout}`,
     groupBy ? nameArgument('--group-by', groupBy) : undefined,
     desk.includeCoverSheet ? '--cover' : undefined,
+    desk.colorMode === 'monochrome-print' ? '--monochrome-print' : undefined,
     sourceDate?.length === 10 && /^\d{4}-\d{2}-\d{2}$/.test(sourceDate) ? `--date ${sourceDate}` : undefined,
     '--strict',
   ].filter(Boolean).join(' ');

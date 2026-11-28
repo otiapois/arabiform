@@ -7,6 +7,7 @@ import type { ApprovalSealSettings } from '../core/pdf/approval-seal-settings';
 import type { Imposition } from '../core/pdf/exports';
 import type { FourUpOptions } from '../core/pdf/imposition-settings';
 import type { FieldTypographyMap } from '../core/pdf/field-typography';
+import type { ColorMode } from '../core/pdf/monochrome';
 import type { QrStampSettings } from '../core/pdf/qr-settings';
 import type { WatermarkSettings } from '../core/pdf/watermark-settings';
 import type { BoundaryRowSpotlight } from '../core/preflight/spotlight';
@@ -24,7 +25,8 @@ import { useRecordPreview, type RenderRecord } from './useRecordPreview';
 
 export type BatchWorker = ReturnType<typeof createBatchWorker>;
 export type ExportKind = 'zip' | 'merged' | 'split' | 'certificate' | 'csv' | 'json';
-export type CustodyOutputs = Pick<CustodyManifest, 'entries' | 'mergedPdfSha256' | 'groupByColumn' | 'groups' | 'qrRecords' | 'redactedFields'>;
+export type CustodyOutputs = Pick<CustodyManifest, 'entries' | 'mergedPdfSha256' | 'groupByColumn' | 'groups' | 'qrRecords'
+  | 'redactedFields' | 'monochromeProof' | 'colorSpace' | 'contrastRatios'>;
 
 export type OutputSettings = {
   filenamePlans: readonly FilenamePlan[];
@@ -32,6 +34,7 @@ export type OutputSettings = {
   grouping?: GroupingPlan;
   groupingBlocked: boolean;
   flattenZip: boolean;
+  colorMode?: ColorMode;
   cover?: Omit<MergeCoverSheet, 'filenames'>;
   watermark?: WatermarkSettings;
   qrStamp?: Exclude<QrStampSettings, { placement: 'none' }>;
@@ -80,18 +83,20 @@ export function useBatch(batch: BatchSettings | null, selected: number, output: 
   const exportScope = useMemo(() => resolveRowSelection(results ?? [], output.rowSelection), [results, output.rowSelection]);
   const exportCount = exportScope.selectedRowNumbers.length;
   const { approvalSeal } = output;
-  const qrStamp = approvalSeal ? output.qrStamp : undefined;
+  const colorMode = output.colorMode === 'monochrome-print' ? output.colorMode : undefined;
+  const qrStamp = approvalSeal || colorMode ? output.qrStamp : undefined;
+  const watermark = colorMode ? output.watermark : undefined;
   const renderRecord = useCallback<RenderRecord>(async (client, row) => {
-    if (!approvalSeal) return client.preview(row);
-    const { makeQrPrintRequest } = await import('./batch-exports');
-    const request = await makeQrPrintRequest(batch!, qrStamp, [row + 1]);
-    return client.preview(row, { approvalSeal, qrStamp: request });
-  }, [approvalSeal, batch, qrStamp]);
+    if (!approvalSeal && !colorMode) return client.preview(row);
+    const request = qrStamp ? await import('./batch-exports').then(({ makeQrPrintRequest }) =>
+      makeQrPrintRequest(batch!, qrStamp, [row + 1])) : undefined;
+    return client.preview(row, { approvalSeal, qrStamp: request, ...(colorMode && { colorMode, watermark }) });
+  }, [approvalSeal, batch, colorMode, qrStamp, watermark]);
   const visibleRow = results?.[selected]?.status === 'pass' ? selected : undefined;
   const proofRow = approvalSeal && exportCount ? (visibleRow !== undefined && exportScope.selectedRowNumbers.includes(visibleRow + 1)
     ? visibleRow : exportScope.selectedRowNumbers[0]! - 1) : undefined;
   const previewClient = sealPreviewBlocked ? undefined : current?.client;
-  const currentPreview = useRecordPreview(previewClient, visibleRow, renderRecord, Boolean(approvalSeal));
+  const currentPreview = useRecordPreview(previewClient, visibleRow, renderRecord, Boolean(approvalSeal || colorMode));
   const alternateProof = useRecordPreview(previewClient, proofRow === visibleRow ? undefined : proofRow, renderRecord, true);
   const proof = proofRow === undefined ? undefined : proofRow === visibleRow ? currentPreview : alternateProof;
   const sealCheckPending = proofRow !== undefined && !proof && !sealPreviewBlocked;
@@ -193,9 +198,12 @@ export function useBatch(batch: BatchSettings | null, selected: number, output: 
         const { data, filename, mime, digests } = download;
         saveDownload(data, filename, mime);
         if (digests) {
-          setExported((previous) => ({ settings: output, digests: {
-            ...(previous?.settings === output ? previous.digests : undefined), ...digests,
-          } }));
+          setExported((previous) => {
+            const prior = previous?.settings === output ? previous.digests : undefined;
+            return { settings: output, digests: { ...prior, ...digests, ...(digests.contrastRatios && {
+              contrastRatios: { ...prior?.contrastRatios, ...digests.contrastRatios },
+            }) } };
+          });
         }
       }
     } catch (error) {
