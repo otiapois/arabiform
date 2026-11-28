@@ -4,6 +4,8 @@
 
 ArabiForm creates reusable AcroForm templates, fills interactive PDFs from CSV or Excel (`.xlsx`), and combines multiple forms into a printable PDF for each person. It also compares batch exports for selective reprinting, extracts saved field values, and checks delivered PDFs or QR text against supported custody manifests. The browser workbench and the local CLI process files on your device.
 
+In v3.0.0, [join a lookup table](#join-a-lookup-table) to fill a form with department names, signatories, or other details kept in a second CSV or Excel file.
+
 ## Create a starter template
 
 1. On `/` or `/ar/pdf-mail-merge`, open **Create template**. Choose **Bilingual Certificate** (A4 landscape), **HR Employment Letter** (A4 portrait), **Clinic Consent Form** (A4 portrait), or **A6 Visitor Badge** (landscape).
@@ -84,7 +86,7 @@ The **Print sheet estimate** in **Download batch** counts each PDF page as one s
 2. Review the folders and ready-row counts under **Download batch**. Empty or whitespace-only values go into `_Ungrouped`. Folder names retain Arabic and Latin text and are made safe for ZIP extraction. If different group values resolve to the same folder name, the later folders receive numeric suffixes. The individual ZIP uses paths such as `Riyadh/00123.pdf` and resolves filename collisions inside each folder. The `zipPath` field shows the planned path in the CSV and JSON preflight audits and the actual path in the standalone custody manifest after export.
 3. Choose **Download Split Merged PDFs by Group (.zip)** for one printable PDF per group with ready rows in the current scope, such as `Riyadh-merged.pdf`. Each output can use the selected cover language, including **Bilingual (EN + AR)**, and the cover's counts and page ranges refer to that group. Enabled watermarks, local vector QR stamps, and 2-up or 4-up layouts apply to the record pages of eligible templates. The ZIP includes a root `batch-custody.json` with source fingerprints, scope, group names, original roster row numbers, and the path, byte length, and SHA-256 of each merged PDF. **Download Merged Printable PDF** still provides one combined file.
 
-Use **Download Custody Manifest (.json)** in **Download batch** to save the full SHA-256 hashes of the original PDF template and CSV or Excel file. For Excel, the hash covers the entire workbook. The receipt adds `sheetName` with the exact worksheet name after you switch tabs, even if you switch back to the first visible tab. While you use the worksheet opened by default, the workbook hash and the first-visible rule identify that sheet. CSV uses the existing receipt fields. The receipt identifies the export scope and the original roster positions of the ready rows in scope, starting at 1. After a successful ZIP export, it records each PDF member's name, byte length, and hash. After a successful merged PDF export, it records the hash of that PDF. Download the receipt after the exports you want to compare and before changing the worksheet, selection, or output settings. Expand a source fingerprint to view or copy its full value. Use [Verify receipt](#verify-a-batch-receipt) to compare a delivered PDF or custody QR with the unsigned receipt.
+Use **Download Custody Manifest (.json)** in **Download batch** to save the full SHA-256 hashes of the original PDF template and CSV or Excel file. For Excel, the hash covers the entire workbook. With a single roster, the receipt adds `sheetName` with the exact worksheet name after you switch tabs, even if you return to the first visible tab. For the default tab in a single-roster batch, the workbook hash and the first-visible rule identify that sheet. A lookup join records both originals and both Excel tab choices. The receipt identifies the export scope and the original roster positions of the ready rows in scope, starting at 1. After a successful ZIP export, it records each PDF member's name, byte length, and hash. After a successful merged PDF export, it records the hash of that PDF. Download the receipt after the exports you want to compare and before changing the worksheet, selection, or output settings. Expand a source fingerprint to view or copy its full value. Use [Verify receipt](#verify-a-batch-receipt) to compare a delivered PDF or custody QR with the unsigned receipt.
 
 The template inspector lists each field and its widgets, including page, rotation, usable width and height in points, and `/MaxLen` when set. Download the table as CSV to share with whoever prepares the roster. The Arabic and Latin capacity numbers come from shaping representative text with the bundled Noto Naskh Arabic and Noto Sans fonts at the current minimum font size. Arabic samples include diacritics. Text estimates count Unicode code points, including marks and spaces. Actual fit depends on the characters and their combinations. Preflight checks the actual values against every mapped widget.
 
@@ -141,6 +143,17 @@ The workbench displays mixed-script filenames such as `00001-ليلى حسن.pdf
 On `/arabic-pdf-form-filler` and `/ar/pdf-mail-merge`, compare a clipped baseline with placement based on the visible boundaries of the letters and marks in the synthetic specimen `بَنِي يَمَن / سَلْمَى بِنْت يَاسِين`. Check your own text in the PDF preview.
 
 See the workbench with synthetic data on [desktop](docs/reports/screenshots/m3/desktop-m3-mixed-widgets.png) and [mobile](docs/reports/screenshots/m3/mobile-m3-mixed.png), the [custom-font controls](docs/reports/screenshots/m3/desktop-m3-custom-font.png), and the [synthetic demo walkthrough](docs/launch/demo-walkthrough.md).
+
+### Join a lookup table
+
+1. In **Fill PDFs**, add your primary CSV or Excel roster. Open **Attach lookup table (CSV/XLSX)** in the roster panel and choose the second file. For a walkthrough with fictional data, choose **Synthetic Bilingual HR Employees + Departments Lookup Demo**.
+2. For Excel, select the exact visible worksheet in each workbook. The first visible tab opens by default. Choose **Primary Key** and **Lookup Key**. For example, join `DeptCode` in the employee roster to `Code` in the department table. Keys match as exact strings, including case, whitespace, leading zeros, and Unicode characters. `001` and `1` are distinct. Store identifiers as text in Excel to preserve their digits in the file.
+3. Review the match rate and row alerts. A repeated key anywhere in the lookup table holds the whole batch, even if no primary row uses that key. Correct the lookup file at the reported source rows and select it again. An unmatched primary row also holds the batch by default. Choose **Allow blank joined fields** only if blank lookup values are acceptable. The primary rows remain in the batch and the preflight audit records `unmatchedKeysCount`.
+4. Map the joined columns in **Field mapping**, preview the affected rows, and check preflight before export. The join preserves the primary row order and source values. Lookup columns other than the key use a reserved prefix such as `Lookup.Department`. If a generated header collides with a primary header, the join tries `Lookup2.`, then `Lookup3.`, and so on.
+
+The custody manifest and print-shop certificate record SHA-256 hashes for both original files and the exact selected worksheet names for Excel. Each hash covers the entire workbook. [Custody fields](docs/subsystems/pdf-engine.md#custody-manifest) · [Print-shop certificate](#print-shop-certificate) · [Offline lookup commands](docs/subsystems/cli-automation.md#lookup-table-walkthrough--تجربة-ربط-جدول-البحث)
+
+Use **Remove lookup table** before saving or loading a local batch draft.
 
 ### Approval seal library
 
@@ -228,6 +241,8 @@ Use `fill --dispatch-eml` with a recipient column, subject and body templates to
 
 Use `--mode diff-batch --previous <old.zip> --next <new.zip> --out-dir <dir>` to compare two PDF archives and write the four delta reprint artifacts. Exit `0` means that the comparison completed, including when changes were found. Exit `2` means that an archive or its PDFs were rejected. [Synthetic batch comparison command](docs/subsystems/cli-automation.md#batch-comparison-walkthrough--تجربة-مقارنة-الدفعات)
 
+In `preflight`, `fill`, or `packet`, pass `--lookup-table <csv-or-xlsx>` with `--join-primary-key <header>` and `--join-lookup-key <header>`. Use `--lookup-sheet <name>` to select the exact visible lookup worksheet and `--allow-unmatched-lookup` to leave unmatched lookup values blank and count them in the audit. A join blocked by duplicate or unmatched keys exits `2` before any PDFs or ZIPs are written. [Commands and receipt fields](docs/subsystems/cli-automation.md#lookup-table-walkthrough--تجربة-ربط-جدول-البحث)
+
 ## Run and verify locally
 
 CI uses Node.js 24, Python 3.13, and `PyMuPDF==1.26.7`. From the repository root, install dependencies and run the CI checks.
@@ -271,6 +286,8 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 [English](#arabiform) · **العربية** · [简体中文](README.zh-CN.md)
 
 تنشئ أداة ArabiForm قوالب AcroForm قابلة لإعادة الاستخدام، وتملأ النماذج التفاعلية من جدول CSV أو Excel (`.xlsx`)، وتجمع عدة نماذج في ملف PDF قابل للطباعة لكل شخص. ويمكنك مقارنة دفعات التصدير لطباعة الملفات المتغيّرة، واستخراج قيم الحقول المحفوظة، والتحقّق من ملفات PDF المستلمة أو نص رمز QR بالرجوع إلى بيانات الحيازة المدعومة. تُعالَج الملفات على جهازك سواء استخدمت واجهة المتصفح أو الطرفية.
+
+في الإصدار 3.0.0، يمكنك [ربط جدول بحث](#ربط-جدول-بحث) لتعبئة النموذج بأسماء الأقسام أو المخوّلين بالتوقيع أو أي بيانات محفوظة في ملف CSV أو Excel آخر.
 
 ### إنشاء قالب جاهز للتعبئة
 
@@ -352,7 +369,7 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 2. راجع المجلدات وأعداد الصفوف الجاهزة في قسم تنزيل الدفعة. تنتقل القيم الفارغة أو المكوّنة من مسافات فقط إلى مجلد `_Ungrouped`. تحتفظ أسماء المجلدات بالحروف العربية واللاتينية، وتُهيّأ لتناسب فكّ أرشيف ZIP. إذا نتج الاسم نفسه من قيم مختلفة، يُضاف رقم إلى أسماء المجلدات اللاحقة. يستخدم أرشيف الملفات الفردية مسارات مثل `Riyadh/00123.pdf` ويعالج تكرار أسماء الملفات داخل كل مجلد. يعرض حقل `zipPath` المسار المقرّر في تقرير الفحص بصيغتَي CSV وJSON، والمسار الفعلي بعد التصدير في بيان سلسلة الحيازة المستقل.
 3. اختر «تنزيل ملفات PDF المدمجة لكل مجموعة (.zip)» للحصول على ملف صالح للطباعة لكل مجموعة فيها صفوف جاهزة ضمن النطاق الحالي، مثل `Riyadh-merged.pdf`. يمكنك استخدام لغة الغلاف المحدّدة، بما فيها العربية والإنجليزية معًا. تخصّ أعداد الغلاف ونطاقات الصفحات كل مجموعة على حدة. تسري العلامة المائية ورمز QR المحلي وتخطيطات السجلّين أو السجلات الأربعة على صفحات السجلات المؤهّلة عند تفعيلها. يحتوي جذر الأرشيف على `batch-custody.json` وفيه بصمات المصادر ونطاق التصدير والمجموعات وأرقام الصفوف الأصلية ومسار كل ملف مدمج وحجمه بالبايت وبصمته SHA-256. يظلّ تنزيل ملف PDF مدمج واحد متاحًا.
 
-استخدم «نزّل بيان سلسلة الحيازة (.json)» في قسم تنزيل الدفعة لحفظ بصمات SHA-256 الكاملة لقالب PDF الأصلي وملف CSV أو Excel الأصلي. في حالة Excel، تشمل البصمة المصنّف كاملًا. بعد تبديل ورقة العمل، يضيف البيان الحقل `sheetName` وفيه اسم الورقة كما هو، حتى إذا عدت إلى أول ورقة ظاهرة. ما دمت تستخدم الورقة التي فُتحت تلقائيًا، تكفي بصمة المصنّف وترتيب أوراقه لتحديد أول ورقة ظاهرة. يحتفظ بيان CSV بحقول الإصدار الحالي. يسجّل البيان نطاق التصدير وأرقام الصفوف الجاهزة فيه حسب ترتيبها في القائمة الأصلية، بدءًا من الرقم 1. بعد تصدير ZIP بنجاح، يسجّل البيان اسم كل ملف PDF داخله وحجمه بالبايت وبصمته. وبعد تصدير ملف PDF مدمج بنجاح، يسجّل بصمته أيضًا. نزّل البيان بعد اكتمال عمليات التصدير التي تريد التحقّق منها وقبل تغيير ورقة العمل أو التحديد أو إعدادات الإخراج. افتح أيّ بصمة مصدرية لعرضها كاملة أو نسخها. افتح وضع «التحقق من بيان الحيازة» لمقارنة ملف PDF مستلم أو رمز QR الخاص بالسجلّ بالبيان غير الموقّع.
+استخدم «نزّل بيان سلسلة الحيازة (.json)» في قسم تنزيل الدفعة لحفظ بصمات SHA-256 الكاملة لقالب PDF الأصلي وملف CSV أو Excel الأصلي. في حالة Excel، تشمل البصمة المصنّف كاملًا. عند استخدام جدول واحد، يضيف البيان الحقل `sheetName` بعد تبديل ورقة العمل، ويسجّل اسم الورقة كما هو حتى إذا عدت إلى أول ورقة ظاهرة. في دفعة بجدول واحد وورقة افتراضية، تحدّد بصمة المصنّف وترتيب أوراقه أول ورقة ظاهرة. عند ربط جدول بحث، يحتفظ البيان ببصمتَي الملفَّين الأصليَّين وأسماء أوراق Excel المختارة فيهما. يسجّل البيان نطاق التصدير وأرقام الصفوف الجاهزة فيه حسب ترتيبها في القائمة الأصلية، بدءًا من الرقم 1. بعد تصدير ZIP بنجاح، يسجّل البيان اسم كل ملف PDF داخله وحجمه بالبايت وبصمته. وبعد تصدير ملف PDF مدمج بنجاح، يسجّل بصمته أيضًا. نزّل البيان بعد اكتمال عمليات التصدير التي تريد التحقّق منها وقبل تغيير ورقة العمل أو التحديد أو إعدادات الإخراج. افتح أيّ بصمة مصدرية لعرضها كاملة أو نسخها. افتح وضع «التحقق من بيان الحيازة» لمقارنة ملف PDF مستلم أو رمز QR الخاص بالسجلّ بالبيان غير الموقّع.
 
 يعرض فحص سعة الحقول كل حقل ومواضع ظهوره في النموذج، مع رقم الصفحة وزاوية الدوران والعرض والارتفاع المتاحين بالنقاط والحدّ `/MaxLen` عند وجوده. يمكنك تنزيل التقرير بصيغة CSV ومشاركته مع من يعدّ جدول البيانات. تحسب الأداة السعة التقريبية من عينات نصية بالحد الأدنى الحالي لحجم الخط، بخط نوتو نسخ عربي مع التشكيل وخط نوتو سانس للنص اللاتيني. يشمل العدّ علامات التشكيل والمسافات. يختلف النص الذي يتّسع له الحقل بحسب الحروف وطريقة اتصالها. يتحقّق الفحص المسبق من القيم الفعلية في كل موضع للحقل.
 
@@ -409,6 +426,17 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 في دليلَي تعبئة PDF على `/ar/pdf-mail-merge` و`/arabic-pdf-form-filler` يمكنك التبديل بين عرض تُقصّ فيه أجزاء من الحروف وعرض يضبط موضعها بحسب حدود الحروف وعلامات التشكيل في المثال الاصطناعي `بَنِي يَمَن / سَلْمَى بِنْت يَاسِين`. تحقّق من نصّك في معاينة PDF.
 
 راجع [واجهة العمل بالعربية مع عينة اصطناعية](docs/reports/screenshots/m3/desktop-m3-ar-rtl-filenames.png) و[سيناريو العرض بالعربية والإنجليزية](docs/launch/demo-walkthrough.md).
+
+#### ربط جدول بحث
+
+1. في «تعبئة ملفات PDF»، اختر جدول البيانات الأساسي بصيغة CSV أو Excel. افتح «إرفاق جدول البحث (CSV/XLSX)» في قسم الجدول واختر الملف الثاني. لتجربة الخطوات ببيانات خيالية، اختر «نموذج اصطناعي ثنائي اللغة للموظفين والأقسام».
+2. في ملفات Excel، اختر ورقة العمل الظاهرة المطلوبة في كل مصنّف. تُفتح أول ورقة ظاهرة افتراضيًا. حدّد «مفتاح الجدول الأساسي» و«مفتاح جدول البحث». مثلًا، اربط عمود `DeptCode` في جدول الموظفين بعمود `Code` في جدول الأقسام. تُقارَن المفاتيح حرفيًا مع مراعاة حالة الأحرف والمسافات والأصفار البادئة ومحارف Unicode. القيمة `001` تختلف عن `1`. احفظ المعرّفات في Excel كخلايا نصية للاحتفاظ بالأرقام كما هي في الملف الأصلي.
+3. راجع نسبة المطابقة وتنبيهات الصفوف. إذا تكرّر أي مفتاح في جدول البحث، تتوقّف الدفعة كاملة حتى لو لم يحتج إليه أي صف في الجدول الأساسي. صحّح الصفوف المشار إليها في الملف وأعد اختياره. وتتوقّف الدفعة افتراضيًا إذا وجد صف أساسي بلا تطابق. استخدم «السماح بحقول ربط فارغة» فقط عندما تكون القيم الفارغة مقبولة. تبقى الصفوف الأساسية ضمن الدفعة ويسجّل الفحص عددها في `unmatchedKeysCount`.
+4. اختر الأعمدة المضافة في «ربط الحقول»، وعاين الصفوف المتأثرة ثم راجع الفحص المسبق قبل التصدير. يبقى ترتيب الصفوف الأساسية وقيمها كما هي. تحصل أعمدة البحث عدا المفتاح على بادئة محجوزة مثل `Lookup.Department`، وتُستخدم `Lookup2.` ثم `Lookup3.` عند تعارض الأسماء مع أعمدة الجدول الأساسي.
+
+يسجّل بيان الحيازة وشهادة ما قبل الطباعة بصمتَي SHA-256 للملفَّين الأصليَّين والاسم الحرفي لكل ورقة Excel مختارة. تغطّي البصمة المصنّف كاملًا. [حقول بيان الحيازة](docs/subsystems/pdf-engine.md#custody-manifest) · [شهادة ما قبل الطباعة](#شهادة-ما-قبل-الطباعة) · [أوامر الربط دون اتصال](docs/subsystems/cli-automation.md#lookup-table-walkthrough--تجربة-ربط-جدول-البحث)
+
+استخدم «إزالة جدول البحث» قبل حفظ مسودة دفعة محلية أو تحميلها.
 
 #### مكتبة أختام الاعتماد
 
@@ -495,6 +523,8 @@ npm run arabiform-cli -- --mode studio --template certificate-bilingual --out-di
 استخدم `fill --dispatch-eml` مع عمود المستلم وقالبَي الموضوع والرسالة لإضافة أرشيف المسودات وسجلَّي التوزيع. استخدم `--redact-field` مع `preflight` أو `fill` لفحص قيم نسخ المراجعة وحجبها في التشغيل الحالي. [أمثلة إنشاء المسودات وحجب القيم من الطرفية](docs/subsystems/cli-automation.md#email-drafts-and-review-masks--مسودات-البريد-وحجب-القيم)
 
 استخدم `--mode diff-batch --previous <old.zip> --next <new.zip> --out-dir <dir>` لمقارنة الأرشيفَين وكتابة ملفات المقارنة وإعادة الطباعة الأربعة. يدلّ رمز الخروج `0` على اكتمال المقارنة سواء ظهرت فروق أم لا، ويدلّ الرمز `2` على رفض أحد الأرشيفَين أو أحد ملفاته. [أمر المقارنة بعينة اصطناعية](docs/subsystems/cli-automation.md#batch-comparison-walkthrough--تجربة-مقارنة-الدفعات)
+
+في `preflight` أو `fill` أو `packet`، استخدم `--lookup-table <csv-or-xlsx>` مع `--join-primary-key <header>` و`--join-lookup-key <header>`. استخدم `--lookup-sheet <name>` لاختيار ورقة البحث الظاهرة باسمها الحرفي. يسمح `--allow-unmatched-lookup` بإبقاء قيم البحث المفقودة فارغة مع تسجيل عددها في التقرير. عند منع الربط بسبب مفاتيح مكرّرة أو غير مطابقة، تخرج الأداة بالرمز `2` قبل كتابة ملفات PDF أو ZIP. [الأوامر وحقول بيان الحيازة](docs/subsystems/cli-automation.md#lookup-table-walkthrough--تجربة-ربط-جدول-البحث)
 
 ### التحقق محليًا
 

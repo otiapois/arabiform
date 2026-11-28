@@ -6,11 +6,14 @@
 
 ---
 
+v3.0.0 支持[关联查找表](#关联查找表join-a-lookup-table)。填表时可以按部门代码补入第二份 CSV 或 Excel 里的部门名称、签署人等信息。
+
 ## 目录
 
 - [创建入门模板（Create template）](#创建入门模板create-template)
 - [可视化设计字段（Design fields）](#可视化设计字段design-fields)
 - [批量填充 PDF（Fill PDFs）](#批量填充-pdffill-pdfs)
+  - [关联查找表（Join a lookup table）](#关联查找表join-a-lookup-table)
   - [审批印章库（Approval seal library）](#审批印章库approval-seal-library)
   - [离线邮件草稿包（Offline email drafts）](#离线邮件草稿包offline-email-drafts)
   - [敏感字段脱敏审阅（Redacted review copies）](#敏感字段脱敏审阅redacted-review-copies)
@@ -58,6 +61,17 @@
 4. **按列分文件夹与分组打印**：在 **Output settings** 选择 **Group files by column**，ZIP 会按分组创建安全子文件夹（空白值归入 `_Ungrouped`），也可下载按组拆分的合并打印 PDF 压缩包（含根目录 `batch-custody.json`）。
 5. **预设与本地草稿**：支持导出/导入映射预设 JSON（v1–v15 向下兼容）和绑定源文件 SHA-256 的本地批次草稿（Save/Load Draft `.json`），数据不写入浏览器缓存或云端。
 
+### 关联查找表（Join a lookup table）
+
+1. 在 **Fill PDFs** 载入主名单后，在名单区点 **Attach lookup table (CSV/XLSX)**，选择第二份 CSV 或 Excel。也可以点 **Synthetic Bilingual HR Employees + Departments Lookup Demo**，用虚构的员工和部门数据试填。
+2. Excel 文件各自选择可见工作表，默认打开第一张。用 **Primary Key** 和 **Lookup Key** 选关联列，例如将员工表的 `DeptCode` 对应到部门表的 `Code`。键值逐字符匹配，保留大小写、空格、前导零和原始 Unicode 字符，`001` 与 `1` 分开匹配。建议在 Excel 把编号存为文本，源文件才能保留前导零。
+3. 查看匹配率和行号提示。查找表任意位置出现重复键都会暂停整批，即使主表没有使用该键。按提示行号修正文件后重新选取。主名单有未匹配行时默认也会暂停整批。若业务允许补充字段为空，选择 **Allow blank joined fields**。这些主表行照常进入预检，审计以 `unmatchedKeysCount` 记录数量。
+4. 在 **Field mapping** 选择关联后的列，查看预览和预检结果再导出。关联保留主表的行序和值。查找键以外的补充列使用保留前缀，例如 `Lookup.Department`。如生成的列名已被主表占用，则依次尝试 `Lookup2.`、`Lookup3.` 等前缀。
+
+交接清单和印前证书会记录两份源文件的 SHA-256，Excel 还会记录所选可见工作表的原名。哈希覆盖整个工作簿。[交接清单字段](docs/subsystems/pdf-engine.md#custody-manifest) · [印前证书](#商业印厂四拼一与印前证书4-up--print-shop-certificate) · [离线命令示例](docs/subsystems/cli-automation.md#lookup-table-walkthrough--تجربة-ربط-جدول-البحث)
+
+保存或读取本地批次草稿前，先点 **Remove lookup table** 移除查找表。
+
 ### 审批印章库（Approval seal library）
 
 - 在 **Output settings → Official approval seal (optional)** 内置 5 款英阿双语矢量印章：**APPROVED / معتمد**、**CONFIDENTIAL / سري للغاية**、**DRAFT / مسودة**、**PAID / مدفوع**、**CERTIFIED COPY / صورة طبق الأصل**。
@@ -76,7 +90,7 @@
 - 在 **Output settings → Redacted review** 可为指定已映射文本字段开启 **Keep last 4**（如 `0012345678` → `******5678`）或 **Full mask**（全部替换为 `*`，按完整阿语字素簇计数）。
 - 脱敏仅作用于当前会话，不写入持久预设；若文件名模板、分组列、二维码或邮件模板引用了受保护列，系统会自动降级文件名或阻断外泄，并在 `custody-manifest.json` 标记 `redactedReview: true` 及脱敏字段列表。
 
-### 黑白灰度打印与 DeviceGray 导出（Grayscale & monochrome print，v2.9.0）
+### 黑白灰度打印与 DeviceGray 导出（Grayscale & monochrome print）
 
 - **灰度打印预览（Grayscale print proof）**：预览区顶部的独立开关，仅用于模拟黑白激光打印机下的页面观感，不改变导出设置。
 - **DeviceGray 单色 PDF 导出（Emit DeviceGray monochrome print PDFs）**：在 **Output settings** 开启后，ArabiForm 新绘制的文本、二维码、矢量印章、水印、封面与裁切线全部使用纯 PDF `DeviceGray` 通道输出（文字、二维码与印章白底对比度达 `21:1`），同时完整保留原始 PDF 模板自带的既有彩色图形与未映射字段外观。
@@ -159,6 +173,8 @@ npm run arabiform-cli -- --mode diff-batch \
 ```
 
 CLI 支持全部 8 种模式：`studio`、`preflight`、`fill`、`packet`、`diff-template`、`diff-batch`、`extract`、`verify`。退出码约定：`0` 表示全部通过，`2` 表示触发校验阻断或存在待审告警（`--strict` 下零文件写入），`1` 表示参数或文件读写错误。完整参数与双语示例见 [docs/subsystems/cli-automation.md](docs/subsystems/cli-automation.md)。
+
+`preflight`、`fill` 和 `packet` 均可用 `--lookup-table <csv-or-xlsx>` 指定查找表，同时传入 `--join-primary-key <列名>` 和 `--join-lookup-key <列名>`。`--lookup-sheet <工作表名>` 按原名选择可见的 Excel 查找工作表。`--allow-unmatched-lookup` 明确允许未匹配行的补充字段留空，预检记录数量。重复查找键或默认策略下有未匹配行时，退出码为 `2`，且不会写出 PDF 或 ZIP。[离线命令示例与交接字段](docs/subsystems/cli-automation.md#lookup-table-walkthrough--تجربة-ربط-جدول-البحث)
 
 ---
 
