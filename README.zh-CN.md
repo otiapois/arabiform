@@ -1,0 +1,178 @@
+# ArabiForm 中文使用手册
+
+[English](README.md) · [العربية](README.md#العربية) · **简体中文**
+
+**ArabiForm** 是一款纯浏览器本地运行、零文件上传的阿拉伯语及多语言 PDF 表单批处理工作台与离线命令行工具（CLI）。你可以在本机直接创建可复用的 AcroForm 模板、用 CSV 或 Excel（`.xlsx`）批量填充交互式 PDF、合并多份表单为每人一份可打印文档、对比批次差异做增量重印、从已填 PDF 反向提取表格数据，以及按 SHA-256 交接清单或二维码验真。页面启用严格内容安全策略（`Content-Security-Policy: connect-src 'none'`），文件不会离开你的设备。
+
+---
+
+## 目录
+
+- [创建入门模板（Create template）](#创建入门模板create-template)
+- [可视化设计字段（Design fields）](#可视化设计字段design-fields)
+- [批量填充 PDF（Fill PDFs）](#批量填充-pdffill-pdfs)
+  - [审批印章库（Approval seal library）](#审批印章库approval-seal-library)
+  - [离线邮件草稿包（Offline email drafts）](#离线邮件草稿包offline-email-drafts)
+  - [敏感字段脱敏审阅（Redacted review copies）](#敏感字段脱敏审阅redacted-review-copies)
+  - [黑白灰度打印与 DeviceGray 导出（Grayscale & monochrome print）](#黑白灰度打印与-devicegray-导出grayscale--monochrome-print)
+  - [商业印厂四拼一与印前证书（4-Up & Print-shop certificate）](#商业印厂四拼一与印前证书4-up--print-shop-certificate)
+  - [表格数据校验与条件规则（Data validation & Conditional rules）](#表格数据校验与条件规则data-validation--conditional-rules)
+- [多模板按人组包（Assemble packets）](#多模板按人组包assemble-packets)
+- [模板版本对比与预设迁移（Compare templates）](#模板版本对比与预设迁移compare-templates)
+- [批次对比与增量重印（Compare batches）](#批次对比与增量重印compare-batches)
+- [反向提取已填 PDF（Extract filled PDFs）](#反向提取已填-pdfextract-filled-pdfs)
+- [交接清单与二维码验真（Verify receipt）](#交接清单与二维码验真verify-receipt)
+- [本地命令行批处理（CLI）](#本地命令行批处理cli)
+- [本地构建与验证](#本地构建与验证)
+
+---
+
+## 创建入门模板（Create template）
+
+1. 在 `/`（英文界面）或 `/ar/pdf-mail-merge`（阿语 RTL 界面）打开 **Create template**。支持 4 款内置起步模板：
+   - **Bilingual Certificate**（A4 横版双语结业/荣誉证书）
+   - **HR Employment Letter**（A4 竖版在职/录用证明）
+   - **Clinic Consent Form**（A4 竖版诊所知情同意书）
+   - **A6 Visitor Badge**（A6 横版访客证）
+2. 自定义机构名称、副标题、配色以及英文/阿语/双语抬头，并在实时预览中检查效果。
+3. 点击 **Download AcroForm Template (.pdf)** 保存可复用交互式 PDF，点击 **Download Starter CSV** 下载表头完全匹配的虚构示例名单；点击 **Use in Fill PDFs Now** 可直接带着当前名单进入填表工作台。
+
+---
+
+## 可视化设计字段（Design fields）
+
+如果你只有普通扁平 PDF 或扫描件 PDF（无表单字段），可直接在其上方手动绘制交互字段：
+
+1. 打开 **Design fields**，上传扁平 PDF 或点击 **Try Synthetic Flat Certificate Demo** 试用示例（若在填表页选了扁平 PDF，也可直接从提示条点 **Open in Visual Field Designer** 带入）。加密、已数字签名或 XFA 表单会被安全拦截。
+2. 选择页码和控件类型（**Text field** 文本框、**Checkbox** 复选框、**Dropdown** 下拉菜单、**Radio** 单选框组），在画布上拖拽落位；选中控件后可用方向键微调（按住 `Shift` 步进更大），设置对齐、字号、多行、最大字符数或下拉选项/单选导出值。
+3. 使用 **Save Field Layout (.json)** 保存坐标与字段配置。下次重新打开同一份原始 PDF 时，**Load Field Layout (.json)** 会严格校验原始 PDF 的 SHA-256 字节指纹，避免错套模板。
+4. 点击 **Download AcroForm Template (.pdf)** 保存交互式模板，或点 **Use in Fill PDFs Now** 立刻进入批量填充。
+
+---
+
+## 批量填充 PDF（Fill PDFs）
+
+1. **载入模板与名单**：选择交互式 AcroForm PDF 与 CSV/Excel（`.xlsx`）名单，或点击示例画廊（Workshop Attendance / Clinic Consent / Multi-Page HR Choices / Landscape Visitor Badge）。Excel 多工作表可在 **Worksheet** 选择可见工作表；含前导零的编号（如 `00123`）请保持文本格式，工作台也会对疑似被 Excel 转成数字的单元格给出预警。
+2. **字段映射与实时预检**：点击预览画布上的控件或用键盘 `Tab` 跳转即可联动右侧映射下拉框；可映射到表格列、本地计算虚拟列（原行号、四位补零序号 `0001`、公历/阿语数字日期），或设为 **Leave unchanged** 保留原样。预检阶段按实际阿语音符（harakat）与双向排版（BiDi）测量真实字形墨迹边界，发现超长、缺字形或非法选项会精准标红到具体页码和行号。
+3. **行内修正、批量清洗与局部导出**：支持按行号/文件名/内容筛选就绪行或报错行、双行并排对比（Compare two rows）、批量空格/阿语字符归一化清洗并一键撤销（Undo）、按字段设置数字制式（保留原样 / 东阿数字 `٠١٢٣` / 西方数字 `0123`）、行距和内边距，以及按勾选子集导出（Selected only）。
+4. **按列分文件夹与分组打印**：在 **Output settings** 选择 **Group files by column**，ZIP 会按分组创建安全子文件夹（空白值归入 `_Ungrouped`），也可下载按组拆分的合并打印 PDF 压缩包（含根目录 `batch-custody.json`）。
+5. **预设与本地草稿**：支持导出/导入映射预设 JSON（v1–v15 向下兼容）和绑定源文件 SHA-256 的本地批次草稿（Save/Load Draft `.json`），数据不写入浏览器缓存或云端。
+
+### 审批印章库（Approval seal library）
+
+- 在 **Output settings → Official approval seal (optional)** 内置 5 款英阿双语矢量印章：**APPROVED / معتمد**、**CONFIDENTIAL / سري للغاية**、**DRAFT / مسودة**、**PAID / مدفوع**、**CERTIFIED COPY / صورة طبق الأصل**。
+- 支持自定义阿语主行、英文副行（各最多 32 个 Unicode 字符）、3 种矢量边框（双线矩形 / 圆角徽章 / 圆形双环）、4 种印刷墨色、4 个页角及可选 `{{Date}}` 或 `{{BatchId}}` 附加行。
+- 印章由本地离线 HarfBuzz 排版渲染，仅绘制在压平 ZIP 与合并打印 PDF 的记录页（兼容 2-up / 4-up）。若印章与任意可见表单控件或二维码重叠，或超出可用页边，系统会在导出前直接拦截并提示改角或调整。
+- 可单独导出/导入版本 1 印章预设（`<= 4,096 B` UTF-8 JSON）跨批次复用。
+
+### 离线邮件草稿包（Offline email drafts）
+
+- 在 **Output settings → Email drafts (.eml)** 指定收件人邮箱列，并填写主题与正文模板（支持一次替换 `{{Column}}`，避免二次展开）。
+- 下载 **Offline Email Drafts (.zip)** 会为每个就绪行生成标准 RFC 5322 `.eml` 草稿（附带与当前个体 ZIP 逐字节一致的 PDF 附件），附带 CSV/JSON 分发台账与 SHA-256 交接清单。
+- 全程在本地生成，不连接 SMTP 也不自动发信；遇到无效邮箱、多人列表、未知占位符或含换行符的危险邮件头会整批拦截并零文件写入。
+
+### 敏感字段脱敏审阅（Redacted review copies）
+
+- 在 **Output settings → Redacted review** 可为指定已映射文本字段开启 **Keep last 4**（如 `0012345678` → `******5678`）或 **Full mask**（全部替换为 `*`，按完整阿语字素簇计数）。
+- 脱敏仅作用于当前会话，不写入持久预设；若文件名模板、分组列、二维码或邮件模板引用了受保护列，系统会自动降级文件名或阻断外泄，并在 `custody-manifest.json` 标记 `redactedReview: true` 及脱敏字段列表。
+
+### 黑白灰度打印与 DeviceGray 导出（Grayscale & monochrome print，v2.9.0）
+
+- **灰度打印预览（Grayscale print proof）**：预览区顶部的独立开关，仅用于模拟黑白激光打印机下的页面观感，不改变导出设置。
+- **DeviceGray 单色 PDF 导出（Emit DeviceGray monochrome print PDFs）**：在 **Output settings** 开启后，ArabiForm 新绘制的文本、二维码、矢量印章、水印、封面与裁切线全部使用纯 PDF `DeviceGray` 通道输出（文字、二维码与印章白底对比度达 `21:1`），同时完整保留原始 PDF 模板自带的既有彩色图形与未映射字段外观。
+- 该设置可随 v15 映射预设保存，交接清单与印前证书均会记录 `monochromeProof: true`、`colorSpace: "DeviceGray"` 与实测对比度。
+
+### 商业印厂四拼一与印前证书（4-Up & Print-shop certificate）
+
+- 针对单页模板，可在 **Merged PDF sheet layout** 选择 **2-up** 或 **4-Up A4 Grid**（满格时最多节省 75% 纸张），带外置矢量裁切标记、可选中心裁切参考线，以及适合批量裁切后直接按原序收叠的 **Cut-and-stack order** 排页模式。
+- 开启 **Include printable cover sheet** 可附带英文/阿语/双语目录封面与页码范围；点击 **Download Print-Shop Certificate (.pdf)** 可生成一页中立双语印前交接证书，记录源模板、名单与合并 PDF 的完整 SHA-256、嵌入字体清单及最小实绘字号。
+
+### 表格数据校验与条件规则（Data validation & Conditional rules）
+
+- **数据校验（Data validation）**：支持对任意列（含未映射列）启用 **Required**、**IBAN (Mod-97)**（覆盖 16 个中东/海湾及欧盟国家 ISO 13616 校验并拦截相邻字符易位歧义）、**ISO Date**（真实公历闰年校验）、**Exact digits**（保留前导零的定长数字）、**Email** 与 **Allowed list**。内置「GCC Payroll / IBAN Demo」可一键体验。
+- **条件填充规则（Conditional rules）**：零 `eval` 确定性规则引擎，按自上而下首条命中原则，根据名单单元格条件动态覆盖文本、勾选/取消复选框或切换下拉/单选项，并在预检报告中记录命中的规则序号。
+
+---
+
+## 多模板按人组包（Assemble packets）
+
+1. 打开 **Assemble packets**，载入 2–4 份交互式 AcroForm PDF 并调整文档先后顺序，再上传一份共享 CSV/Excel 名单（或点示例按钮试用 2 文档 HR + 同意书组包）。
+2. 为每份模板映射至少一个可编辑字段；可勾选双语目录封面（自动列出每份文档在个人合集中的真实起始页码）以及按列分目录。
+3. 只有当同一人在全部模板中均通过校验时才会标记为 **Ready**；任一模板出错会扣留该人的整套文档包并精准指向模板名与字段。最终输出每人一份压平可打印 PDF 的 ZIP 与 `packet-custody-manifest.json`。
+
+---
+
+## 模板版本对比与预设迁移（Compare templates）
+
+当旧版 PDF 模板升级（例如 2026 版改版为 2027 版）时：
+
+1. 打开 **Compare templates**，选择旧版与新版 AcroForm PDF，并可选载入旧版映射预设（JSON v1–v14，也可点 **Try Synthetic 2026 → 2027 Upgrade** 体验）。
+2. 查看新增/删除字段、控件类型和选项变化、以 PDF 点为单位的宽高变化以及 `/MaxLen` 字符上限变化；对重命名字段手动指定兼容目标后，即可导出 CSV/JSON 迁移报告与迁移后的预设 JSON，并一键带入 **Fill PDFs** 用真实名单复检。
+
+---
+
+## 批次对比与增量重印（Compare batches）
+
+当整批 PDF 印制后仅有少量记录需要改错重印时：
+
+1. 打开次级工具中的 **Compare batches**，上传旧批次与新批次的个体 PDF ZIP（或试用周一 vs 周二合成示例）。
+2. 系统按规范化相对路径逐字节比对 SHA-256，并将文档分类为 **Unchanged / Modified / Added / Removed**；对可编辑 PDF 进一步逐字段展示阿语/文本及复选框的新旧差异。
+3. 下载 **`delta-reprint-pdfs.zip`**（仅包含修改与新增 PDF，字节与新批次完全一致）、CSV/JSON 审计报告以及一页双语 **`delta-reprint-summary.pdf`**（量化省纸页数与比例）。
+
+---
+
+## 反向提取已填 PDF（Extract filled PDFs）
+
+打开 **Extract PDFs → CSV / .xlsx**，拖入 1–200 份已填写的交互式 PDF，即可批量读取全部字段值（含复选框状态、下拉/单选导出值与标签），导出防公式注入的 UTF-8 BOM CSV、保留前导零 `00123` 的文本单元格 `.xlsx` 以及附带所有源/目标文件 SHA-256 的交接 JSON。
+
+---
+
+## 交接清单与二维码验真（Verify receipt）
+
+打开 **Verify receipt**，载入此前保存的 `custody-manifest.json`（或分组压缩包内的 `batch-custody.json`），再拖入交付的 PDF 文件或粘贴扫描自页角防伪二维码的文本，即可离线核对交付文件的真实 SHA-256 字节是否与清单记录一致。交接清单本身未做数字签名，如需验证签发方身份需结合独立渠道确认。
+
+---
+
+## 本地命令行批处理（CLI）
+
+环境要求：**Node.js 24** 及自带 npm。安装依赖后所有 PDF 处理均完全离线运行，直接复用仓库内打包的 Noto 字体与核心引擎：
+
+```sh
+npm ci --ignore-scripts
+
+# 1) 生成双语入门模板与示例名单
+npm run arabiform-cli -- --mode studio --template certificate-bilingual --out-dir ./arabiform-demo/starter
+
+# 2) 批量填充：4 拼 1 + 印前证书 + 审批印章 + DeviceGray 黑白单色导出
+npm run arabiform-cli -- --mode fill \
+  --template ./fixtures/m24/visitor-badge.pdf \
+  --roster ./fixtures/m24/visitor-roster.csv \
+  --strict --imposition 4-up --print-certificate \
+  --seal-preset approved --monochrome-print \
+  --out-dir ./arabiform-demo/mono-print
+
+# 3) 对比两批 PDF ZIP 并生成增量重印包
+npm run arabiform-cli -- --mode diff-batch \
+  --previous ./fixtures/m27/previous-batch.zip \
+  --next ./fixtures/m27/next-batch.zip \
+  --out-dir ./arabiform-demo/batch-diff
+```
+
+CLI 支持全部 8 种模式：`studio`、`preflight`、`fill`、`packet`、`diff-template`、`diff-batch`、`extract`、`verify`。退出码约定：`0` 表示全部通过，`2` 表示触发校验阻断或存在待审告警（`--strict` 下零文件写入），`1` 表示参数或文件读写错误。完整参数与双语示例见 [docs/subsystems/cli-automation.md](docs/subsystems/cli-automation.md)。
+
+---
+
+## 本地构建与验证
+
+```sh
+npm run typecheck
+npm test
+npm run test:fuzz
+npm run generate:fixtures -- --check
+npm run verify:pixels
+npm run build
+npm run verify:release
+npm run test:e2e
+```
+
+详细更新记录见 [CHANGELOG.md](CHANGELOG.md)，开源许可见 [LICENSE](LICENSE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
