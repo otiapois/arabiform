@@ -1,0 +1,97 @@
+.ledger-body, .ledger-report, .ledger-block {
+  display: grid;
+  min-inline-size: 0;
+  gap: .6rem;
+  overflow-wrap: anywhere;
+}
+.ledger-body { padding-block: .15rem .3rem; }
+.ledger-report { gap: .85rem; }
+.ledger-body h3, .ledger-body h4 { margin: 0; }
+.ledger-input {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .65rem;
+  padding: .65rem;
+  border: 1px dashed var(--control-line);
+  border-radius: .45rem;
+  background: #f6f8f2;
+}
+.ledger-input bdi, .ledger-downloads bdi { white-space: nowrap; }
+.ledger-selection { align-items: center; }
+.ledger-policy {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .2rem 1rem;
+  min-inline-size: 0;
+  margin: 0;
+  padding: .15rem .65rem .42rem;
+  border: 1px solid var(--line);
+  border-radius: .4rem;
+}
+.ledger-policy legend { padding-inline: .25rem; font-size: .84rem; font-weight: 700; }
+.ledger-policy label { display: flex; align-items: center; gap: .45rem; min-height: 28px; cursor: pointer; }
+.ledger-policy input { flex: none; inline-size: 1rem; block-size: 1rem; accent-color: var(--forest); }
+.ledger-status { display: flex; align-items: start; flex-wrap: wrap; gap: .35rem .6rem; }
+.ledger-status:empty { margin-block-start: -.6rem; }
+.ledger-synthetic { align-self: center; font-size: .85rem; color: var(--muted); font-weight: 650; }
+.ledger-tag {
+  background: var(--tone-surface);
+  color: var(--tone-ink);
+  border-radius: .28rem;
+  padding: .15rem .5rem;
+  font-weight: 700;
+  font-size: .85rem;
+}
+.ledger-body [data-tone='green'] { --tone-ink: var(--forest); --tone-surface: var(--green-soft); }
+.ledger-body [data-tone='amber'] { --tone-ink: var(--amber); --tone-surface: var(--amber-soft); }
+.ledger-body [data-tone='red'] { --tone-ink: var(--error); --tone-surface: var(--error-soft); }
+.ledger-boundary { padding-block-end: .45rem; border-block-end: 1px solid var(--line); }
+.ledger-table { min-inline-size: 0; }
+.ledger-table th, .ledger-table td { padding: .38rem .55rem; }
+.ledger-table thead th:nth-child(1) { width: 29%; }
+.ledger-table thead th:nth-child(2) { width: 10%; }
+.ledger-table thead th:nth-child(3) { width: 18%; }
+.ledger-table tbody th { font-weight: 650; }
+.ledger-batch-number, .ledger-mobile-label { display: block; color: var(--muted); font-size: .76rem; font-weight: 650; }
+.ledger-mobile-label { display: none; }
+.ledger-digest, .ledger-key bdi { font-family: var(--mono); font-size: .82rem; }
+.ledger-digest { word-break: break-all; }
+.ledger-file-list, .ledger-witnesses { margin: 0; padding-inline-start: 1.15rem; }
+.ledger-file-list, .ledger-witnesses, .ledger-finding > p { font-size: .87rem; }
+.ledger-size-note { color: var(--error); }
+.ledger-findings { display: grid; gap: .45rem; list-style: none; padding: 0; margin: 0; }
+.ledger-finding {
+  display: grid;
+  gap: .26rem;
+  min-inline-size: 0;
+  padding: .48rem .65rem;
+  border: 1px solid var(--line);
+  border-inline-start: .25rem solid var(--tone-ink);
+  border-radius: .36rem;
+}
+.ledger-finding-title { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: .65rem; row-gap: .2rem; }
+.ledger-finding-title h4 { color: var(--tone-ink); font-size: .95rem; }
+.ledger-downloads [aria-disabled='true'] { cursor: wait; }
+
+@media (min-width: 960px) {
+  .ledger-findings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ledger-findings > :only-child { grid-column: 1 / -1; }
+}
+
+@media (max-width: 620px) {
+  .ledger-table, .ledger-table tbody { display: block; }
+  .ledger-table thead { position: absolute; inset-inline-start: 0; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ledger-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: .35rem .5rem;
+    padding: .48rem .55rem;
+    border-block-end: 1px solid var(--line);
+  }
+  .ledger-table tbody tr > :is(th, td) { padding: 0; border: 0; }
+  .ledger-table tbody tr > :is(th, :last-child) { grid-column: 1 / -1; }
+  .ledger-mobile-label { display: block; }
+  .ledger-policy label { min-height: 32px; }
+}

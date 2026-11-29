@@ -42,6 +42,8 @@
 .verify-hashes > div { min-inline-size: 0; }
 .verify-hashes dt { color: var(--muted); font-weight: 650; }
 .verify-hashes code { display: block; font-family: var(--mono); overflow-wrap: anywhere; }
+.receipt-ledger { min-inline-size: 0; margin-block-start: .35rem; border-block-start: 1px solid var(--line); }
+.receipt-ledger > summary { padding: .75rem .25rem; color: var(--forest); font-weight: 700; cursor: pointer; }
 
 @media (max-width: 760px) {
   .verify-pickers, .verify-hashes { grid-template-columns: minmax(0, 1fr); }
