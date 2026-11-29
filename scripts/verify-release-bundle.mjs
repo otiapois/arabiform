@@ -87,12 +87,17 @@ function entrySize(html, route, manifest, chunksByFile) {
   const links = tags(html, 'link')
   const preloads = links.filter(tag => tag.get('rel') === 'modulepreload' || (tag.get('rel') === 'preload' && tag.get('as') === 'script'))
   const styles = links.filter(tag => tag.get('rel') === 'stylesheet')
-  if (landingDemos.has(route)) {
-    requireCheck(!scripts.length && !preloads.length && !styles.length, route + ' must be an entry-free landing shell')
+  for (const tag of styles) readFileSync(join(dist, localAsset(tag.get('href'), route, /^assets\/[\w.-]+\.css$/)))
+  if (landingDemos.has(route) && !scripts.length) {
+    requireCheck(!preloads.length, route + ' has script preloads without an entry')
     return { raw: 0, gzip: 0 }
   }
+  if (!landingDemos.has(route)) {
+    for (const marker of ['data-idle-queue', 'data-idle-exports']) {
+      requireCheck(tags(html, 'template').filter(tag => tag.has(marker)).length === 1, route + ' needs one ' + marker + ' template')
+    }
+  }
   requireCheck(scripts.some(tag => tag.get('type') === 'module'), route + ' needs a local entry script')
-  for (const tag of styles) readFileSync(join(dist, localAsset(tag.get('href'), route, /^assets\/[\w.-]+\.css$/)))
   const pending = [
     ...scripts.map(tag => localAsset(tag.get('src'), route, scriptPath)),
     ...preloads.map(tag => localAsset(tag.get('href'), route, scriptPath)),
@@ -252,7 +257,8 @@ function verifyRelease() {
     requireCheck(raw < 248_000 && gzip < 78_000, route + ' entry JS exceeds its budget: ' + raw + ' raw / ' + gzip + ' gzip bytes')
   }
   console.log('Verified seven routes, sitemap, response headers, notices and CI for ' + site.origin + (strict ? ' (strict origin)' : ''))
-  console.log('Entry-free landing shells: ' + [...landingDemos.keys()].map(mountedPath).join(', '))
+  const entryFree = sizes.filter(({ gzip }) => gzip === 0).map(({ route }) => mountedPath(route))
+  if (entryFree.length) console.log('Entry-free landing shells: ' + entryFree.join(', '))
   console.log('Largest entry JS: ' + Math.max(...sizes.map(size => size.raw)) + ' raw / ' +
     Math.max(...sizes.map(size => size.gzip)) + ' gzip bytes')
 }

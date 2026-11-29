@@ -24,12 +24,17 @@ if (import.meta.env.DEV && routePath === bidiPreflightPaths[locale]) {
     arabic,
     labels: JSON.parse(root.querySelector<HTMLScriptElement>('[data-workbench-labels]')!.text),
   };
+  const idlePanels = import.meta.env.DEV ? undefined : {
+    queue: root.querySelector<HTMLTemplateElement>('[data-idle-queue]')!.innerHTML,
+    exports: root.querySelector<HTMLTemplateElement>('[data-idle-exports]')!.innerHTML,
+  };
   createRoot(root).render(
     <App
       language={language}
       heading={route?.querySelector('h1')?.textContent?.trim()}
       summary={route?.querySelector('[data-route-summary]')?.textContent?.trim()}
       details={details ? { __html: details.innerHTML } : undefined}
+      idlePanels={idlePanels}
       initialPrepressDemo={routePath === workbenchPaths[locale] && location.hash === bidiPreflightDemoHash}
     />,
   );

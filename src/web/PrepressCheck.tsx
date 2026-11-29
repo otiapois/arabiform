@@ -48,7 +48,7 @@ export default function PrepressCheck({ desk, language, open, initialDemo, publi
   const copy = prepressCopy[locale];
   const dialog = useRef<HTMLDialogElement>(null);
   const close = useRef<HTMLButtonElement>(null);
-  const demoStarted = useRef(false);
+  const initialDemoSettled = useRef(false);
   const [tab, setTab] = useState<(typeof tabNames)[number]>('print');
   const [margin, setMargin] = useState(5);
   const [completed, setCompleted] = useState<Ready | { input: Inputs; error: true }>();
@@ -115,7 +115,7 @@ export default function PrepressCheck({ desk, language, open, initialDemo, publi
 
   const loadSample = useCallback(() => {
     if (!canLoadSample || !desk) return;
-    demoStarted.current = true;
+    initialDemoSettled.current = true;
     setSampleRequested(true);
     setApplication(undefined);
     // Start the audit imports while the Fill workbench opens the local fixture.
@@ -124,7 +124,7 @@ export default function PrepressCheck({ desk, language, open, initialDemo, publi
   }, [canLoadSample, desk]);
 
   useEffect(() => {
-    if (initialDemo && open && !demoStarted.current) loadSample();
+    if (initialDemo && open && !initialDemoSettled.current) loadSample();
   }, [initialDemo, open, loadSample]);
 
   useEffect(() => {
@@ -152,6 +152,7 @@ export default function PrepressCheck({ desk, language, open, initialDemo, publi
   }, [open]);
 
   function dismiss() {
+    initialDemoSettled.current = true;
     dialog.current?.close();
     onClose();
   }

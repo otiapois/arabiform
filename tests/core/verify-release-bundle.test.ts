@@ -28,6 +28,7 @@ function withBundle(site: string | undefined, check: (dist: string, verify: (arg
       'scripts/prerender.mjs', 'scripts/verify-release-bundle.mjs', 'LICENSE', 'THIRD_PARTY_NOTICES.md',
       'src/web/workbench-labels.json', 'src/core/ux/base-path.mjs',
       'src/web/bidi-preflight-route.ts', 'src/web/pages/BidiPreflightLandingShell.tsx', 'package.json', 'tsconfig.json',
+      'src/web/prerender-content.ts', 'src/web/labels.ts', 'src/web/QueuePanel.tsx', 'src/web/ExportPanel.tsx',
       'src/core/ux/guided-copy.json',
       'public/fonts/NotoNaskhArabic-OFL.txt', 'public/fonts/NotoSans-OFL.txt', '.github/workflows/ci.yml',
     ];
@@ -130,7 +131,7 @@ it('charges each transitive static and preloaded chunk once and defers dynamic c
   });
 }, 30_000);
 
-it('rejects broken reciprocal metadata, landing runtime entry, and missing guidance links', () => {
+it('rejects broken reciprocal metadata, unconfined landing assets, and missing guidance links', () => {
   const origin = 'https://release-check.invalid';
   withBundle(origin, (dist, verify) => {
     const page = join(dist, 'ar/arabic-pdf-bidi-preflight/index.html');
@@ -142,7 +143,12 @@ it('rejects broken reciprocal metadata, landing runtime entry, and missing guida
     checkMutation(html.replace('hreflang="x-default"', 'hreflang="en"'), 'unexpected hreflang');
     checkMutation(html.replace('lang="ar" dir="rtl"', 'lang="ar" dir="ltr"'), 'requires lang="ar" and dir="rtl"');
     checkMutation(html.replace('"applicationCategory":', '"aggregateRating":{},"applicationCategory":'), 'has JSON-LD ratings');
-    checkMutation(html.replace('</head>', '<script type="module" src="/assets/index-test.js"></script></head>'), 'entry-free landing shell');
+    checkMutation(html.replace('</head>', '<link rel="modulepreload" href="/assets/index-test.js"></head>'), 'script preloads without an entry');
+    checkMutation(html.replace('</head>', '<link rel="stylesheet" href="https://other.invalid/style.css"></head>'), 'has a non-local entry asset');
+    writeFileSync(join(dist, 'assets/local.css'), '');
+    writeFileSync(page, html.replace('</head>', '<link rel="stylesheet" href="/assets/local.css"></head>'));
+    const localStyle = verify(['--strict-origin', origin]);
+    expect(localStyle.status, localStyle.stderr).toBe(0);
     checkMutation(html.replace('/ar/pdf-mail-merge#bidi-preflight-demo', '/#bidi-preflight-demo'), 'one link to its workbench demo');
     writeFileSync(page, html);
     const guide = join(dist, 'ar/pdf-mail-merge/index.html');

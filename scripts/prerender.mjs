@@ -7,7 +7,8 @@ import { runnerImport } from 'vite'
 import { normalizeBasePath } from '../src/core/ux/base-path.mjs'
 
 const project = fileURLToPath(new URL('../', import.meta.url))
-const { module: { BidiPreflightLandingShell, bidiPreflightLandings } } = await runnerImport('/src/web/pages/BidiPreflightLandingShell.tsx', { root: project })
+const { module: { BidiPreflightLandingShell, bidiPreflightLandings, ExportPanelContent, QueuePanelContent, translator } } =
+  await runnerImport('/src/web/prerender-content.ts', { root: project })
 const base = normalizeBasePath(process.env.VITE_BASE)
 const mountedPath = (path) => base === '/' || path === '/' ? base + path.slice(1) : base + path.slice(1) + '/'
 const policy = "default-src 'self'; connect-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; worker-src 'self'; font-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'"
@@ -135,11 +136,7 @@ if (!['https:', 'http:'].includes(site.protocol) || site.href !== `${site.origin
   throw new Error('SITE_URL must be an HTTP(S) origin without a path, query, or fragment')
 }
 
-const [template, translations, guidedCopy] = await Promise.all([
-  readFile(join(dist, 'index.html'), 'utf8'),
-  readFile(join(project, 'src/web/workbench-labels.json'), 'utf8').then(JSON.parse),
-  readFile(join(project, 'src/core/ux/guided-copy.json'), 'utf8').then(JSON.parse),
-])
+const template = await readFile(join(dist, 'index.html'), 'utf8')
 const metaMarker = '<!-- ARABIFORM_META -->'
 const contentMarker = '<!-- ARABIFORM_CONTENT -->'
 const defaultLanguage = '<html lang="en" dir="ltr">'
@@ -203,17 +200,12 @@ function workbenchContent(route, lang) {
     `<dt>${escapeHtml(question)}</dt><dd>${escapeHtml(answer)}</dd>`).join('\n')
   const links = route.links.map(([path, label, language]) =>
     `<li><a href="${mountedPath(path)}"${language ? ` lang="${language}"` : ''}>${escapeHtml(label)}</a></li>`).join('\n')
-  const labels = {
-    ...translations[lang],
-    guided: {
-      ...translations[lang].guided,
-      idleAction: guidedCopy.idleAction[lang],
-      quickGoals: guidedCopy.quickGoals.map(({ mode, alternateMode, title, description }) => ({
-        mode, alternateMode, title: title[lang], description: description[lang],
-      })),
-    },
-  }
-  return `<script type="application/json" data-workbench-labels>${escapeScriptJson(labels)}</script>
+  const language = translator(lang === 'ar')
+  const queue = renderToStaticMarkup(createElement(QueuePanelContent, { language }))
+  const exports = renderToStaticMarkup(createElement(ExportPanelContent, { language }))
+  return `<script type="application/json" data-workbench-labels>${escapeScriptJson(language.labels)}</script>
+<template data-idle-queue>${queue}</template>
+<template data-idle-exports>${exports}</template>
 <section data-route-content>
   <h1>${escapeHtml(route.heading)}</h1>
   <p data-route-summary>${escapeHtml(route.summary)}</p>
