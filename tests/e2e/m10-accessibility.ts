@@ -35,7 +35,8 @@ export async function auditPage(page: Page, phase: 'idle' | 'dialog' | 'workbenc
 
   // Start in real keyboard modality before systematically focusing each available element.
   await page.keyboard.press('Tab');
-  const measures = await page.evaluate(() => {
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  const snapshot = await page.evaluateHandle(() => {
     const root = document.querySelector('dialog:modal') ?? document.body;
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 1;
@@ -98,11 +99,11 @@ export async function auditPage(page: Page, phase: 'idle' | 'dialog' | 'workbenc
 
     const cues: { element: string; ratio: number }[] = [];
     const rings: { element: string; ratio: number }[] = [];
-    const native: { index: number; type: string; background: number[] }[] = [];
+    const native: { control: HTMLInputElement; type: string; background: number[] }[] = [];
     const nativeStyles = new Set<string>();
     const selector = 'a[href],button,input,textarea,select,summary,[tabindex="0"]';
     const controls = Array.from(root.querySelectorAll<HTMLElement>(selector));
-    for (const [index, el] of controls.entries()) {
+    for (const el of controls) {
       if (!visible(el) || el.matches(':disabled,input[type=hidden]')) continue;
       const field = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
       const owner = el.closest<HTMLElement>('.file-action,.preset-picker,.batch-diff-dropzone') ?? el;
@@ -121,7 +122,7 @@ export async function auditPage(page: Page, phase: 'idle' | 'dialog' | 'workbenc
       }
       if (el instanceof HTMLInputElement && ['checkbox', 'radio', 'range'].includes(el.type)) {
         const key = [el.type, el.checked, ...outside, getComputedStyle(el).accentColor].join('/');
-        if (!nativeStyles.has(key)) { native.push({ index, type: el.type, background: outside }); nativeStyles.add(key); }
+        if (!nativeStyles.has(key)) { native.push({ control: el, type: el.type, background: outside }); nativeStyles.add(key); }
       } else {
         const hasBorder = parseFloat(style.borderTopWidth) > 0 && !['none', 'hidden'].includes(style.borderTopStyle);
         const boundary = Math.max(ratio(bg, outside), hasBorder ? ratio(paint(owner, style.borderTopColor), outside) : 1);
@@ -133,28 +134,38 @@ export async function auditPage(page: Page, phase: 'idle' | 'dialog' | 'workbenc
       const drawn = document.activeElement === el && parseFloat(ring.outlineWidth) >= 1 && !['none', 'hidden'].includes(ring.outlineStyle);
       rings.push({ element: id, ratio: drawn ? ratio(over(rgba(ring.outlineColor), outside), outside) : 0 });
     }
-    return { text, cues, rings, native, selector };
+    return { text, cues, rings, native };
   });
 
-  // Sample Edge's actual native checkbox/radio/slider paint, which does not expose its colors through computed CSS.
-  const samples: (typeof measures.native[number] & { png: string })[] = [];
-  const root = phase === 'dialog' ? page.getByRole('dialog') : page.locator('body');
-  for (const native of measures.native) {
-    const control = root.locator(measures.selector).nth(native.index);
-    await control.scrollIntoViewIfNeeded();
-    await page.evaluate(() => new Promise<void>(ready => requestAnimationFrame(() => requestAnimationFrame(() => ready()))));
-    const bytes = await control.screenshot({ animations: 'disabled' });
-    samples.push({ ...native, png: bytes.toString('base64') });
+  try {
+    const measures = await snapshot.evaluate(({ text, cues, rings, native }) => ({
+      text, cues, rings, native: native.map(({ type, background }) => ({ type, background })),
+    }));
+    // Capture Edge's native paint on the same input whose background was measured.
+    const samples: (typeof measures.native[number] & { png: string })[] = [];
+    for (const [index, native] of measures.native.entries()) {
+      const control = await snapshot.evaluateHandle(({ native }, index) => native[index]!.control, index);
+      try {
+        await control.scrollIntoViewIfNeeded();
+        await control.evaluate(() => new Promise<void>(ready => requestAnimationFrame(() => requestAnimationFrame(() => ready()))));
+        const bytes = await control.screenshot({ animations: 'disabled' });
+        samples.push({ ...native, png: bytes.toString('base64') });
+      } finally {
+        await control.dispose();
+      }
+    }
+    const nativeRatios: number[] = samples.length ? JSON.parse(execFileSync('python', ['tests/e2e/m10-native-contrast.py'], {
+      encoding: 'utf8', input: JSON.stringify(samples), windowsHide: true,
+    })) : [];
+    const results = { text: measures.text, cues: [...measures.cues, ...nativeRatios.map((ratio, i) => ({ element: samples[i]!.type, ratio }))], rings: measures.rings };
+    for (const [kind, values] of Object.entries(results)) {
+      const threshold = kind === 'text' ? 4.5 : 3;
+      expect(values.length, kind).toBeGreaterThan(0);
+      expect(values.filter(v => v.ratio < threshold), phase + ' ' + kind).toEqual([]);
+    }
+    return { landmarks, namedControlsAndRegions: named.length, politeLiveRegions: live.length,
+      measured: Object.fromEntries(Object.entries(results).map(([kind, values]) => [kind, { count: values.length, minimum: Math.min(...values.map(v => v.ratio)) }])) };
+  } finally {
+    await snapshot.dispose();
   }
-  const nativeRatios: number[] = samples.length ? JSON.parse(execFileSync('python', ['tests/e2e/m10-native-contrast.py'], {
-    encoding: 'utf8', input: JSON.stringify(samples), windowsHide: true,
-  })) : [];
-  const results = { text: measures.text, cues: [...measures.cues, ...nativeRatios.map((ratio, i) => ({ element: samples[i]!.type, ratio }))], rings: measures.rings };
-  for (const [kind, values] of Object.entries(results)) {
-    const threshold = kind === 'text' ? 4.5 : 3;
-    expect(values.length, kind).toBeGreaterThan(0);
-    expect(values.filter(v => v.ratio < threshold), phase + ' ' + kind).toEqual([]);
-  }
-  return { landmarks, namedControlsAndRegions: named.length, politeLiveRegions: live.length,
-    measured: Object.fromEntries(Object.entries(results).map(([kind, values]) => [kind, { count: values.length, minimum: Math.min(...values.map(v => v.ratio)) }])) };
 }
