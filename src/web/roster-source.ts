@@ -13,6 +13,7 @@ import { errorCode } from './resources';
 type ActiveSheet = { sheetName?: string; sheet?: RosterSheet; sheetError?: string };
 type Cells = Pick<BatchDraft, 'edits' | 'hygiene'>;
 export type CellState = Cells & { undo?: Cells; undoExpired?: boolean; revision: number };
+export type CellCorrection = Pick<HygienePreview['changes'][number], 'rowIndex' | 'column' | 'after'>;
 
 export type RosterSource = ActiveSheet & {
   name: string;
@@ -26,6 +27,16 @@ export type RosterSource = ActiveSheet & {
   explicitSheet?: boolean;
   remapMissing?: boolean;
 };
+
+function mergeCellEdits(current: Cells['edits'], changes: readonly CellCorrection[], ordinaryPositions?: readonly number[]) {
+  const edits = { ...current };
+  for (const { rowIndex: index, column, after } of changes) {
+    const rowIndex = ordinaryPositions?.[index] ?? index;
+    if (edits[rowIndex] === current[rowIndex]) edits[rowIndex] = { ...current[rowIndex] };
+    Object.defineProperty(edits[rowIndex], column, { value: after, enumerable: true, writable: true, configurable: true });
+  }
+  return edits;
+}
 
 export const rosterViews = {
   planGroupedOutput,
@@ -54,13 +65,14 @@ export const rosterViews = {
     else delete edits[row];
     return { ...current, edits, undo: undefined, undoExpired: current.undoExpired || Boolean(current.undo) };
   },
+  editCells(current: CellState, changes: readonly CellCorrection[], ordinaryPositions?: readonly number[]): CellState {
+    return {
+      ...current, edits: mergeCellEdits(current.edits, changes, ordinaryPositions),
+      undo: undefined, undoExpired: current.undoExpired || Boolean(current.undo), revision: current.revision + 1,
+    };
+  },
   applyHygiene(current: CellState, operation: HygieneOperation, preview: HygienePreview, ordinaryPositions?: readonly number[]): CellState {
-    const edits = { ...current.edits };
-    for (const { rowIndex: index, column, after } of preview.changes) {
-      const rowIndex = ordinaryPositions?.[index] ?? index;
-      if (edits[rowIndex] === current.edits[rowIndex]) edits[rowIndex] = { ...current.edits[rowIndex] };
-      Object.defineProperty(edits[rowIndex], column, { value: after, enumerable: true, writable: true, configurable: true });
-    }
+    const edits = mergeCellEdits(current.edits, preview.changes, ordinaryPositions);
     const { affectedRows, affectedCells } = preview;
     return {
       edits, hygiene: [...current.hygiene, { operation, affectedRows, affectedCells }],

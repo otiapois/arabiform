@@ -1,4 +1,5 @@
 import { Fragment, lazy, Suspense, useId, useState, useSyncExternalStore } from 'react';
+import type { PrepressAudit } from '../core/prepress/inspector';
 import { Diagnostics } from './Diagnostics';
 import PdfPreview from './PdfPreview';
 import { activeFillLabels } from './active-fill-labels';
@@ -46,10 +47,11 @@ const ar: typeof en = {
 
 type Desk = ReturnType<typeof useWorkbench>;
 
-export default function WorkbenchPreview({ template, desk, language }: {
+export default function WorkbenchPreview({ template, desk, language, prepressPages }: {
   template: NonNullable<Desk['template']>;
   desk: Desk;
   language: ReturnType<typeof translator>;
+  prepressPages?: PrepressAudit['pages'];
 }) {
   const { arabic, labels } = language;
   const pageFirst = useSyncExternalStore(watchPreviewWidth, () => narrowPreview.matches);
@@ -75,7 +77,7 @@ export default function WorkbenchPreview({ template, desk, language }: {
       minSize={desk.minFontSize} unavailable={status === 'pass' && desk.previewError} language={language}
       allowGrayscaleProof
       fieldSelection={desk.fieldSelection} onWidgetSelect={desk.selectWidget}
-      requestedPage={desk.previewPage} onPageChange={desk.setPreviewPage} />
+      requestedPage={desk.previewPage} onPageChange={desk.setPreviewPage} prepressPages={prepressPages} />
   );
   const review = (
     <Fragment key="review">

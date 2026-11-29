@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
-import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import type { PageViewport, PDFDocumentProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import type { PrepressAudit } from '../core/prepress/inspector';
 import { PRINT_MARGIN_THRESHOLD_PT } from '../core/pdf/margin-preflight';
 import type { getWidgetOverlays } from '../core/pdf/widget-overlays';
 import { diagnosticText } from './Diagnostics';
@@ -59,6 +60,8 @@ type PreviewProps = {
   compact?: boolean;
   pageFirst?: boolean;
   allowGrayscaleProof?: boolean;
+  fitToBed?: boolean;
+  prepressPages?: PrepressAudit['pages'];
 };
 
 type Position = {
@@ -73,7 +76,7 @@ type Position = {
 
 export default function PdfPreview({
   bytes, fields, overlays, diagnostics, minSize, unavailable, language, requestedPage, onPageChange, fieldSelection, onWidgetSelect,
-  canvasLabel, compact = false, pageFirst = false, allowGrayscaleProof = false,
+  canvasLabel, compact = false, pageFirst = false, allowGrayscaleProof = false, fitToBed = false, prepressPages,
 }: PreviewProps) {
   const { arabic, labels } = language;
   const copy = arabic ? ar : en;
@@ -86,6 +89,7 @@ export default function PdfPreview({
     diagnostics?: RowResult['diagnostics'];
     complete: boolean;
     ratio?: number;
+    viewport?: PageViewport;
     marginInset?: string;
     positions?: Position[];
   }>();
@@ -106,6 +110,7 @@ export default function PdfPreview({
     && rendered.diagnostics === diagnostics ? rendered : undefined;
   const failed = unavailable || (bytes && loaded?.bytes === bytes && !pdf) || (raster && !raster.complete);
   const pageWidgets = raster?.complete && onWidgetSelect ? overlays.filter(({ pageNumber }) => pageNumber === page) : [];
+  const prepressPage = prepressPages?.[page - 1];
   const firstHighlight = pageWidgets.find(({ fieldName }) => fieldName === fieldSelection?.fieldName);
   const issueTitles = new Map(raster?.positions?.map(({ key, issues }) =>
     [key, issues.map((issue) => diagnosticText(issue, minSize, language)).join(' · ')]));
@@ -178,7 +183,9 @@ export default function PdfPreview({
       const docPage = await document.getPage(page);
       if (!active) return;
       const base = docPage.getViewport({ scale: 1 });
-      const viewport = docPage.getViewport({ scale: typeof size === 'number' ? size / base.width : Number(size) * 96 / 72 });
+      const maxHeight = fitToBed && frame.current ? parseFloat(getComputedStyle(frame.current).maxHeight) - 16 : Infinity;
+      const scale = typeof size === 'number' ? Math.min(size / base.width, maxHeight / base.height) : Number(size) * 96 / 72;
+      const viewport = docPage.getViewport({ scale });
       const outputScale = Math.min(2, Math.max(1, window.devicePixelRatio || 1), 4096 / Math.max(viewport.width, viewport.height));
       element.width = Math.ceil(viewport.width * outputScale);
       element.height = Math.ceil(viewport.height * outputScale);
@@ -216,7 +223,7 @@ export default function PdfPreview({
       const marginInset = Math.min(base.width, base.height) > margin * 2
         ? `${100 * margin / base.height}% ${100 * margin / base.width}%` : '0';
       setRendered({ pdf: document, page, size, width: viewport.width, diagnostics, complete: true,
-        ratio: viewport.width / viewport.height, positions, marginInset });
+        ratio: viewport.width / viewport.height, viewport, positions, marginInset });
     }
 
     void draw(pdf, target).catch(() => {
@@ -226,7 +233,7 @@ export default function PdfPreview({
       active = false;
       task?.cancel();
     };
-  }, [pdf, page, size, fields, diagnostics]);
+  }, [pdf, page, size, fields, diagnostics, fitToBed]);
 
   const controls = (
     <Fragment key="controls">
@@ -299,6 +306,24 @@ export default function PdfPreview({
         {marginGuide && raster?.marginInset && (
           <span className="margin-guide" style={{ inset: raster.marginInset }} aria-hidden="true" data-testid="margin-guide"
             data-inset-pt={PRINT_MARGIN_THRESHOLD_PT} data-all-margin={raster.marginInset === '0' || undefined} />
+        )}
+        {prepressPage && raster?.viewport && (
+          <div className="prepress-guide-layer" data-testid="prepress-guide-layer" data-page={page}
+            data-rotation={prepressPage.rotation} aria-hidden="true">
+            {Object.entries({ trim: prepressPage.boxes.trim, bleed: prepressPage.boxes.bleed, safe: prepressPage.safeZone }).map(([name, box]) => {
+              if (!box) return null;
+              const viewport = raster.viewport!;
+              const [x0, y0, x1, y1] = box.pdf;
+              const [left = 0, top = 0] = viewport.convertToViewportPoint(x0, y0);
+              const [right = 0, bottom = 0] = viewport.convertToViewportPoint(x1, y1);
+              return <span className="prepress-guide" data-guide={name} key={name} style={{
+                left: Math.min(left, right) / viewport.width * 100 + '%',
+                top: Math.min(top, bottom) / viewport.height * 100 + '%',
+                width: Math.abs(right - left) / viewport.width * 100 + '%',
+                height: Math.abs(bottom - top) / viewport.height * 100 + '%',
+              }} />;
+            })}
+          </div>
         )}
         {raster?.positions?.map(({ key, field, left, top, width, height }) => (
           <span

@@ -32,6 +32,10 @@ type LoadedSample = {
 };
 
 export async function loadSampleWorkflow(workflow: FillSample, openedAt: Date, locale: 'en' | 'ar'): Promise<LoadedSample> {
+  if (workflow === 'prepress') {
+    const { loadPrepressDemo } = await import('./prepress-demo');
+    return loadPrepressDemo(openedAt, locale);
+  }
   if (workflow === 'lookup') {
     const { loadLookupDemo } = await import('./lookup-demo');
     return loadLookupDemo(openedAt, locale);

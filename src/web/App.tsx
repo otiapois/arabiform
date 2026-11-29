@@ -5,6 +5,7 @@ import { GuidedProgress, QuickStart, SourceHelp } from './GuidedStart';
 import { fillLabel, type translator } from './labels';
 import { QueuePanel } from './QueuePanel';
 import { saveDownload } from './resources';
+import type { PrepressAudit } from '../core/prepress/inspector';
 import type { FlatSource, MigratedTemplate } from './fill-template-source';
 import type { useWorkbench } from './useWorkbench';
 import { DEFAULT_FILENAME, sampleWorkflows } from './workbench-defaults';
@@ -15,6 +16,7 @@ const DeferredFillView = lazy(() => import('./DeferredFillView'));
 const LocalCliCommand = lazy(() => import('./LocalCliCommand'));
 const LookupJoinDrawer = lazy(() => import('./LookupJoinDrawer'));
 const PdfExtractor = lazy(() => import('./PdfExtractor'));
+const PrepressCheck = lazy(() => import('./PrepressCheck'));
 const ShortcutsDialog = lazy(() => import('./ShortcutsDialog'));
 const UtilityModes = lazy(() => import('./UtilityModes'));
 const WorkbenchRuntime = lazy(() => import('./WorkbenchRuntime'));
@@ -63,6 +65,8 @@ export function App({ language, heading, summary, details }: AppProps) {
   const [characterKeys, setCharacterKeys] = useState(true);
   const [cliOpen, setCliOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const [prepressOpen, setPrepressOpen] = useState<boolean>();
+  const [prepressAudit, setPrepressAudit] = useState<PrepressAudit>();
   const [rulesOpen, setRulesOpen] = useState(false);
   const [lookupOpen, setLookupOpen] = useState(false);
   const [validationOpen, setValidationOpen] = useState(false);
@@ -177,8 +181,20 @@ export function App({ language, heading, summary, details }: AppProps) {
             <button type="button" className="button primary sample-button" hidden={!fillMode} disabled={desk?.busy.pdf && desk.busy.roster} onClick={() => withDesk((current) => void current.loadSample())}>
               {labels.trySample}
             </button>
+            <button type="button" id="check-before-export" className="button secondary prepress-trigger" hidden={!fillMode}
+              aria-haspopup="dialog" aria-expanded={prepressOpen === true} data-severity={prepressAudit?.severity}
+              aria-description={prepressAudit && (prepressAudit.severity === 'RED' ? (arabic ? 'تحتاج إلى إصلاح' : 'Needs attention')
+                : prepressAudit.severity === 'YELLOW' ? (arabic ? 'تحتاج إلى مراجعة' : 'Review') : arabic ? 'سليمة' : 'Looks good')}
+              onClick={() => { setStarted(true); setPrepressOpen(true); }}>
+              <span aria-hidden="true" className="prepress-light" />
+              {arabic ? 'افحص قبل التصدير' : 'Check Before Export'}
+            </button>
           </div>
         </section>
+        {prepressOpen !== undefined && <Suspense>
+          <PrepressCheck desk={desk} language={language} open={prepressOpen} publish={setPrepressAudit}
+            onClose={() => { setPrepressOpen(false); document.getElementById('check-before-export')?.focus(); }} />
+        </Suspense>}
 
         <div id="workbench" tabIndex={-1}>
           <QuickStart language={language} mode={mode} open={openGoal} />
@@ -260,7 +276,7 @@ export function App({ language, heading, summary, details }: AppProps) {
                       <h2 className="preview-heading" id="preview-heading">{labels.preview}</h2>
                       <div className="preview-bed"><p className="preview-message" role="status">{labels.previewBusy}</p></div>
                     </>}>
-                      <DeferredFillView view="WorkbenchPreview" template={desk.template} desk={desk} language={language} />
+                      <DeferredFillView view="WorkbenchPreview" template={desk.template} desk={desk} language={language} prepressPages={prepressAudit?.pages} />
                     </Suspense>
                   )
                   : (

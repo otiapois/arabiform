@@ -1,0 +1,164 @@
+.prepress-dialog {
+  --trim: #165b9c;
+  --bleed: #a34f08;
+  --safe: #16724c;
+  inline-size: min(62rem, calc(100% - 2rem));
+  max-block-size: calc(100dvh - 2rem);
+  padding: 0;
+  margin: auto;
+  overflow: hidden;
+  border: 1px solid var(--control-line);
+  border-radius: .85rem;
+  box-shadow: 0 1.3rem 4rem #182e2252;
+  background: var(--surface);
+  color: var(--ink);
+}
+.prepress-dialog[open] { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.prepress-dialog::backdrop { background: #202a247a; }
+.prepress-head { padding: 1.15rem 1.25rem .8rem; background: #f0f4ec; }
+.prepress-head header { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.prepress-head h2 { font: 500 clamp(1.42rem, 4vw, 2rem)/1.04 var(--editorial); }
+[dir="rtl"] .prepress-head h2 { line-height: 1.25; }
+.prepress-head .button { min-height: 2.15rem; padding: .35rem .63rem; }
+.prepress-status {
+  display: inline-flex;
+  align-items: center;
+  gap: .42rem;
+  margin-block-start: .5rem;
+  padding: .2rem .53rem;
+  border-radius: 1rem;
+  font-size: .82rem;
+  font-weight: 690;
+  background: var(--green-soft);
+  color: var(--forest);
+}
+.prepress-status[data-severity="RED"] { background: var(--error-soft); color: var(--error); }
+.prepress-status[data-severity="YELLOW"] { background: var(--amber-soft); color: var(--amber); }
+.prepress-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .3rem;
+  border-block-end: 1px solid var(--line);
+  padding: .45rem 1.25rem 0;
+}
+.prepress-tabs button {
+  min-block-size: 2.55rem;
+  padding: .32rem .45rem;
+  border: 1px solid var(--control-line);
+  border-radius: .48rem .48rem 0 0;
+  color: var(--forest);
+  background: var(--surface);
+  font-weight: 680;
+}
+.prepress-tabs button[aria-selected="true"] { background: var(--forest); color: #fff; border-color: var(--forest); }
+.prepress-body {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: .9rem 1.25rem;
+  display: grid;
+  align-content: start;
+  gap: .85rem;
+}
+.prepress-sample, .prepress-footer, .prepress-fix {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem .7rem;
+}
+.prepress-dialog .button { white-space: normal; line-height: 1.25; }
+.prepress-sample .button { text-align: start; }
+.prepress-print-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: .9rem; }
+.prepress-paper {
+  align-self: start;
+  min-inline-size: 0;
+  border: 1px solid var(--line);
+  border-radius: .65rem;
+  overflow: hidden;
+  background: #eff2e9;
+}
+.prepress-paper .preview-toolbar { justify-content: center; padding: .4rem; background: var(--surface); }
+.prepress-paper .preview-bed { min-block-size: 12rem; max-block-size: 28rem; padding-block: .42rem; }
+.prepress-paper .preview-page-rail { padding: .3rem .45rem; }
+.prepress-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .27rem .75rem;
+  list-style: none;
+  margin: 0;
+  padding: .55rem .65rem;
+  font-size: .79rem;
+}
+.prepress-legend li { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
+.prepress-legend li::before { content: ''; border-block-start: 2px dashed var(--guide); inline-size: 1.05rem; }
+.prepress-guide-layer {
+  overflow: hidden;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.prepress-guide-layer, .prepress-legend { --trim: #165b9c; --bleed: #a34f08; --safe: #16724c; }
+[data-guide="trim"] { --guide: var(--trim); }
+[data-guide="bleed"] { --guide: var(--bleed); }
+[data-guide="safe"] { --guide: var(--safe); }
+.prepress-guide { position: absolute; border: 2px dashed var(--guide); }
+.prepress-print-details { display: grid; align-content: start; gap: .58rem; min-inline-size: 0; }
+.prepress-print-details label { display: flex; flex-wrap: wrap; align-items: center; gap: .42rem .7rem; font-weight: 680; }
+.prepress-margin-value { display: inline-flex; align-items: center; gap: .3rem; }
+.prepress-print-details input {
+  inline-size: 4.25rem;
+  min-block-size: 2rem;
+  padding: .23rem .38rem;
+  border: 1px solid var(--control-line);
+  border-radius: .3rem;
+  background: var(--surface);
+}
+.prepress-fonts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .55rem;
+}
+.prepress-fonts > div { padding: .45rem .6rem; border: 1px solid var(--line); border-radius: .45rem; background: #f2f4ee; }
+.prepress-fonts dt, .prepress-findings small { color: var(--muted); }
+.prepress-fonts dd { font-weight: 680; }
+.prepress-findings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .45rem;
+  margin: .55rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.prepress-print-details .prepress-findings { grid-template-columns: minmax(0, 1fr); margin: 0; }
+.prepress-findings li {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  display: grid;
+  align-content: start;
+  gap: .16rem;
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid #a85f28;
+  border-radius: .4rem;
+  padding: .4rem .58rem;
+  font-size: .91rem;
+}
+.prepress-findings li[data-severity="RED"] { border-inline-start-color: var(--error); }
+.prepress-findings li[data-severity="GREEN"] { border-inline-start-color: var(--forest); }
+.prepress-location, .prepress-deficit { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .64rem; }
+.prepress-location { color: var(--forest); font-size: .78rem; }
+.prepress-deficit { color: var(--error); font-weight: 670; }
+.prepress-change { background: var(--green-soft); border-radius: .4rem; padding: .42rem .6rem; margin-block-start: .55rem; }
+.prepress-footer { padding: .72rem 1.25rem; border-block-start: 1px solid var(--line); background: #f0f4ec; }
+.prepress-footer .button { min-block-size: 2.2rem; padding: .35rem .56rem; column-gap: .28rem; font-size: .85rem; }
+
+@media (max-width: 670px) {
+  .prepress-dialog { inline-size: calc(100% - 1rem); max-block-size: calc(100dvh - 1rem); }
+  .prepress-head, .prepress-body, .prepress-tabs, .prepress-footer { padding-inline: .66rem; }
+  .prepress-head { padding-block: .75rem .54rem; }
+  .prepress-status { margin-block-start: .28rem; }
+  .prepress-body { padding-block: .65rem; gap: .5rem; }
+  .prepress-print-grid, .prepress-findings { grid-template-columns: minmax(0, 1fr); gap: .55rem; }
+  .prepress-paper .preview-bed { max-block-size: 16.5rem; }
+  .prepress-footer { gap: .32rem; padding-block: .48rem; }
+  .prepress-footer .button { flex: 1 1 7rem; }
+}

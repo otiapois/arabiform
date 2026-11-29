@@ -23,7 +23,7 @@ import type { BatchPublication } from './BatchSession';
 import type { FillTemplate, FlatSource, MigratedTemplate } from './fill-template-source';
 import type { FontMode, restorePresetSettings } from './presets';
 import { errorCode, saveDownload } from './resources';
-import type { CellState, RosterSource } from './roster-source';
+import type { CellCorrection, CellState, RosterSource } from './roster-source';
 import type { LoadedLookup, LookupAttachment } from './lookup-source';
 import type { planReviewOutput } from './RedactedReview';
 import { DEFAULT_FILENAME, samplePatterns, type SampleWorkflow } from './workbench-defaults';
@@ -40,7 +40,7 @@ const emptyRules: ConditionalFieldRule[] = [];
 const emptySchema: RosterSchemaRule[] = [];
 const noop = () => undefined;
 const idleRenderRecord = async () => undefined;
-export type FillSample = SampleWorkflow | 'conditional' | 'payroll' | 'lookup';
+export type FillSample = SampleWorkflow | 'conditional' | 'payroll' | 'lookup' | 'prepress';
 
 type CustomFont = { status: 'loading' } | { status: 'invalid'; maxMiB?: number } | {
   status: 'ready'; family: string; bytes: Uint8Array;
@@ -228,6 +228,7 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
   const warningRows = useMemo(() => rows.filter((row) => row.warnings.length > 0).length, [rows]);
   const firstFlaggedPage = job?.results?.[selected]?.pageNumbers[0];
   const previewPage = requestedPage ?? firstFlaggedPage ?? 1;
+  const draftRevision = request.current.draft;
 
   function focusMappingField(fieldName: string, page?: number) {
     setFieldSelection((current) => current?.fieldName === fieldName && current.widgetIndex === undefined ? current : { fieldName });
@@ -331,6 +332,7 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
   }
 
   async function loadSample(workflow?: FillSample) {
+    if (workflow === 'prepress' && (template || roster || flatSource || busy.pdf || busy.roster || request.current.draft !== draftRevision)) return;
     const selectedSample = workflow ?? 'workshop';
     const pdfId = ++request.current.pdf;
     const rosterId = ++request.current.roster;
@@ -348,7 +350,9 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
       setCustomFont(undefined);
       setMinFontSize(8);
       setFont('auto');
-      if (workflow !== 'payroll' && workflow !== 'lookup') setPattern(samplePatterns[workflow === 'conditional' ? 'clinic' : workflow]);
+      if (workflow !== 'payroll' && workflow !== 'lookup') {
+        setPattern(workflow === 'prepress' ? DEFAULT_FILENAME : samplePatterns[workflow === 'conditional' ? 'clinic' : workflow]);
+      }
       setFlattenZip(false);
       setColorMode('color');
       setGroupByColumn(null);
@@ -494,6 +498,13 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
     if (!roster?.sheet?.headers.includes(column)) return;
     recheck();
     setCellState((current) => roster.views.editCell(current, ordinaryPositions?.[row] ?? row, column, value));
+  }
+
+  function applyPrepressChanges(changes: readonly CellCorrection[]) {
+    if (!roster || !changes.length || request.current.draft !== draftRevision || exportLocked()) return false;
+    recheck();
+    setCellState((current) => current === cellState ? roster.views.editCells(current, changes, ordinaryPositions) : current);
+    return true;
   }
 
   function restoreRowEdit(row: number, original: Record<string, string> | undefined) {
@@ -657,7 +668,7 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
     conditionalRules, changeConditionalRules, conditionalSaveBlocked, schemaRules, changeSchemaRules,
     virtualMappings, virtualTemplateBlocked, changeVirtualMapping, fieldSelection, focusMappingField, selectWidget,
     sourceRevision: `${request.current.roster}:${roster?.sheetName ?? ''}`,
-    cellRevision, edits, hygiene, canUndoHygiene: Boolean(undo), undoExpired, applyHygiene, undoHygiene,
+    cellRevision, edits, hygiene, canUndoHygiene: Boolean(undo), undoExpired, applyHygiene, undoHygiene, applyPrepressChanges,
     presetInputs, beginDraft, restoreDraft,
     hasMapping, selected, selectRow, previewPage, setPreviewPage: setRequestedPage, filter, setFilter,
     rowSelection, changeRowSelection: changeOutput(setRowSelection, false),
