@@ -221,7 +221,7 @@ The Arabic font path uses local HarfBuzz shaping for the tashkeel check. It comp
 
 ## Custody Manifest
 
-`src/core/audit/custody.ts` calculates SHA-256 locally. The receipt uses `version: 1`, `templateSha256`, and `rosterSha256`. Workbench receipts add `exportScope` (`'all-ready'` or `'selected-subset'`) and `selectedRowNumbers`, the original 1-based positions of the passing rows in scope, in roster order. The source hashes cover the exact bytes of the original PDF and original CSV or XLSX file, including the full workbook for XLSX. With the worksheet opened by default, the existing v1 fields apply and the workbook hash plus the first-visible rule identify the worksheet. After an explicit tab switch, add `sheetName` with the exact active worksheet name even if the operator returns to the first visible tab. CSV uses the existing v1 fields.
+`src/core/audit/custody.ts` calculates SHA-256 locally. Single-template receipts carry `version`, `templateSha256`, and `rosterSha256`. Version 1 can describe one set of individual ZIP outputs or grouped or merged outputs. The v2 CLI `fill` receipt records editable and flattened ZIP outputs in `entries` and `flattenedEntries` alongside the merged digest. When receipts carry `exportScope` (`'all-ready'` or `'selected-subset'`), `selectedRowNumbers` holds the original 1-based positions of the passing rows in scope, in roster order. The source hashes cover the exact bytes of the original PDF and original CSV or XLSX file, including the full workbook for XLSX. With the worksheet opened by default, workbench receipts use the workbook hash plus the first-visible rule to identify the worksheet. After an explicit tab switch, add `sheetName` with the exact active worksheet name even if the operator returns to the first visible tab.
 
 An active lookup join adds `lookupTableSha256` for the exact lookup file bytes and `lookupJoin` for the key columns, options and unmatched count. It records `sheetName` and `lookupSheetName` for the respective Excel inputs, including default visible worksheet selections. `rosterSha256` identifies the original primary file. The print-shop certificate carries both hashes and exact worksheet names for the same print job. [Lookup join rules](roster-mapper.md#relational-lookup-join)
 
@@ -233,7 +233,7 @@ Optionally record `qrRecords` as `{ rowNumber, payload }` entries in the v1 rece
 
 ## Offline Receipt Verification
 
-`src/core/custody/verify.ts` reads local unsigned v1 batch manifests. Earlier receipts with output hashes still provide byte comparisons. A source-only receipt supplies no evidence of an exported file. PDF verification hashes the submitted bytes and looks for the full digest among relevant `entries`, `mergedPdfSha256`, and split `groups`. An exact grouped path identifies one member. The standard merged file is `arabiform-merged.pdf`. A bare filename can have multiple candidate digests when groups share that name. A renamed file with an unrecognized name can match an issued output by digest.
+`src/core/custody/verify.ts` reads local unsigned v1 and v2 batch manifests. Earlier receipts with output hashes still provide byte comparisons. A source-only receipt supplies no evidence of an exported file. PDF verification hashes the submitted bytes and looks for the full digest among relevant `entries`, `flattenedEntries`, `mergedPdfSha256`, and split `groups`. An exact archive path identifies the member within its output variant when that variant is known. The standard merged file is `arabiform-merged.pdf`. A bare filename can have multiple candidate digests when groups or variants share that name. A renamed file with an unrecognized name can match a recorded output by digest.
 
 | Verdict | Meaning relative to the supplied receipt |
 | --- | --- |
@@ -243,6 +243,34 @@ Optionally record `qrRecords` as `{ rowNumber, payload }` entries in the v1 rece
 | `UNMATCHED_UNKNOWN` | The receipt identifies no applicable matching PDF output or QR record. |
 
 QR verification covers record membership only. Use the PDF input for a byte comparison. The receipt is unsigned, so both results rely on the supplied manifest. Issuer authenticity requires separate evidence.
+
+## Cross-batch custody ledger consolidation
+
+`src/core/custody/consolidator.ts` exposes `consolidateCustodyLedgers` to the browser and CLI. It accepts 2–12 named manifest byte arrays and optional `requireSingleTemplate` and `strictCollisions` policies. The limits are 4 MiB per manifest, 24 MiB across inputs, and 25,000 logical records. Supported inputs are single-template ArabiForm custody manifests, versions 1 and 2. Separate packet, statement, and extraction receipts use their own schemas.
+
+- Validate UTF-8 JSON, the receipt schema, SHA-256 fields, output references, and consistency between declared row membership and output arrays. A repeated input digest compares the exact manifest bytes. Changes in whitespace or byte order mark can change that digest.
+- Keep one register row per logical batch record. In v2, pair the editable and flattened entries by their position and require matching filenames and archive paths. Count the pair once and retain both variant digests. A v1 receipt can supply one set of individual PDF entries, with an explicit variant for an attachment receipt. Per-batch record positions are 1-based and distinct from original roster row numbers, which are carried through when available. Records witnessed in different batches remain in their respective batches, including when their filenames or digests collide.
+- Use the source row list in a valid grouped or combined receipt to identify the recorded members. Aggregate filenames and digests describe the combined PDF. Individual PDF names and hashes are unavailable when the manifest only supplies aggregate outputs. A receipt without enough information to identify its records is blocked.
+
+| Issue | What the check finds | Default |
+| --- | --- | --- |
+| `DUPLICATE_BATCH_DIGEST` | More than one input has the same manifest SHA-256. | Hold all exports. |
+| `CROSS_BATCH_RECORD_COLLISION` | Per-record PDF digests, normalized basenames, or numeric filename stems agree across distinct batches. | Report the collision. Hold all exports under `strictCollisions`. |
+| `TEMPLATE_HASH_DRIFT` | The source template SHA-256 digests differ. | Report the template differences. Hold all exports under `requireSingleTemplate`. |
+| `REDACTED_BATCH_MIXED` | Batches tagged `redactedReview: true` appear alongside unredacted batches. | Report the mix and retain each batch's mask status. |
+
+Collision references identify the batches and their record positions, with original roster rows and archive paths when supplied. Filename comparisons use the basename with Unicode NFKC normalization and uppercase conversion. The serial check uses a whole numeric filename stem, matching Arabic-Indic, Persian, and Western digits by their ASCII-digit equivalents while retaining the source text and leading zeros in the register. Arbitrary roster column IDs and compound names require independent comparison. Missing, malformed, or inconsistent receipt evidence, such as different byte lengths recorded for one digest, holds the export independent of both policy options.
+
+`buildLedgerArtifacts` in `src/core/custody/ledger-exports.ts` builds the four exports for an accepted consolidation.
+
+| File | Contents |
+| --- | --- |
+| `master-custody-index.pdf` | Bilingual English and Arabic summary with batch names, template fingerprints, record counts, findings, and an unsigned notice. |
+| `master-custody-register.csv` | Record register in UTF-8 with BOM, with formula-like cells neutralized. |
+| `master-custody-register.xlsx` | The record register in Excel with identifiers written as text, including leading zeros. |
+| `master-custody-audit.json` | Batch metadata, records, policies, issues, unsigned notice, and SHA-256 hashes and byte lengths for each input manifest and the PDF, CSV, and XLSX. Keep an independently obtained digest of the audit itself if you need to check its bytes later. |
+
+The consolidator checks the submitted manifests for structural consistency and cross-batch signals. A SHA-256 comparison checks actual file bytes only when the expected digest comes from a trusted source. Establishing issuer identity or detecting coordinated changes that leave the receipt internally consistent requires independent evidence. [Browser entry](web-preview-seo.md#consolidate-batches) · [Offline CLI](cli-automation.md#ledger-consolidation-walkthrough)
 
 ## Bulk Filled PDF Extraction
 

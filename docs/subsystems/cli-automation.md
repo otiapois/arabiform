@@ -354,6 +354,25 @@ Without `--strict-prepress`, a completed inspection exits `0` even with findings
 
 يخرج الفحص المكتمل بالرمز `0` افتراضيًا حتى عند وجود ملاحظات. مع `--strict-prepress`، تؤدي أي ملاحظة حمراء أو صفراء متبقية بعد التنظيف الاختياري إلى الرمز `2` مع حفظ التقارير. إذا رُفض PDF، يخرج الفحص بالرمز `2` مع تقرير التدقيق، ولا يحفظ نسخة بيانات منظّفة. يعني الرمز `1` خطأً في الوسائط أو في قراءة الملفات أو كتابتها. يُستخدم `fill` لإنشاء ملفات PDF، ويطبّق `fill --strict` شرط اجتياز الصفوف لفحص التعبئة. [قواعد الفحص والتنظيف](pdf-engine.md#dual-preflight-inspector)
 
+## Ledger consolidation walkthrough
+
+Use saved ArabiForm single-template custody manifests (v1 or v2). In this example the two batch receipts have distinct local names. Substitute the paths to your exports.
+
+```sh
+npm run arabiform-cli -- --mode merge-ledgers \
+  --manifest ./batches/cohort-a-custody.json \
+  --manifest ./batches/cohort-b-custody.json \
+  --out-dir ./arabiform-demo/master-ledger
+```
+
+Supply two to twelve `--manifest` arguments. The command displays each manifest's basename along with its batch position and SHA-256. The position and digest help distinguish receipts saved under the same default filename. Add `--require-single-template` to hold on different template hashes and `--strict-collisions` to hold on matching cross-batch record keys. Repeat the command with both flags to enforce both policies. Without those flags, a completed consolidation can include both findings. Mixing redacted review batches with unredacted batches produces a finding in either mode.
+
+Exit `0` returns `status: 'ready'` with the batch and record totals and any findings, and writes all four files. Read `issues` even when the exit code is `0`. An invalid batch count, malformed or inconsistent manifest, repeated input manifest, or policy failure exits `2` with diagnostics and no master files written. A missing flag value or file I/O error exits `1`. [Manifest limits, collision references, and file contents](pdf-engine.md#cross-batch-custody-ledger-consolidation)
+
+استخدم بيانات حيازة محفوظة من ArabiForm بالإصدار 1 أو 2، على أن يكون لكل دفعة قالب واحد. استبدل المسارات في المثال بمسارات ملفاتك، وكرّر `--manifest` من مرتين إلى 12 مرة. يعرض الأمر اسم كل بيان وموضعه في قائمة الدفعات وبصمته لتمييز الملفات التي تحمل الاسم نفسه. أضف `--require-single-template` لإيقاف التصدير عند اختلاف بصمات القوالب، و`--strict-collisions` لإيقافه عند العثور على سجلات متكرّرة بين الدفعات. يظلّ التنبيه إلى الجمع بين دفعات مراجعة محجوبة ودفعات غير محجوبة ظاهرًا مع الخيارين أو دونهما.
+
+يكتب الأمر الملفات الأربعة عند الخروج بالرمز `0` مع الحالة `ready`، وقد تُذكر تنبيهات في `issues`. يؤدّي عدد غير صالح من الملفات أو بيان تالف أو غير متّسق أو مكرّر أو إخفاق أحد الشرطين إلى الرمز `2` دون كتابة أيٍّ من الملفات الأربعة. تعطي قيمة خيار مفقودة أو مشكلة في التعامل مع الملفات الرمز `1`. [قواعد البيانات ومحتوى التقارير](pdf-engine.md#cross-batch-custody-ledger-consolidation)
+
 ## Modes and output / الأوضاع والمخرجات
 
 | `--mode` | English | العربية |
@@ -368,6 +387,7 @@ Without `--strict-prepress`, a completed inspection exits `0` even with findings
 | `statement-pack` | Requires `--roster` and `--out-dir`. A clean pack writes `arabiform-statements.zip`, `arabiform-statements-merged.pdf`, and `statement-custody-manifest.json`. | يتطلّب `--roster` و`--out-dir`. عند نجاح الحزمة يكتب `arabiform-statements.zip` و`arabiform-statements-merged.pdf` و`statement-custody-manifest.json`. |
 | `extract` | Requires `--out-dir` and either `--in-dir` or 1–200 positional PDF paths. Reads saved form fields and writes `arabiform-extracted.csv` (UTF-8 BOM), `arabiform-extracted.xlsx` (text cells) and `extraction-audit.json`. | يتطلّب `--out-dir` ومجلدًا في `--in-dir` أو قائمة تضم من مسار PDF واحد إلى 200 مسار. يقرأ الحقول المحفوظة ويكتب `arabiform-extracted.csv` بترميز UTF-8 وعلامة BOM، و`arabiform-extracted.xlsx` بخلايا نصية، و`extraction-audit.json`. |
 | `verify` | Requires `--manifest` and either one or more positional PDF paths or `--qr-payload`. Writes results as JSON to stdout. | يتطلّب `--manifest` ومسار PDF واحدًا أو أكثر، أو `--qr-payload`. يكتب النتائج بصيغة JSON إلى المخرج القياسي. |
+| `merge-ledgers` | Requires 2–12 `--manifest` arguments and `--out-dir`. Writes `master-custody-index.pdf`, `master-custody-register.csv`, `master-custody-register.xlsx`, and `master-custody-audit.json`. | يتطلّب تكرار `--manifest` من مرتين إلى 12 مرة وتحديد `--out-dir`. يكتب `master-custody-index.pdf` و`master-custody-register.csv` و`master-custody-register.xlsx` و`master-custody-audit.json`. |
 
 `studio` template IDs / معرّفات قوالب `studio`
 
@@ -382,7 +402,9 @@ Without `--strict-prepress`, a completed inspection exits `0` even with findings
 | --- | --- | --- |
 | `--help` | Print usage and exit `0`. Use it on its own. | يعرض طريقة الاستخدام ويخرج بالرمز `0`. استخدمه بمفرده. |
 | `--mode <name>` | Select a mode from the table above. | يحدّد أحد الأوضاع المذكورة في الجدول أعلاه. |
-| `--out-dir <dir>` | Local output directory for `studio`, `diff-template`, `diff-batch`, `preflight`, `inspect-prepress`, `fill`, `packet`, `statement-pack` and `extract`. The CLI creates missing directories and refuses to overwrite outputs. Directory paths through symbolic links or junctions are rejected. | مجلد إخراج محلي للأوضاع `studio` و`diff-template` و`diff-batch` و`preflight` و`inspect-prepress` و`fill` و`packet` و`statement-pack` و`extract`. تُنشئ الأداة المجلدات الناقصة وترفض الكتابة فوق المخرجات الموجودة. تُرفض مسارات المجلدات التي تمر عبر رابط رمزي أو نقطة وصل في Windows. |
+| `--out-dir <dir>` | Local output directory for `studio`, `diff-template`, `diff-batch`, `preflight`, `inspect-prepress`, `fill`, `packet`, `statement-pack`, `extract`, and `merge-ledgers`. The CLI creates missing directories and refuses to overwrite outputs. Directory paths through symbolic links or junctions are rejected. | مجلد إخراج محلي للأوضاع `studio` و`diff-template` و`diff-batch` و`preflight` و`inspect-prepress` و`fill` و`packet` و`statement-pack` و`extract` و`merge-ledgers`. تُنشئ الأداة المجلدات الناقصة وترفض الكتابة فوق المخرجات الموجودة. تُرفض مسارات المجلدات التي تمر عبر رابط رمزي أو نقطة وصل في Windows. |
+| `--require-single-template` | In `merge-ledgers`, hold the export when source template SHA-256 hashes differ. | في `merge-ledgers`، يوقف التصدير عند اختلاف بصمات SHA-256 للقوالب المصدر. |
+| `--strict-collisions` | In `merge-ledgers`, hold the export when a record collides across batches. | في `merge-ledgers`، يوقف التصدير عند العثور على سجلّ متكرّر بين الدفعات. |
 | `--template <pdf>` / `--template <id>` | Source template for `preflight`, `inspect-prepress` or `fill`, or a built-in template ID for `studio`. For `packet`, repeat `--template <pdf>` two to four times in document order. | مسار القالب المصدر في `preflight` أو `inspect-prepress` أو `fill`، أو معرّف قالب مضمّن في `studio`. في `packet`، كرّر `--template <pdf>` من مرتين إلى أربع مرات بحسب ترتيب المستندات. |
 | `--old <pdf>` / `--new <pdf>` | The original and revised AcroForm PDFs for `diff-template`. | مسارا قالبَي AcroForm القديم والجديد في `diff-template`. |
 | `--previous <zip>` / `--next <zip>` | The previous and new PDF batch ZIPs for `diff-batch`. | مسارا أرشيفَي ZIP السابق والجديد لملفات PDF في `diff-batch`. |
@@ -421,7 +443,7 @@ Without `--strict-prepress`, a completed inspection exits `0` even with findings
 | `--watermark <text>` | Adds a one-line watermark of up to 32 Unicode code points in `fill`. It uses a 45° angle and 14% opacity. Print marks apply to flattened record pages. | يضيف علامة مائية من سطر واحد يصل إلى 32 محرفًا بترميز Unicode في `fill`. تكون الزاوية 45° والعتامة 14%. تظهر علامات الطباعة على صفحات السجلات المسطّحة. |
 | `--qr` | Enables a custody QR stamp for `fill` print outputs and records the stamped rows in the receipt. Uses the preset's active corner and size, or bottom right at 48 pt. A preset's custom QR pattern applies if `--qr` is omitted. | يفعّل ختم QR لسجلّ الحيازة في مخرجات طباعة `fill`، ويسجّل الصفوف المختومة في البيان. يستخدم الزاوية والمقاس الفعّالين في الإعدادات، أو الزاوية اليمنى السفلى بمقاس 48 نقطة. يُستخدم نمط QR المخصّص المحفوظ إذا حُذف `--qr`. |
 | `--in-dir <dir>` | In `extract`, read regular `.pdf` files from the top level of this directory in filename order. For a grouped ZIP, list the unpacked PDF paths explicitly to set the input order. | في `extract`، يقرأ ملفات `.pdf` العادية في المستوى الأول من المجلد حسب ترتيب الأسماء. مع أرشيف ZIP المجمّع، مرّر مسارات ملفات PDF بعد فك الضغط لتحديد ترتيب الإدخال. |
-| `--manifest <json>` | Unsigned custody manifest for `verify`. | بيان حيازة غير موقّع يقرأه `verify`. |
+| `--manifest <json>` | One unsigned receipt for `verify`. In `merge-ledgers`, repeat once per single-template receipt, 2–12 times. | بيان حيازة واحد غير موقّع في `verify`. في `merge-ledgers`، كرّر الخيار مرة لكل بيان يخص قالبًا واحدًا، من مرتين إلى 12 مرة. |
 | `--variant <name>` | In `verify` with a v2 CLI receipt, restrict PDF matching to `editable`, `flattened`, or `merged`. Omit to check available output variants or to use a v1 receipt. | في `verify` مع بيان الطرفية بالإصدار 2، يحصر مطابقة PDF في `editable` للقابل للتعديل أو `flattened` للمسطّح أو `merged` للمدمج. احذفه للمقارنة مع الأنواع المتوفرة أو لاستخدام بيان بالإصدار 1. |
 | `--qr-payload <text>` | In `verify`, check one scanned custody QR text. Supply it in place of PDF paths. | في `verify`، يفحص نص رمز QR مقروءًا من ختم الحيازة. مرّر النص مكان مسارات PDF. |
 
