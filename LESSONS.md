@@ -23,7 +23,8 @@
 - **规则**　修改模板字体嵌入或子集策略后，在 PDF.js 和 PyMuPDF 中查看模板标题与保留字段，再验写入字段的值。
 - **原因**　首次构建样本时，字体子集丢失了可见拉丁字母。标题和 `KEEP 00109` 字段的值仍可读取。改用完整静态字体后，1.2 倍渲染的两个取样区域分别从 1,270 增到 4,547 个深色像素，从 79 增到 201 个。
 - **证据**　M1 样本生成与字体验收见提交 `0487483` 及 [模板说明](fixtures/README.md)。QA 在 [Edge 截图](docs/reports/screenshots/desktop-preview-flagged.png) 复核了完整标题和保留字段。M4 合成模板的阿语静态标题遗漏组合附标的字形偏移，标题靠边的墨迹遭到裁切。提交 `9faff65` 按字形偏移放置两页标题。两页标题裁图均已打开核对，第二页的标题也可在[浏览器截图](docs/reports/screenshots/m4/desktop-m4-choices-ready.png)核对。
-- **Seen: 2**（ArabiForm M1、M4，各计一次）
+- M34 的自定义 Noto Naskh Arabic 候选子集只有 2,750 字节，无法用 HarfBuzz 重排带附标姓名。实际填充改用原始 158,580 字节的完整字体。独立从 PDF 控件外观读回 18 个有墨迹的字形和每个字形的位置，与原字体的 HarfBuzz 结果逐一相符。默认字体另用八次去附标的填充做 4 倍渲染，每一处都只改变姓名框内的像素。[原字体和候选子集](test-results/m34-evidence/lead-fontkit-harfbuzz-baseline.json) · [独立实物与位置](test-results/m34-evidence/qa-main/cli-native/receipt.json)
+- **Seen: 3**（M1、M4、M34，各计一次）。已纳入[代码标准](docs/code-standards.md)。
 
 ### 用 PDF trailer 判断加密状态（2026-11-26）
 
@@ -155,7 +156,8 @@ Worker A 在实现前记录了下列四项失败。M2 独立验收复跑了对�
 - **原因**　M10 的首次搜索框测量把透明底色的 RGB 分量当作黑底，得到约 20.80∶1。还原实际底色后，旧边框仅为 1.4589∶1。调整边框后同处达到 3.9535∶1。
 - **证据**　[Edge 文字、边界与焦点测量](tests/e2e/m10-accessibility.ts) · [原生控件像素](tests/e2e/m10-native-contrast.py) · [M10 独立验收](docs/reports/M10-v1.0-verification.md)
 - M14 的新模式按钮文字通过了检查，未选中按钮的透明边界与外侧背景却只有 1∶1。两个语言和两个视口均在真实 Edge 复现。为未选中按钮指定已有的控件边框色后，原判定通过。[失败收据](test-results/m14-evidence/qa-focused-fixed.log) · [修复后测量](test-results/m14-evidence/qa-focused-final-summary.json)
-- **Seen: 2**（M10、M14，各计一次）。
+- M34 的印刷安全边距输入框在英阿语、桌面和手机四种组合中都测得边界对比度 1∶1。输入框加上现有的 `--control-line` 实线后，从真实 Edge 再测控件边界和焦点轮廓。[首轮实测](test-results/m34-evidence/worker-web/edge-current.log) · [冻结版复验](test-results/m34-evidence/qa-main/formal-summary.json)
+- **Seen: 3**（M10、M14、M34，各计一次）。已纳入[代码标准](docs/code-standards.md)。
 
 ### 激活 PDF 预览控件后仍要看清字段开头（2026-11-27）
 
@@ -169,7 +171,8 @@ Worker A 在实现前记录了下列四项失败。M2 独立验收复跑了对�
 - **规则**　给样本加载器命名时，把 `sample-` 前缀保留给具体的样本数据包。用生产构建的浏览器请求确认每次选择只加载对应的数据包。
 - **原因**　M12 将示例选择逻辑拆为按需加载模块，生成的 `sample-workflows-*.js` 与实际样本包都命中了图库原有的 `sample-` 请求检查。四个图库场景都在一次选择后计到两个包。
 - **证据**　提交 `ddf41f2` 调整加载器名称后，保留原断言，在桌面和手机分别验证四个示例，均只观察到一个对应的样本数据包。[图库用例](tests/e2e/m6-workflows.spec.ts) · [M12 验收](docs/reports/M12-verification.md)
-- **Seen: 1**（M12 分包重命名，两种视口合计一次）。
+- M34 的抽屉外壳 `PrepressCheck-C9nxIQRm.js` 在英阿语、桌面和手机的四次测试中都被归入 QR 引擎请求，命中的是构建指纹里的 `QR`。把指纹与模块名分开后，再检查打开空抽屉和加载示例两个动作，能分别确认外壳和处理引擎的实际请求。[原请求与失败断言](test-results/m34-evidence/worker-web/edge-first.log) · [浏览器回归](tests/e2e/m34-prepress.spec.ts)
+- **Seen: 2**（M12、M34，各计一次）。
 
 ### 在收起的原生选择框里核对整条选项（2026-11-27）
 
