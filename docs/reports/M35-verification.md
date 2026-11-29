@@ -88,3 +88,9 @@ Edge 桌面 1440 × 900 和手机 390 × 844 各完成 131 个场景，两种视
 两个挂载分别使用 `VITE_BASE=/arabiform/ SITE_URL=https://otiapois.github.io` 和 `VITE_BASE=/tools/arabiform/ SITE_URL=https://www.smartbiocreator.top`。两个挂载各通过 16/16 个 M31 引导和 M35 总账双视口场景，实际 Worker 成功启动，所有请求均在对应子路径。缺失页面返回 404 并提供两个有效回退入口。随后重建 `/`，入口 SHA-256 与最初默认构建一致。最终 4187 已关闭。[GitHub Pages 严格构建](../../test-results/m35-evidence/qa-main/verify-pages-snapshot.json) · [子目录 HTTP 回执](../../test-results/m35-evidence/qa-main/verify-nested-routes.json) · [还原后入口](../../test-results/m35-evidence/qa-main/verify-restored-snapshot.json)
 
 版本文件和英、阿、中三语手册均指向本地 v3.5.0，三处语言切换链接可解析。已发布入口的匿名 HEAD 返回 200，未在公开站点验收 M35。核对第三方声明、许可证、CI、字体、固定样本及任务原件。`fixtures/.gitattributes` Git blob 为 `16687c743d52cd6832cb834023e0b8160b38bf1e`，M35 任务原件为 `af24ab02f3831658d92085251137cfd119ddbe7f`。本轮未推送或部署。[公开入口回执](../../test-results/m35-evidence/public-pages-head.json) · [受保护项目及门禁汇总](../../test-results/m35-evidence/qa-main/formal-summary.json)
+
+## 主分支最终核对
+
+验收报告和三张实机截图已合入 main。合入后重新核对默认构建，五条路由均通过发布检查，最大入口为 257468 B 原始、80024 B gzip。[合入后的默认发布检查](../../test-results/m35-evidence/lead-final-default-release.json)
+
+四个 D 盘临时工作树和对应的已合并分支均已移除。4187 和 4193 的预览已退出，main 工作区干净。夹具属性和任务原文的 Git 对象与起始提交一致。[工作树清理记录](../../test-results/m35-evidence/lead-worktree-cleanup.json)
