@@ -4,11 +4,11 @@
 
 ArabiForm creates reusable AcroForm templates, fills interactive PDFs from CSV or Excel (`.xlsx`), and combines multiple forms into a printable PDF for each person. It also compares batch exports for selective reprinting, extracts saved field values, and checks delivered PDFs or QR text against supported custody manifests. The browser workbench and the local CLI process files on your device.
 
-Open the workbench on [GitHub Pages](https://otiapois.github.io/arabiform/).
+This manual documents the local v3.3.0 checkout. Open the hosted workbench on [GitHub Pages](https://otiapois.github.io/arabiform/).
 
 ## Fill your first PDF
 
-Choose what you want to do at the top of the English or Arabic workbench. You can fill a form from CSV or Excel, create a bilingual form, add fields to a flat PDF, assemble a packet, reprint changed PDFs, extract saved data, or verify a receipt.
+Choose what you want to do at the top of the English or Arabic workbench. You can fill a form from CSV or Excel, create a bilingual form, add fields to a flat PDF, assemble a packet, build an itemized statement, reprint changed PDFs, extract saved data, or verify a receipt.
 
 1. **Add your files.** Pick a PDF with editable fields and a CSV or Excel sheet, or open the synthetic Arabic sample to try the full workflow. Download the starter CSV beside the file pickers for a fictional example with Arabic names and an ID of `00123`.
 2. **Check the preview.** Check the PDF against your rows. Open any rows marked in red and fix the reported issues.
@@ -58,6 +58,13 @@ Earlier batch manifests still support byte checks when they include output hashe
 3. Optionally turn on **Include bilingual cover and table of contents**. It adds an English and Arabic cover to each packet. The index lists each document and its actual first page in the packet. For example, after the cover, a two-page first document starts on page 2 and the next document starts on page 4. Use **Group packets by roster column** for ZIP folders, and **Packet filename pattern** to customize the names. With an `ID` column, the default is `{{ID}}-packet.pdf`. Otherwise the filename uses the original roster row number.
 4. Select **Check packets**. A row is **Ready** when every template passes the checks for that person. An invalid choice or text that cannot fit in even one document flags the row and holds its whole packet. Review the template, field, and reason under **Diagnostics**, then correct the inputs and check again. Other ready rows can still be exported.
 5. Download **Per-Person Packets (.zip)** and **Packet Custody Manifest (.json)**. The ZIP contains one flattened, print-ready PDF per ready person, in the template order you set. The unsigned `packet-custody-manifest.json` records SHA-256 hashes of the source templates, the shared roster, and each emitted packet. To check a file's bytes, compare its full hash with the digest for that file in a trusted copy of the manifest. Issuer authenticity requires separate evidence. [Packet format and receipt fields](docs/subsystems/pdf-engine.md#multi-template-packet-assembly)
+
+## Itemized Statement Pack
+
+1. On `/` or `/ar/pdf-mail-merge`, open **Itemized Statement Pack** in **Workspace tools**. Select **Synthetic Bilingual Invoice & Tuition Statement Demo** to try fictional invoice, tuition and receipt records, or add a CSV or Excel (`.xlsx`) with one line item per row. If the workbook has multiple visible sheets, choose the sheet to process.
+2. Keep the same `Document ID`, `RecipientName`, `Currency`, and `IssueDate` on every line for a document. The remaining required headers are `Description`, `Qty`, `Unit Price`, and `VAT %`. `Item Code` is optional. Store IDs and codes as text to preserve leading zeros. Each document accepts 1–40 items. Use a decimal rate such as `15` for 15%, and review the currency and amount formats before loading your own table. [Synthetic CSV](fixtures/m33/synthetic-bilingual-statements.csv) · [Input and calculation rules](docs/subsystems/pdf-engine.md#itemized-statement-pack)
+3. Check the document count, totals and page navigation in the preview. Longer statements repeat the bilingual table headers on continuation pages and number each page within the document. A conflict in parent details, an invalid amount, or a line that cannot be rendered safely holds the entire pack. Correct the input and load it again before downloading.
+4. Download **Statement ZIP (.zip)** for one flattened A4 PDF per document, **Merged Printable PDF (.pdf)** for all documents in one file, and **Custody Manifest JSON (.json)** for source and output SHA-256 digests. Select **Black-and-white PDFs** for DeviceGray output. [Offline CLI walkthrough](docs/subsystems/cli-automation.md#statement-pack-walkthrough--تجربة-حزمة-الكشوف-المفصلة)
 
 ## Compare templates
 
@@ -249,6 +256,8 @@ npm run arabiform-cli -- --mode studio --template certificate-bilingual --out-di
 
 `studio` creates an editable bilingual template and a matching synthetic CSV. Run `preflight` to check a CSV or Excel batch and write diagnostics, `fill` to write editable and flattened ZIPs plus a merged print PDF, `packet` to assemble two to four templates into one flattened PDF per ready recipient, `extract` to read saved form values from 1–200 PDFs, or `verify` to compare PDF bytes or a custody QR record with an unsigned batch receipt. Use `diff-template` to compare template revisions and optionally migrate a saved preset.
 
+Use `--mode statement-pack --roster <csv-or-xlsx> --out-dir <dir>` for itemized, bilingual statements. Exit `0` writes all three outputs. Exit `2` reports a held pack with zero files written. Exit `1` indicates invalid arguments or a file I/O error. [Synthetic statement command and optional flags](docs/subsystems/cli-automation.md#statement-pack-walkthrough--تجربة-حزمة-الكشوف-المفصلة)
+
 For a single-roster fill, export a mapping preset and open **Local CLI command** to copy a strict fill command with the current settings. Pass the JSON with `--preset` to reuse data validation, conditional rules, text formatting and saved print options. `fill --strict` blocks the entire fill export when a row fails. Exit `0` means clean, `2` means flagged or blocked, and `1` means usage or file I/O error. A `packet` run can exit `2` with files for the ready recipients. A `diff-template` run can exit `2` for structural changes while still writing the reports and a valid migrated preset. [CLI walkthrough, options, and output files](docs/subsystems/cli-automation.md)
 
 Use `fill --seal-preset approved` for a built-in approval seal, or supply a seal JSON path in place of `approved`. The explicit seal replaces any seal from `--preset` for that run. Invalid seal content or a placement conflict exits `2` before any batch files are written. [Bilingual seal examples](docs/subsystems/cli-automation.md#approval-seal-walkthrough--تجربة-أختام-الاعتماد)
@@ -285,7 +294,7 @@ The committed synthetic PDFs, CSV, and workbook support offline testing after in
 
 For a local run, use `npm run dev`. Use `npm run preview` after a build to serve the production headers at `http://127.0.0.1:4173`. Run `npm run test:e2e` with Microsoft Edge installed. The Edge suite is separate from the CI checks above and uses the installed browser.
 
-The seeded fuzz tests cover roster parsing, worksheet selection, field design, form filling and extraction, mixed-direction text, archive paths, fonts, print layout, stamps, custody hashes, and CLI input and failure paths. M32 acceptance requires at least 68,000 accepted deterministic cases with zero discards or crashes. The 4× PyMuPDF checks compare rendered fixture output. Inspect a test export with your own templates, PDF viewer and printer before printing a batch.
+The seeded fuzz tests cover roster parsing, worksheet selection, field design, form filling and extraction, mixed-direction text, archive paths, fonts, print layout, stamps, custody hashes, CLI input and failure paths, and statement grouping, money and pagination. M33 acceptance requires at least 70,000 accepted deterministic cases with zero discards or crashes. The 4× PyMuPDF checks compare rendered fixture output. Inspect a test export with your own data, PDF viewer and printer before printing a batch.
 
 For Windows development, keep the checkout, worktrees, dependencies, and Python environment on `D:`. Direct npm and pip caches to `D:\cache\arabiform\npm` and `D:\cache\arabiform\pip` with their `--cache` and `--cache-dir` flags. Point the local session’s `TEMP` and `TMP` to an existing `D:` directory. If you need a Playwright browser cache, set `PLAYWRIGHT_BROWSERS_PATH=D:\cache\ms-playwright`.
 
@@ -299,7 +308,7 @@ For Windows development, keep the checkout, worktrees, dependencies, and Python 
 - `/preserve-leading-zeros-pdf`
 - `/privacy-and-proof`
 
-Set `SITE_URL` to the public HTTPS origin (scheme and host only) and `VITE_BASE` to the path where `dist/` will be served. The default base is `/`. Run the strict release check with the same origin and base. The gate rejects mismatched metadata or an `https://arabiform.example` fallback. M32 acceptance requires entry JavaScript below 268,000 raw bytes and 83,500 gzip bytes. The release verifier enforces the stricter limits of 258,000 raw bytes and 80,500 gzip bytes per route.
+Set `SITE_URL` to the public HTTPS origin (scheme and host only) and `VITE_BASE` to the path where `dist/` will be served. The default base is `/`. Run the strict release check with the same origin and base. The gate rejects mismatched metadata or an `https://arabiform.example` fallback. The release verifier requires entry JavaScript below 258,000 raw bytes and 80,500 gzip bytes per route.
 
 | Public URL | `SITE_URL` | `VITE_BASE` |
 | --- | --- | --- |
@@ -315,7 +324,7 @@ In the `otiapois/arabiform` repository, set **Settings → Pages → Source** to
 
 Keep `VITE_BASE` set for `npm run preview` to serve the bundle at its configured mount. Subpath pages declare a content security policy in their HTML. Cloudflare Pages and local preview apply the additional HTTP response-header protections from `_headers`. Configure equivalent response headers on any other host that supports them. [PowerShell and POSIX release commands](docs/launch/cloudflare-pages-7day-launch.md#strict-origin-build)
 
-See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md), [bilingual changelog](CHANGELOG.md), [project instructions](AGENTS.md), [subsystems](docs/subsystems/README.md), [code standards](docs/code-standards.md), [lessons](LESSONS.md), [v3.1.0 release brief](docs/tasks/M31-zero-friction-ux-slimdown-and-pages.md), and [earlier milestone briefs](docs/tasks/). [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md), [bilingual changelog](CHANGELOG.md), [project instructions](AGENTS.md), [subsystems](docs/subsystems/README.md), [code standards](docs/code-standards.md), [lessons](LESSONS.md), [v3.3.0 milestone brief](docs/tasks/M33-repeating-line-item-table-receipt-filler.md), and [earlier milestone briefs](docs/tasks/). [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## العربية
 
@@ -323,11 +332,11 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 
 تنشئ أداة ArabiForm قوالب AcroForm قابلة لإعادة الاستخدام، وتملأ النماذج التفاعلية من جدول CSV أو Excel (`.xlsx`)، وتجمع عدة نماذج في ملف PDF قابل للطباعة لكل شخص. ويمكنك مقارنة دفعات التصدير لطباعة الملفات المتغيّرة، واستخراج قيم الحقول المحفوظة، والتحقّق من ملفات PDF المستلمة أو نص رمز QR بالرجوع إلى بيانات الحيازة المدعومة. تُعالَج الملفات على جهازك سواء استخدمت واجهة المتصفح أو الطرفية.
 
-افتح واجهة العمل على [GitHub Pages](https://otiapois.github.io/arabiform/).
+يشرح هذا الدليل النسخة المحلية بالإصدار v3.3.0. افتح واجهة العمل المستضافة على [GitHub Pages](https://otiapois.github.io/arabiform/).
 
 ### تعبئة أول ملف PDF
 
-اختر ما تريد فعله من أعلى واجهة العمل العربية أو الإنجليزية. يمكنك تعبئة نموذج من CSV أو Excel، أو إنشاء نموذج ثنائي اللغة، أو إضافة حقول إلى ملف PDF ثابت، أو تجميع عدة نماذج في حزمة، أو إعادة طباعة الملفات المتغيّرة، أو استخراج القيم المحفوظة أو التحقّق من بيان الحيازة.
+اختر ما تريد فعله من أعلى واجهة العمل العربية أو الإنجليزية. يمكنك تعبئة نموذج من CSV أو Excel، أو إنشاء نموذج ثنائي اللغة، أو إضافة حقول إلى ملف PDF ثابت، أو تجميع عدة نماذج في حزمة، أو إعداد كشوف مفصّلة، أو إعادة طباعة الملفات المتغيّرة، أو استخراج القيم المحفوظة أو التحقّق من بيان الحيازة.
 
 1. **أضف ملفاتك.** اختر ملف PDF فيه حقول قابلة للتعبئة وجدول CSV أو Excel، أو افتح المثال العربي الاصطناعي لتجربة التعبئة كاملة. بجوار أدوات اختيار الملفات، يمكنك تنزيل نموذج CSV فيه أسماء عربية وهمية ومعرّف مثل `00123`.
 2. **راجع المعاينة.** طابق القيم الظاهرة في ملف PDF مع صفوف جدولك. افتح الصفوف المعلّمة بالأحمر وصحّح المشكلات الموضّحة فيها.
@@ -377,6 +386,13 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 3. يمكنك تشغيل «أضف غلافًا وفهرسًا باللغتين» لوضع غلاف بالعربية والإنجليزية لكل حزمة. يبيّن الفهرس الصفحة الفعلية التي يبدأ عندها كل مستند. مثلًا، يبدأ المستند الأول في الصفحة 2 بعد الغلاف. إذا كان من صفحتين، يبدأ المستند التالي في الصفحة 4. استخدم «جمّع الحزم حسب عمود في الجدول» لتنظيم الملفات في مجلدات داخل ZIP، و«نمط أسماء ملفات الحزم» لتخصيص أسمائها. إذا وُجد العمود `ID`، يكون نمط التسمية الافتراضي `{{ID}}-packet.pdf`. وإلا يُستخدم رقم الصف الأصلي في اسم الملف.
 4. اختر «افحص الحزم». تظهر حالة الصف «جاهز» عندما تجتاز كل قوالبه الفحص. إذا كانت إحدى القيم غير صالحة لحقل اختيار أو لم يتّسع حقل للنص، تظهر حالة «يحتاج إلى مراجعة» ويتوقّف تصدير حزمته كاملةً. راجع القالب والحقل والسبب في «نتائج الفحص»، وصحّح المدخلات، ثم أعد الفحص. يبقى تصدير الحزم الجاهزة للأشخاص الآخرين متاحًا.
 5. نزّل «حزم لكل شخص (.zip)» و«بيان سلسلة حيازة الحزم (.json)». يحتوي الأرشيف على ملف PDF مسطّح وجاهز للطباعة لكل شخص جاهز، بالمستندات مرتّبة حسب ترتيب القوالب. يسجّل بيان الحيازة غير الموقّع `packet-custody-manifest.json` بصمات SHA-256 للقوالب الأصلية والجدول المشترك وكل حزمة صُدّرت. للتحقّق من بايتات ملف، قارن بصمته الكاملة بالبصمة المقابلة في نسخة موثوقة من البيان. يتطلّب إثبات هوية الجهة المصدرة دليلًا منفصلًا. [صيغة الحزمة وحقول البيان](docs/subsystems/pdf-engine.md#multi-template-packet-assembly)
+
+### حزمة كشوف مفصّلة
+
+1. افتح «حزمة كشوف مفصّلة» في أدوات واجهة العمل على المسار `/` أو `/ar/pdf-mail-merge`. اختر «عينة اصطناعية لفاتورة وكشف رسوم وإيصال باللغتين» لتجربة بيانات خيالية، أو أضف ملف CSV أو Excel (`.xlsx`) يضم بندًا واحدًا في كل صف. إذا احتوى ملف Excel على عدة أوراق ظاهرة، اختر ورقة العمل التي تريد معالجتها.
+2. استخدم القيم نفسها في أعمدة `Document ID` و`RecipientName` و`Currency` و`IssueDate` لجميع بنود المستند الواحد. الأعمدة المطلوبة الأخرى هي `Description` و`Qty` و`Unit Price` و`VAT %`. عمود `Item Code` اختياري. احفظ المعرّفات ورموز البنود كنص لتبقى الأصفار في بدايتها. يقبل كل مستند من بند واحد إلى 40 بندًا. أدخل النسبة بصيغة عشرية مثل `15` لنسبة 15٪، وراجع صيغ العملات والمبالغ قبل تحميل جدولك. [ملف CSV الاصطناعي](fixtures/m33/synthetic-bilingual-statements.csv) · [قواعد المدخلات والحساب](docs/subsystems/pdf-engine.md#itemized-statement-pack)
+3. راجع عدد المستندات والمجاميع، وتنقّل بين الصفحات في المعاينة. تتكرّر عناوين الجدول باللغتين في صفحات الاستكمال، ويبدأ الترقيم من جديد لكل مستند. يوقف تعارض بيانات المستند أو وجود مبلغ غير صالح أو تعذّر عرض أحد البنود الحزمة كاملة. صحّح المدخلات وأعد تحميلها قبل التنزيل.
+4. نزّل أرشيف ZIP لتحصل على ملف PDF مسطّح بمقاس A4 لكل مستند، أو ملف PDF مدمجًا للطباعة، أو بيان الحيازة بصيغة JSON وفيه بصمات SHA-256 للمصدر والمخرجات. فعّل «ملفات PDF بالأبيض والأسود» لاستخدام DeviceGray. [تجربة من الطرفية دون اتصال](docs/subsystems/cli-automation.md#statement-pack-walkthrough--تجربة-حزمة-الكشوف-المفصلة)
 
 ### مقارنة القوالب
 
@@ -568,6 +584,8 @@ npm run arabiform-cli -- --mode studio --template certificate-bilingual --out-di
 
 ينشئ `studio` قالبًا ثنائي اللغة قابلًا للتعبئة وجدول CSV اصطناعيًا مطابقًا. يفحص `preflight` دفعة CSV أو Excel ويكتب تقارير الفحص. ينتج `fill` أرشيفَي ZIP للملفات القابلة للتعديل والمسطّحة وملف PDF مدمجًا للطباعة. يجمع `packet` من قالبين إلى أربعة في ملف PDF مسطّح لكل شخص جاهز. يستخرج `extract` قيم الحقول المحفوظة من ملف PDF واحد إلى 200 ملف. يقارن `verify` بايتات الملف أو سجلّ رمز QR ببيان دفعة غير موقّع. يقارن `diff-template` إصدارَي قالب ويتيح ترحيل إعدادات الربط المحفوظة.
 
+استخدم `--mode statement-pack --roster <csv-or-xlsx> --out-dir <dir>` لإعداد كشوف مفصّلة باللغتين. يعني رمز الخروج `0` أن الأداة كتبت الملفات الثلاثة. يعني `2` توقّف الحزمة دون كتابة أي ملف. ويشير `1` إلى خطأ في صيغة الأمر أو في التعامل مع الملفات. [أمر تجربة الكشوف وخياراته](docs/subsystems/cli-automation.md#statement-pack-walkthrough--تجربة-حزمة-الكشوف-المفصلة)
+
 عند تعبئة PDF من جدول واحد، صدّر إعدادات الربط وافتح «أمر التشغيل المحلي» لنسخ أمر التعبئة بالإعدادات الحالية. مرّر ملف JSON مع `--preset` لاستخدام قواعد التحقّق والقواعد الشرطية وتنسيق الحقول وخيارات الطباعة المحفوظة. يمنع `fill --strict` تصدير دفعة التعبئة عند إخفاق أي صف. رمز الخروج `0` للنجاح دون مشكلات، و`2` للتنبيه أو المنع، و`1` لخطأ في صيغة الأمر أو التعامل مع الملفات. قد ينتهي `packet` بالرمز `2` مع تصدير ملفات الأشخاص الجاهزين. وقد ينتهي `diff-template` بالرمز `2` بسبب تغيّرات في بنية القالب مع حفظ التقارير وإعدادات الربط المُرحّلة الصالحة. [أمثلة الطرفية والخيارات وملفات الإخراج](docs/subsystems/cli-automation.md)
 
 استخدم `fill --seal-preset approved` لإضافة ختم اعتماد مضمّن، أو مرّر مسار ملف JSON للختم مكان `approved`. يُستخدم الختم المحدَّد مكان أي ختم محفوظ في `--preset` لهذه الدفعة. إذا كان محتوى الختم غير صالح أو تعارض موضعه مع حقل أو رمز QR، تخرج الأداة بالرمز `2` قبل كتابة أي ملف من مخرجات الدفعة. [أمثلة الأختام ثنائية اللغة](docs/subsystems/cli-automation.md#approval-seal-walkthrough--تجربة-أختام-الاعتماد)
@@ -586,7 +604,7 @@ npm run arabiform-cli -- --mode studio --template certificate-bilingual --out-di
 
 ### التحقق محليًا
 
-بعد تثبيت الحزم، يمكن تنفيذ الاختبارات بالملفات الاصطناعية المرفقة دون اتصال بالإنترنت. يشغّل `npm run test:fuzz` حالات قابلة للتكرار لقراءة الجداول وتعبئة النماذج واستخراج قيمها، وفحص مسارات الأرشيف والخطوط وتخطيط الطباعة والأختام وبصمات الملفات والطرفية. يتطلّب قبول M32 اجتياز 68,000 حالة على الأقل دون استبعاد أي حالة أو انهيار الاختبار. يقارن PyMuPDF مخرجات العينات بتكبير 4 أضعاف. افحص ملفًا تجريبيًا بقوالبك وبرنامج عرض PDF والطابعة قبل طباعة الدفعة.
+بعد تثبيت الحزم، يمكن تنفيذ الاختبارات بالملفات الاصطناعية المرفقة دون اتصال بالإنترنت. يشغّل `npm run test:fuzz` حالات قابلة للتكرار تشمل قراءة الجداول وتعبئة النماذج واستخراج قيمها، وفحص مسارات الأرشيف والخطوط والطباعة والأختام وبصمات الملفات والطرفية، وتجميع بنود الكشوف وحساب المبالغ وتوزيع البنود على الصفحات. يتطلّب قبول M33 اجتياز 70,000 حالة على الأقل دون استبعاد أي حالة أو انهيار الاختبار. يقارن PyMuPDF مخرجات العينات بتكبير 4 أضعاف. افحص ملفًا تجريبيًا ببياناتك وبرنامج عرض PDF والطابعة قبل طباعة الدفعة.
 
 استخدم [أوامر التحقق المحلية](#run-and-verify-locally) مع Node.js 24 وPython 3.13. يتطلب `npm run test:e2e` تثبيت Microsoft Edge. على Windows، احتفظ بملفات العمل والملفات المؤقتة وذاكرات التخزين المؤقت على القرص `D:`.
 
@@ -604,4 +622,4 @@ npm run build && npm run verify:release -- --strict-origin "$SITE_URL"
 
 في مستودع `otiapois/arabiform`، اختر **GitHub Actions** ضمن **Settings → Pages → Source**. يبني سير العمل الموقع ويفحصه عند الدفع إلى `main` أو التشغيل اليدوي من `main`، ثم ينشر `dist/` عبر بيئة `github-pages`. مسار واجهة العمل العربية هو `/arabiform/ar/pdf-mail-merge/`. [إعداد GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
 
-أبقِ `VITE_BASE` مضبوطًا عند تشغيل `npm run preview` لعرض النسخة المبنية على مسارها. تتضمّن صفحات المسار الفرعي سياسة أمان المحتوى في HTML. تطبّق Cloudflare Pages والمعاينة المحلية ترويسات HTTP الإضافية من `_headers`. يمكنك ضبط ترويسات مكافئة على أي استضافة أخرى تدعمها. يتطلّب قبول M32 أن يقلّ حجم JavaScript الأوّلي عن 268,000 بايت قبل الضغط و83,500 بايت بعد ضغط gzip. يطبّق فحص الإصدار حدَّين أشدّ لكل صفحة، هما 258,000 بايت و80,500 بايت على التوالي. [أوامر بناء الإصدار في PowerShell وPOSIX](docs/launch/cloudflare-pages-7day-launch.md#strict-origin-build)
+أبقِ `VITE_BASE` مضبوطًا عند تشغيل `npm run preview` لعرض النسخة المبنية على مسارها. تتضمّن صفحات المسار الفرعي سياسة أمان المحتوى في HTML. تطبّق Cloudflare Pages والمعاينة المحلية ترويسات HTTP الإضافية من `_headers`. يمكنك ضبط ترويسات مكافئة على أي استضافة أخرى تدعمها. يشترط فحص الإصدار أن يقلّ حجم JavaScript الأوّلي لكل صفحة عن 258,000 بايت قبل الضغط و80,500 بايت بعد ضغط gzip. [أوامر بناء الإصدار في PowerShell وPOSIX](docs/launch/cloudflare-pages-7day-launch.md#strict-origin-build)
