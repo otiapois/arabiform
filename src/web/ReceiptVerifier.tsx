@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { PdfCustodyVerdict, QrCustodyVerdict } from '../core/custody/verify';
 import './receipt-verifier.css';
+
+const LedgerConsolidator = lazy(() => import('./LedgerConsolidator'));
 
 const en = {
   heading: 'Verify receipt',
@@ -33,6 +35,8 @@ const en = {
   verifyFailed: 'Verification could not finish. Try again with the original custody manifest.',
   pdfError: 'This PDF could not be read. Choose the file again.',
   results: 'Verification results',
+  ledger: 'Consolidate Batches',
+  loadingLedger: 'Opening batch consolidation…',
 };
 
 const ar: typeof en = {
@@ -66,6 +70,8 @@ const ar: typeof en = {
   verifyFailed: 'تعذّر إكمال التحقق. حاول مرة أخرى باستخدام بيان الحيازة الأصلي.',
   pdfError: 'تعذّرت قراءة ملف PDF. اختره مجددًا.',
   results: 'نتائج التحقق',
+  ledger: 'دمج بيانات حيازة الدفعات',
+  loadingLedger: 'جارٍ فتح أداة دمج الدفعات…',
 };
 
 const verdicts = {
@@ -120,6 +126,7 @@ export default function ReceiptVerifier({ arabic }: { arabic: boolean }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<'chooseOne' | 'invalidManifest' | 'verifyFailed'>();
   const [result, setResult] = useState<Verification>();
+  const [ledgerOpen, setLedgerOpen] = useState(false);
 
   useEffect(() => () => { revision.current++; }, []);
 
@@ -242,6 +249,12 @@ export default function ReceiptVerifier({ arabic }: { arabic: boolean }) {
             <p className="quiet">{copy.qrMembership}</p>
           </article>}
         </section>}
+        <details className="receipt-ledger" onToggle={(event) => setLedgerOpen(event.currentTarget.open)}>
+          <summary id="ledger-heading">{copy.ledger}</summary>
+          {ledgerOpen && <Suspense fallback={<p className="quiet" role="status">{copy.loadingLedger}</p>}>
+            <LedgerConsolidator arabic={arabic} />
+          </Suspense>}
+        </details>
       </div>
     </section>
   );
