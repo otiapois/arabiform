@@ -54,3 +54,9 @@
 ### 本次运行条件
 
 首次 CLI 在受限 Windows 环境的 tsx 启动阶段返回 `uv_os_get_passwd ENOMEM`。保留首轮日志后，在获准的原生环境以相同提交、命令和 D 盘输入完成复跑。上述域名用于核对本地产物的绝对 URL。此次验收未发布站点、启用支付、发起 CI 或执行最终视觉验收。[受限环境日志](../../test-results/a2-evidence/qa-main/8e32510a12dc/sandbox-cli-clean.log) · [同提交原生命令与回执](../../test-results/a2-evidence/qa-main/8e32510a12dc/cli-clean.json)
+
+## 主分支收口
+
+验收报告提交 `9199fc6a483718da7fcb258715f7a724e8550727` 已快进主分支。默认 `/` 产物重新通过发布验证，四个临时工作树、分支与 D 盘临时目录均已清理。
+收口再次核对 21 份原始样式的 SHA-256 和 Git 对象。样本属性文件仍为 `16687c743d52cd6832cb834023e0b8160b38bf1e`。
+默认构建的 20 份 CSS 产物字节也与基线逐份一致。
