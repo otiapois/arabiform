@@ -704,6 +704,43 @@ const certificateZip = (corrected) => zipSync({
   'certificates/record-002.pdf': corrected,
 }, { level: 1, mtime: new Date(2000, 0, 1, 12) });
 
+async function prepressTemplate(stress) {
+  const pdf = await createPdf(stress ? 'Mixed Arabic-English print stress' : 'Mixed Arabic-English print safe');
+  const page = pdf.addPage([612, 792]);
+  page.setCropBox(0, 0, 612, 792);
+  page.setTrimBox(18, 18, 576, 756);
+  page.setBleedBox(9, 9, 594, 774);
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  page.drawText('Synthetic Sample', { x: 54, y: 713, size: 12, font, color: forest });
+  page.drawText('Arabic-English print record', { x: 54, y: 676, size: 29, font, color: ink });
+  const form = pdf.getForm();
+  for (const [fieldName, x, y, width, height] of [
+    ['Name', 54, 552, 500, 42], ['Details', 54, 405, 500, 100], ['Price', 54, 320, 500, 36],
+    ['Code', stress ? 21 : 54, 234, stress ? 533 : 500, 36],
+  ]) {
+    page.drawText(fieldName, { x: 54, y: y + height + 11, size: 11, font, color: forest });
+    const field = form.createTextField(fieldName);
+    if (fieldName === 'Details') field.enableMultiline();
+    addWidget(field, page, [x, y, width, height], font);
+    field.setFontSize(fieldName === 'Name' ? 28 : 17);
+  }
+  if (stress) {
+    const rotated = pdf.addPage([400, 320]);
+    rotated.setCropBox(5, 9, 390, 302);
+    rotated.setTrimBox(15, 24, 361, 273);
+    rotated.setBleedBox(8, 15, 380, 290);
+    rotated.setRotation(degrees(90));
+    rotated.node.set(PDFName.of('UserUnit'), pdf.context.obj(2));
+    rotated.drawText('Synthetic Sample', { x: 56, y: 32, size: 7, rotate: degrees(90), font, color: forest });
+    rotated.drawText('Rotated print record', { x: 80, y: 32, size: 17, rotate: degrees(90), font, color: ink });
+    rotated.drawText('Code', { x: 119, y: 32, size: 8, rotate: degrees(90), font, color: forest });
+    const code = form.getTextField('Code');
+    addWidget(code, rotated, [130, 25, 29, 240], font, 0.5);
+    code.acroField.getWidgets()[1].getAppearanceCharacteristics().setRotation(90);
+  }
+  return pdf.save({ updateFieldAppearances: false });
+}
+
 if (args.length && (args.length !== 1 || args[0] !== '--check')) {
   throw new Error('Usage: node scripts/generate-fixtures.mjs [--check]');
 }
@@ -773,9 +810,22 @@ const fixtures = {
   'm26/gcc-payroll-preset-v13.json': JSON.stringify(payrollPreset, null, 2) + '\n',
   'm27/previous-batch.zip': certificateZip(previousCertificate),
   'm27/next-batch.zip': certificateZip(nextCertificate),
+  'm34/prepress-stress.pdf': await prepressTemplate(true),
+  'm34/prepress-clean.pdf': await prepressTemplate(false),
+  'm34/prepress-stress.csv': csv([
+    ['Name', 'Details', 'Price', 'Code', '=Review'],
+    ['مُحَمَّد مَكْتَبٌ', 'اتصل +966 50 123 4567؛ البريد sales@example.test، الموعد 2026-11-29 والخصم -12.5%',
+      'سعر \u202e299.50\u202c ريال', 'رمز SKU-00419 ثم XG-120', 'الملاحظة [check'],
+    ['سَلْمَى بِنْتُ يَاسِين', 'الحساب SA58 0000 0000 0000 0001 0000؛ الرابط https://example.test/p/00123،',
+      'سعر ٢٩٩٫٥٠ ريال', 'الطراز XG-00120', 'Synthetic Sample'],
+  ]),
+  'm34/prepress-clean.csv': csv([
+    ['Name', 'Details', 'Price', 'Code'],
+    ['مُحَمَّد مَكْتَبٌ', 'Synthetic Sample', '299.50 SAR', 'SKU-00419'],
+  ]),
 };
 
-if (!check) await Promise.all(['golden', 'm2', 'm3', 'm4', 'm13', 'm23', 'm24', 'm26', 'm27'].map((folder) => mkdir(join(output, folder), { recursive: true })));
+if (!check) await Promise.all(['golden', 'm2', 'm3', 'm4', 'm13', 'm23', 'm24', 'm26', 'm27', 'm34'].map((folder) => mkdir(join(output, folder), { recursive: true })));
 for (const [name, bytes] of Object.entries(fixtures)) {
   const file = join(output, name);
   if (check) {

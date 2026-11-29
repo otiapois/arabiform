@@ -1,9 +1,16 @@
+import { bidiControlState } from '../prepress/bidi-tokens';
+
 const arabicLetter = /(?=\p{L})\p{Script=Arabic}/u;
 const joinControl = /[\u200c\u200d]/u;
 
 export function textInputDiagnostic(value: string): 'unsupported-glyph' | 'unsupported-bidi' | undefined {
+  const isolated = value.includes('\u2068') ? bidiControlState(value).isolated : undefined;
   const characters = Array.from(value);
+  let offset = 0;
   for (const [index, character] of characters.entries()) {
+    const start = offset;
+    offset += character.length;
+    if (isolated?.has(start)) continue;
     if (joinControl.test(character)) {
       let before = index - 1;
       let after = index + 1;

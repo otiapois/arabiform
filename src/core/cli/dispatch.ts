@@ -1,4 +1,5 @@
 import Papa from 'papaparse';
+import { escapeSpreadsheetCell } from '../roster/spreadsheet-csv';
 import { archivePathReport, planArchivePaths, type ArchivePathSettings } from '../archive/path-planner';
 import { archiveFolderColumns } from '../archive/path-settings';
 import { createCustodyManifest, MERGED_CUSTODY_FILENAME, type CustodyVariant } from '../audit/custody';
@@ -48,6 +49,8 @@ export type CliJob =
   | (({ mode: 'preflight' } | { mode: 'fill' }) & { command: BatchCommandLine; sources: BatchSources })
   | { mode: 'packet'; input: PacketInput; mappingsJson?: string }
   | { mode: 'statement-pack'; input: import('../statement/engine').StatementPackInput }
+  | { mode: 'inspect-prepress'; templateBytes: Uint8Array; fonts: FontBytes; safeMarginMm: number; strictPrepress: boolean; cleanBidi: boolean;
+    data?: { bytes: Uint8Array; name: string; sheet?: string } }
   | { mode: 'diff-template'; old: Uint8Array; new: Uint8Array; presetJson?: string; renameMapJson?: string }
   | { mode: 'diff-batch'; previous: Uint8Array; next: Uint8Array; fonts: FontBytes }
   | { mode: 'extract'; inputs: readonly ExtractInput[] }
@@ -63,6 +66,41 @@ type CliResult = { exitCode: 0 | 1 | 2; report: { status: string } & Record<stri
 const idle = () => {};
 const json = (value: unknown) => JSON.stringify(value, null, 2) + '\n';
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
+
+async function runPrepress({ templateBytes, fonts, safeMarginMm, strictPrepress, cleanBidi, data }: Extract<CliJob, { mode: 'inspect-prepress' }>): Promise<CliResult> {
+  const { inspectPrepress, prepressAuditCsv, PREFLIGHT_AUDIT_JSON, PREFLIGHT_AUDIT_CSV, PREFLIGHT_CLEANED_DATA } = await import('../prepress/inspector');
+  const { cleanSafeBidiIssues } = await import('../prepress/bidi-preflight');
+  let sheet: RosterSheet | undefined;
+  if (data) {
+    const options = { exactHeaders: true, preserveExplicitEmptyRows: true };
+    if (/\.xlsx$/i.test(data.name)) {
+      const workbook = inspectRosterWorkbook(data.bytes, options);
+      const sheetName = data.sheet ?? workbook.sheetNames[0];
+      if (sheetName === undefined) throw new Error('invalid-roster-sheet');
+      sheet = workbook.readSheet(sheetName);
+    } else sheet = (await readRoster(data.bytes, data.name, options)).sheets[0]!;
+  }
+  let changedCells = 0;
+  const rows = sheet?.rows.map((row) => cleanBidi ? { ...row, values: Object.fromEntries(Object.entries(row.values).map(([field, original]) => {
+    const cleaned = cleanSafeBidiIssues(original);
+    if (cleaned !== original) changedCells++;
+    return [field, cleaned];
+  })) } : row);
+  const audit = await inspectPrepress({ templateBytes, dataBytes: data?.bytes, rows, safeMarginMm, fonts });
+  const blocked = audit.status === 'blocked';
+  const report = { status: blocked ? 'blocked' : audit.severity === 'GREEN' ? 'clean' : 'flagged', severity: audit.severity, findings: audit.findings.length,
+    ...(cleanBidi && !blocked && { changedCells }), ...(sheet && data && /\.xlsx$/i.test(data.name) && { sheetName: sheet.name }) };
+  const artifacts: CliArtifact[] = [
+    { name: PREFLIGHT_AUDIT_JSON, data: json(audit) },
+    { name: PREFLIGHT_AUDIT_CSV, data: prepressAuditCsv(audit) },
+  ];
+  if (!blocked && cleanBidi && sheet && rows) {
+    const records = [sheet.headers, ...rows.map(({ values }) => sheet!.headers.map((field) => values[field]!))];
+    artifacts.push({ name: PREFLIGHT_CLEANED_DATA, data: '\uFEFF' + Papa.unparse(records.map((row) => row.map(escapeSpreadsheetCell)),
+      { quotes: (value) => value === '' }) + '\r\n' });
+  }
+  return { exitCode: blocked || strictPrepress && audit.severity !== 'GREEN' ? 2 : 0, report, artifacts, diagnostic: blocked };
+}
 
 async function runBatchDiff({ previous, next, fonts }: Extract<CliJob, { mode: 'diff-batch' }>): Promise<CliResult> {
   try {
@@ -412,6 +450,7 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
 }
 
 export async function dispatchCli(job: CliJob): Promise<CliResult> {
+  if (job.mode === 'inspect-prepress') return runPrepress(job);
   if (job.mode === 'preflight' || job.mode === 'fill') return runBatch(job.command, job.sources);
   if (job.mode === 'packet') return runPacket(job.input, job.mappingsJson);
   if (job.mode === 'statement-pack') {

@@ -2,9 +2,10 @@ import fontkit, { type Font, type GlyphRun } from '@pdf-lib/fontkit';
 import createBidi from 'bidi-js';
 import { explicitQuadding, type AlignOverride } from './alignment';
 import type { FieldTypography } from './field-typography';
+import { tashkeel } from '../prepress/bidi-tokens';
 export { textInputDiagnostic } from './text-input';
 
-type BundledFontKey = 'arabic' | 'latin';
+export type BundledFontKey = 'arabic' | 'latin';
 export type FontKey = BundledFontKey | 'custom';
 export type FontBytes = Record<BundledFontKey, Uint8Array>;
 type Direction = 'rtl' | 'ltr';
@@ -24,7 +25,7 @@ const bidi = createBidi();
 const arabic = /\p{Script_Extensions=Arabic}/u;
 const joinControl = /[\u200c\u200d]/u;
 const paragraphBreak = /\r\n|[\r\n\u2028\u2029]/;
-const isolateMarks = /[\u2066\u2067\u2069]/u;
+const isolateMarks = /[\u2066-\u2069]/u;
 const numberToken = /(?<![\p{L}\p{N}])(?:#[0-9\u0660-\u0669\u06f0-\u06f9]+|\+[0-9\u0660-\u0669\u06f0-\u06f9]+(?:[ .\u00a0\u202f-][0-9\u0660-\u0669\u06f0-\u06f9]+)*)/gu;
 const arabicFilenameRun = /\p{Script=Arabic}[\p{Script=Arabic}\p{M}\u200c\u200d]*(?: +\p{Script=Arabic}[\p{Script=Arabic}\p{M}\u200c\u200d]*)*/gu;
 
@@ -34,7 +35,9 @@ export const DEFAULT_MIN_FONT_SIZE = 8;
 
 interface DirectionalRun { chunks: string[]; font: FontKey; level: number }
 
-export function createShaper(bytes: FontBytes, preferred: BundledFontKey | 'auto', custom?: Font, arabicLayout?: ArabicRunLayout) {
+export type TashkeelLayout = { font: FontKey; layout: ArabicRunLayout };
+
+export function createShaper(bytes: FontBytes, preferred: BundledFontKey | 'auto', custom?: Font, arabicLayout?: ArabicRunLayout, marked?: TashkeelLayout) {
   let faces = custom ? undefined : faceCache.get(bytes);
   if (!custom && !faces) {
     faces = { arabic: fontkit.create(bytes.arabic), latin: fontkit.create(bytes.latin) };
@@ -49,7 +52,8 @@ export function createShaper(bytes: FontBytes, preferred: BundledFontKey | 'auto
     // The isolates are used only by the ordering pass and never written to PDF data or glyphs.
     // Isolate Arabic words in the filename's LTR frame, keeping ASCII IDs and .pdf in filename order.
     const ordered = filename ? text.replace(arabicFilenameRun, '\u2067$&\u2069') : text;
-    const directional = ordered.replace(numberToken, '\u2066$&\u2069');
+    const directional = ordered.split(/(\u2068[^\u2068\u2069]+\u2069)/u).map((part, index) =>
+      index % 2 ? part.replace('\u2068', '\u2066') : part.replace(numberToken, '\u2066$&\u2069')).join('');
     const { levels, paragraphs } = bidi.getEmbeddingLevels(directional, base);
     const direction = (paragraphs[0]?.level ?? (base === 'rtl' ? 1 : 0)) % 2 ? 'rtl' : 'ltr';
     const runs: DirectionalRun[] = [];
@@ -105,8 +109,10 @@ export function createShaper(bytes: FontBytes, preferred: BundledFontKey | 'auto
       const logical = run.chunks.join('');
       const isArabic = arabic.test(logical);
       const runDirection = run.level % 2 ? 'rtl' : 'ltr';
-      const shapedRun = run.font === 'arabic' && isArabic && arabicLayout
-        ? arabicLayout(logical, runDirection)
+      const shapeArabic = run.font === marked?.font && tashkeel.test(logical) ? marked.layout
+        : run.font === 'arabic' && isArabic ? arabicLayout : undefined;
+      const shapedRun = shapeArabic
+        ? shapeArabic(logical, runDirection)
         : layout.call(face, logical, [], isArabic ? 'arab' : null, null, runDirection);
       if (!shapedRun) {
         cache.set(key, undefined);
@@ -176,7 +182,7 @@ export function fitText(shaper: Shaper, value: string, multiline: boolean, optio
       if (!multiline) return 'too-narrow';
       let pending = '';
       // Dashes/IDs stay intact. Only break at whitespace; ignore soft wrap separators at line edges.
-      for (const token of paragraph.match(/\S+|\s+/gu) ?? []) {
+      for (const token of paragraph.match(/(?:\u2068[^\u2068\u2069]+\u2069|[^\s\u2068])+|\s+/gu) ?? []) {
         if (!pending || /^\s+$/u.test(token)) {
           pending += token;
           continue;
