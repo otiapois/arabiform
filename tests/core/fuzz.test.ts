@@ -1946,7 +1946,8 @@ describe('seeded filename plans and mixed-direction choices', () => {
       font: fc.constantFrom('bundled', 'naskh-with-digits', 'naskh-with-latin', 'sans-with-arabic'),
     });
     const checkedFonts = new Set<string>();
-    const checkVariant = async ({ arabic, id, leftToRightFirst, useLabel, padding, font }: ReturnType<typeof variants.generate>['value']) => {
+    type ChoiceVariant = Omit<ReturnType<typeof variants.generate>['value'], 'arabic'> & { arabic: string };
+    const checkVariant = async ({ arabic, id, leftToRightFirst, useLabel, padding, font }: ChoiceVariant) => {
       const digits = String(id).padStart(5, '0');
       const leftToRight = font === 'naskh-with-digits' ? digits : `Clinic (#${digits})`;
       const display = leftToRightFirst ? `${leftToRight} ${arabic}` : `${arabic} ${leftToRight}`;
