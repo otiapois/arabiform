@@ -158,6 +158,10 @@ input:is([type="checkbox"], [type="radio"]) { accent-color: var(--forest); }
 [dir="rtl"] .hero h1 { letter-spacing: 0; line-height: 1.15; max-width: 36ch; }
 .hero-summary { max-width: 74ch; color: var(--muted); line-height: 1.45; margin-block-start: .55rem; }
 .hero-actions { display: grid; justify-items: end; gap: .65rem; flex: none; }
+.prepress-light { flex: none; inline-size: .63rem; block-size: .63rem; border-radius: 50%; background: #67766a; }
+[data-severity="RED"] > .prepress-light { background: var(--error); border-radius: .07rem; transform: rotate(45deg); }
+[data-severity="YELLOW"] > .prepress-light { background: var(--amber); border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+[data-severity="GREEN"] > .prepress-light { background: #276449; }
 .quick-start { display: grid; gap: .45rem; margin-block-end: .78rem; }
 .quick-start-heading, .guided-action, .source-tools {
   display: flex;
