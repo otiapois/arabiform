@@ -1,0 +1,31 @@
+# Option A — Wave A5 (`ArabiForm v3.7.0`): Vault-Goldmine MENA 1-Click Starter PDF Templates + Auto-Tafqeet Arabic Amount-in-Words Engine (`تفقيط الارقام`) (Codex Infra + Gemini UI Split)
+
+> **Repo Root**: `D:\workspace\vibe_coding\sites\arabiform`
+> **Worktree Base**: `D:\workspace\vibe_coding\sites\.arabiform-wt\`
+> **Baseline**: Verified `v3.6.0` (Option A Wave A2: `< 248 kB / 78 kB` gzip entry JS, 7 routes with EN/AR BiDi & Filler SEO pairs, Gemini Buyer-Grade UI & competitor proof, PyMuPDF 4× `0` clipping).
+> **Vault-Verified Commercial Goldmine (`ai-overseas-vault-audit.md`)**:
+> Our paid Semrush MENA vault revealed 4 low-KD, high-CPC Saudi & Egypt business-document clusters — PLUS a **9,900/mo KD-17 free Saudi traffic magnet** that natively powers every single Arabic financial PDF:
+> 1. **Auto-Tafqeet Engine (`تفقيط الارقام بالريال السعودي` — SA `تفقيط الارقام` V=9,900/KD17, `تحويل الرقم الى كتابة` V=2,900/KD18, `التفقيط بالريال` V=320/KD7)**: Converts any exact integer-cent amount into grammatical Arabic words for **SAR (`ريال سعودي / هللة`)**, **AED (`درهم إماراتي / فلس`)**, **EGP (`جنيه مصري / قرش`)**, **KWD (3 decimals `دينار كويتي / فلس`)**, and **USD (`دولار أمريكي / سنت`)** — `"فقط مائتان وتسعة وتسعون ريالاً سعودياً وخمسون هللة لا غير"`!
+> 2. **4 Built-In 1-Click Zero-Setup Bilingual AcroForm Starter Templates** (eliminating ArabiForm's #1 adoption barrier: *"I don't have an AcroForm PDF template yet!"*):
+>    - **Cash Receipt & Payment Voucher (`سند قبض` SA V=4,400/KD17/CPC `$2.53` & `سند صرف` V=880/KD11/`$2.90`; Egypt alias `ايصال استلام نقدية` EG V=720/KD14)** — with auto-Tafqeet amount-in-words field!
+>    - **Bilingual Tax Invoice Template (`فاتورة ضريبية` SA V=2,400/KD15/CPC `$5.14`, EG V=1,000/KD14)** — with auto-Tafqeet + VAT 15% calculation fields (honest disclaimer: formatting/template tool, NOT a ZATCA Phase-2 cryptographic e-invoicing signer!).
+>    - **Bilingual Price Quotation (`عرض سعر` SA V=2,400/KD16/CPC `$2.30`, `عرض سعر بالانجليزي` SA V=880/KD26/`$3.17`)** — with auto-Tafqeet!
+>    - **Bilingual HR Experience & Salary Certificate (`شهادة خبرة` SA V=2,400/KD18 & `خطاب تعريف بالراتب` SA V=1,600/KD19)** — leading-zero Employee ID / Iqama safe!
+> **HARD OWNERSHIP SPLIT (User 2026-11-30 01:57 — NON-NEGOTIABLE)**:
+> - **Stage A5-Infra (Codex ONLY — ZERO UI / CSS VISUAL DESIGN!)**: Keep ALL existing CSS files **byte-for-byte unchanged** (`css_diff=0`)! Build ONLY:
+>   1. **Pure Zero-DOM Arabic Tafqeet Engine (`src/core/tafqeet/engine.ts`)**:
+>      - Exact integer-minor-unit grammatical Arabic number-to-words converter supporting `0` through `999,999,999,999` across `SAR`, `AED`, `EGP`, `KWD` (3-decimal fils!), `QAR`, `BHD`, `OMR`, and `USD`, handling Arabic dual (`ريالان`/`مئتان`), 3–10 plural (`ثلاثة ريالات`), 11–99 singular accusative (`أحد عشر ريالاً`), gender agreement, zero minor units, and optional `"فقط ... لا غير"` framing!
+>      - Auto-populate `{{Tafqeet}}` / computed Tafqeet column during batch CSV→PDF mail merge and expose `--mode tafqeet` + `--starter-template receipt-voucher|tax-invoice|quotation|hr-certificate` in `scripts/arabiform-cli.ts`!
+>   2. **Pure Zero-DOM Deterministic Bilingual AcroForm Starter Template Builders (`src/core/templates/mena-starters.ts`)**:
+>      - Programmatically constructs 4 crisp, print-safe A4 bilingual AcroForm PDFs (`receipt-voucher`, `tax-invoice`, `quotation`, `hr-certificate`) with bundled Noto Arabic/Latin fonts, proper RTL text alignment, generous AP widget heights (zero descender/Tashkeel clipping verified by PyMuPDF 4×!), and matching 1-click synthetic Arabic/English CSV rosters!
+>   3. **Expand Seeded Fuzz Coverage (`npm run test:fuzz`) to `78,600+` Total Cases (`0` discarded)** proving: (a) Tafqeet grammatical invariants across boundaries (`0, 1, 2, 3..10, 11..19, 20..99, 100, 200, 1000, 2000, 1000000`, 2-decimal vs 3-decimal `KWD`/`BHD`/`OMR`, negative/overflow rejection), and (b) all 4 starter templates fill cleanly with 0 clipped pixels in PyMuPDF 4×!
+>   4. **3 High-Intent MENA SEO Landing Routes (Lazily loaded, `0` idle PDF/HarfBuzz JS, entry JS STILL strictly `< 248,000 B` raw / `< 78,000 B` gzip!)**:
+>      - `/ar/tafqeet-numbers-to-arabic-words` (`ar`, `dir="rtl"`, targeting `تفقيط الارقام بالريال السعودي` SA 9.9k/KD17 — instant browser Tafqeet converter + 1-click "Generate Receipt/Invoice PDF" CTA!)
+>      - `/ar/arabic-receipt-voucher-pdf` (`ar`, `dir="rtl"`, targeting `سند قبض` SA 4.4k/KD17 + `سند صرف` + EG `ايصال استلام نقدية`!)
+>      - `/ar/arabic-tax-invoice-quote-pdf` (`ar`, `dir="rtl"`, targeting `فاتورة ضريبية` SA 2.4k/KD15 + `عرض سعر` SA 2.4k/KD16 — honest template scope disclaimer!)
+>      - Update `scripts/prerender.mjs`, `scripts/verify-release-bundle.mjs` (10 routes cleanly!), `sitemap.xml`, `canonical`, `SoftwareApplication` JSON-LD (zero fake ratings!), and expose minimal unstyled semantic shells (`TafqeetLandingShell.tsx`, `StarterGallerySlot.tsx`, `MenaDocLandingShell.tsx`) for **Gemini Stage A5-UI**!
+>   5. Bump `package.json` to `3.7.0`, sync `README.md` (EN + `## العربية`) & `README.zh-CN.md`, verify `typecheck`, `vitest` (`78,600+` fuzz), `generate:fixtures -- --check`, `verify:pixels` (PyMuPDF 4× `0` clipping across ALL 4 new MENA starter templates!), `verify:release` across all 3 mounts (`< 248 kB / 78 kB` gzip!), Edge E2E (`266+` retained + new A5 smokes), remove `.arabiform-wt`, leave `main` clean (`css_diff=0`)!
+> - **Stage A5-UI (Antigravity Gemini 4 Neon ONLY)**: Right after Stage A5-Infra closes, `gemini-ui-craft` crafts 100% of the visual UI/CSS for the interactive Tafqeet tool, the 1-click MENA Starter Template Gallery (visual mini-cards for Receipt Voucher / Tax Invoice / Quotation / HR Certificate), and the 3 Arabic RTL landing pages, visually verified across desktop & 390px mobile via `read_file`!
+> - **Stage A5-QA (`af-m31-release`)**: Full independent Layer-3 PM acceptance + bilingual Release `v3.7.0` + GitHub Pages + CI GREEN + SmartBio staging!
+
+Hard constraints: keep all caches/tmp/worktrees on `D:`; ZERO external runtime requests (`connect-src 'none'`); ZERO fake ZATCA compliance claims, fake Stripe links, or fake ratings; **ZERO Codex visual/CSS styling redesign (`css_diff=0`)!**; keep `fixtures/.gitattributes` wildcard rules intact.
