@@ -2,6 +2,8 @@ import { lstat, mkdir, open, readFile, readdir, realpath, stat, unlink, type Fil
 import { basename, dirname, join, parse, resolve, sep } from 'node:path';
 import { CLI_USAGE, CliUsageError, isSafeLocalComponent, isSafeLocalPath, parseCliArgs, type CliCommand } from '../src/core/cli/arguments';
 import { dispatchCli, type CliJob } from '../src/core/cli/dispatch';
+import { LEDGER_NOTICE, MAX_LEDGER_MANIFEST_BYTES, MAX_LEDGER_MANIFESTS, MAX_LEDGER_TOTAL_BYTES,
+  type LedgerBatchReference } from '../src/core/custody/consolidator';
 import { BatchDiffError, MAX_BATCH_ZIP_BYTES } from '../src/core/diff/batch-diff';
 import { MAX_SEAL_PRESET_BYTES } from '../src/core/pdf/seal-presets';
 import { MIGRATED_PRESET_FILENAME } from '../src/core/template/diff-migrator';
@@ -61,6 +63,44 @@ async function readBatchInput(path: string, batch: BatchDiffError['batch']) {
   }
 }
 
+class LedgerSizeError extends Error {
+  constructor(readonly reason: 'size-limit' | 'total-bytes-limit', readonly batch: LedgerBatchReference) {
+    super(reason);
+  }
+}
+
+async function readLedgerSources(paths: readonly string[]) {
+  if (paths.length < 2 || paths.length > MAX_LEDGER_MANIFESTS) {
+    // The common analysis reports the count without opening any of these paths.
+    return paths.map((path) => ({ name: basename(path), bytes: new Uint8Array() }));
+  }
+  const sources = [];
+  let remaining = MAX_LEDGER_TOTAL_BYTES;
+  for (const [index, path] of paths.entries()) {
+    const name = basename(path);
+    const file = await open(await localInput(path, 'file'), 'r');
+    try {
+      const { size } = await file.stat();
+      if (size > MAX_LEDGER_MANIFEST_BYTES || size > remaining) {
+        throw new LedgerSizeError(size > MAX_LEDGER_MANIFEST_BYTES ? 'size-limit' : 'total-bytes-limit', { index: index + 1, name });
+      }
+      const bytes = new Uint8Array(size + 1);
+      let offset = 0;
+      while (offset < bytes.length) {
+        const { bytesRead } = await file.read(bytes, offset, bytes.length - offset, offset);
+        if (!bytesRead) break;
+        offset += bytesRead;
+      }
+      if (offset !== size) throw new Error('Manifest size changed during intake: ' + path);
+      sources.push({ name, bytes: bytes.subarray(0, size) });
+      remaining -= size;
+    } finally {
+      await file.close();
+    }
+  }
+  return sources;
+}
+
 async function readPdfFiles(paths: readonly string[]) {
   const inputs = [];
   for (const path of paths) {
@@ -80,6 +120,11 @@ async function loadFonts() {
 }
 
 async function loadJob(command: Exclude<CliCommand, { mode: 'help' }>, date: string): Promise<{ job: CliJob; outDir?: string }> {
+  if (command.mode === 'merge-ledgers') {
+    nativePath(command.outDir);
+    return { outDir: command.outDir, job: { mode: command.mode, sources: await readLedgerSources(command.manifests),
+      options: command.options, loadFonts } };
+  }
   if (command.mode === 'inspect-prepress') {
     const { outDir, template, data, sheet, safeMarginMm, strictPrepress, cleanBidi } = command;
     nativePath(outDir);
@@ -279,6 +324,12 @@ async function main() {
 }
 
 main().catch((error: unknown) => {
+  if (error instanceof LedgerSizeError) {
+    process.stderr.write(JSON.stringify({ status: 'blocked', unsigned: true, notice: LEDGER_NOTICE,
+      issues: [{ code: 'INVALID_MANIFEST', reason: error.reason, severity: 'blocking', batches: [error.batch] }] }) + '\n');
+    process.exitCode = 2;
+    return;
+  }
   if (error instanceof BatchDiffError) {
     process.stderr.write(JSON.stringify({ status: 'blocked', issues: [{ batch: error.batch, code: error.code, path: error.path }] }) + '\n');
     process.exitCode = 2;

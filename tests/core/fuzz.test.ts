@@ -14,6 +14,7 @@ import { createFontIntegrityVerifier } from '../../src/core/pdf/tashkeel-integri
 import { isSafeLocalPath, parseCliArgs } from '../../src/core/cli/arguments';
 import { dispatchCli } from '../../src/core/cli/dispatch';
 import { createCustodyQrRecords } from '../../src/core/custody/records';
+import { consolidateCustodyLedgers } from '../../src/core/custody/consolidator';
 import { parseCustodyManifest, verifyCustodyPdf, verifyCustodyQr } from '../../src/core/custody/verify';
 import { createDispatchPack, prepareDispatchRows, previewDispatch, unsafeDispatchFilenameRows } from '../../src/core/dispatch/eml-pack';
 import { compareBatches } from '../../src/core/diff/batch-diff';
@@ -220,7 +221,7 @@ async function verify<T extends unknown[]>(property: IAsyncProperty<T>, numRuns:
 afterAll(() => {
   console.info(`fast-check seed ${seed}: ${acceptedCases} total accepted cases, ${discardedCases} discarded, ${failedProperties} failed properties.`);
   expect(discardedCases).toBe(0);
-  expect(acceptedCases).toBeGreaterThanOrEqual(73_471);
+  expect(acceptedCases).toBeGreaterThanOrEqual(76_071);
 });
 
 describe('seeded M34 print, mixed Bidi and actual HarfBuzz fallback', () => {
@@ -3499,5 +3500,98 @@ describe('seeded offline CLI boundaries', () => {
         mismatched.flattenedEntries[0].filename = 'other.pdf';
         await expect(parseCustodyManifest(JSON.stringify(mismatched))).rejects.toThrow('custody-invalid-manifest');
       }), 150);
+  }, 180_000);
+});
+
+describe('seeded M35 cross-batch custody ledger consolidation', () => {
+  const digest = (value: number) => value.toString(16).padStart(64, '0');
+  const structuredBatch = (index: number, size: number, salt: number, version: 1 | 2, drift = false) => {
+    const entries = Array.from({ length: size }, (_, row) => ({
+      filename: `${index}-${row}-مُحَمَّد.pdf`, sha256: digest(100 + index * 100 + row), bytes: 8192 + row,
+    }));
+    return {
+      version, templateSha256: digest(drift ? 2 : 1), rosterSha256: digest(1 + salt * 19 + index),
+      entries, ...(version === 2 && {
+        flattenedEntries: entries.map((entry, row) => ({ ...entry, sha256: digest(10_000 + index * 100 + row), bytes: 4096 + row })),
+        mergedPdfSha256: digest(20_000 + index),
+      }),
+      exportScope: 'selected-subset', selectedRowNumbers: entries.map((_, row) => 2 + row * 3),
+    };
+  };
+  const encode = (name: string, value: unknown) => ({ name, bytes: encoder.encode(JSON.stringify(value)) });
+
+  it('conserves logical rows across 1,300 mixed v1/v2 sets of 2 to 12 batches', async () => {
+    await verify(fc.asyncProperty(fc.integer({ min: 2, max: 12 }), fc.integer({ min: 1, max: 350_000 }), fc.nat(65_000),
+      async (count, salt, pattern) => {
+        const batches = Array.from({ length: count }, (_, index) =>
+          structuredBatch(index, 1 + ((pattern >>> index) % 5), salt, index % 2 ? 1 : 2));
+        const result = await consolidateCustodyLedgers(batches.map((batch, index) => encode('Batch ' + index, batch)));
+        expect(result.status).toBe('ready');
+        expect(result.issues).toEqual([]);
+        expect(result.recordCount).toBe(batches.reduce((sum, batch) => sum + batch.selectedRowNumbers.length, 0));
+        expect(result.rows.map(({ sourceRowNumber }) => sourceRowNumber)).toEqual(batches.flatMap(({ selectedRowNumbers }) => selectedRowNumbers));
+        expect(result.rows.map(({ pdfs }) => Object.keys(pdfs))).toEqual(
+          batches.flatMap((batch) => batch.entries.map(() => batch.version === 2 ? ['editable', 'flattened'] : ['receipt'])));
+      }), 1_300);
+  }, 180_000);
+
+  it('keeps collision keys and template drift deterministic across 700 input rotations', async () => {
+    await verify(fc.asyncProperty(fc.integer({ min: 2, max: 12 }), fc.nat(350_000), fc.nat(90_000), fc.boolean(),
+      async (count, salt, offset, strict) => {
+        const entries = Array.from({ length: count }, (_, index) => {
+          const batch = structuredBatch(index, 2, salt, index % 2 ? 1 : 2, index === 0);
+          if (index < 2) {
+            batch.entries[0] = { filename: index ? '٠٠١٢٣.pdf' : '00123.pdf', sha256: digest(55_000 + salt), bytes: 8192 };
+            if (batch.flattenedEntries) batch.flattenedEntries[0] = { ...batch.flattenedEntries[0]!, filename: batch.entries[0].filename };
+            batch.entries[1] = { ...batch.entries[1]!, filename: index ? 'SHARED.pdf' : 'shared.pdf' };
+            if (batch.flattenedEntries) batch.flattenedEntries[1] = { ...batch.flattenedEntries[1]!, filename: batch.entries[1].filename };
+          }
+          return encode('Batch ' + index, batch);
+        });
+        const rotate = 1 + (offset % (count - 1));
+        const policy = { strictCollisions: strict, requireSingleTemplate: strict };
+        const [forward, rotated] = await Promise.all([
+          consolidateCustodyLedgers(entries, policy),
+          consolidateCustodyLedgers([...entries.slice(rotate), ...entries.slice(0, rotate)], policy),
+        ]);
+        const signature = (result: typeof forward) => result.issues.map((issue) => ({
+          code: issue.code, batches: issue.batches.map(({ name }) => name), severity: issue.severity,
+          ...(issue.code === 'CROSS_BATCH_RECORD_COLLISION' && { kind: issue.kind, key: issue.key,
+            witnesses: issue.witnesses.map(({ batchName, position, sourceRowNumber, filename }) => [batchName, position, sourceRowNumber, filename]) }),
+        }));
+        expect(signature(forward)).toEqual(signature(rotated));
+        expect(forward.status).toBe(strict ? 'blocked' : 'ready');
+        expect(forward.issues.map((issue) => issue.code === 'CROSS_BATCH_RECORD_COLLISION' ? issue.kind : issue.code))
+          .toEqual(['TEMPLATE_HASH_DRIFT', 'filename', 'serial', 'pdf-sha256']);
+      }), 700);
+  }, 180_000);
+
+  it('blocks 600 malformed, duplicate, truncated, and oversized-batch-count submissions', async () => {
+    await verify(fc.asyncProperty(fc.nat(350_000), fc.integer({ min: 0, max: 6 }), fc.integer({ min: 1, max: 32 }),
+      async (salt, mutation, amount) => {
+        const original = structuredBatch(0, 2, salt, 2);
+        const good = encode('First.json', original);
+        const second = structuredBatch(1, 2, salt, 2);
+        let bad = encode('Second.json', second);
+        let code = 'INVALID_MANIFEST';
+        if (mutation === 0) {
+          bad = { name: bad.name, bytes: bad.bytes.subarray(0, bad.bytes.length - amount) };
+        } else if (mutation === 1) {
+          bad.bytes[1 + amount] = 0xff;
+        } else if (mutation === 2) {
+          bad = encode(bad.name, { ...second, selectedRowNumbers: [2] });
+        } else if (mutation === 3) {
+          bad = { name: bad.name, bytes: good.bytes };
+          code = 'DUPLICATE_BATCH_DIGEST';
+        } else if (mutation === 4) {
+          bad = encode(bad.name, { ...second, templateSha256: digest(salt).slice(amount) });
+        } else if (mutation === 5) {
+          bad = { ...bad, bytes: encoder.encode('{"version":1,' + decoder.decode(bad.bytes).slice(1)) };
+        } else code = 'INVALID_BATCH_COUNT';
+        const sources = mutation === 6 ? [good, ...Array.from({ length: 12 + amount }, () => bad)] : [good, bad];
+        const result = await consolidateCustodyLedgers(sources);
+        expect(result.status).toBe('blocked');
+        expect(result.issues.some((issue) => issue.code === code && issue.severity === 'blocking')).toBe(true);
+      }), 600);
   }, 180_000);
 });

@@ -5,6 +5,7 @@ import { archiveFolderColumns } from '../archive/path-settings';
 import { createCustodyManifest, MERGED_CUSTODY_FILENAME, type CustodyVariant } from '../audit/custody';
 import { DISPATCH_CSV_FILENAME, DISPATCH_JSON_FILENAME, DISPATCH_ZIP_FILENAME, unsafeDispatchFilenameRows } from '../dispatch/eml-pack';
 import { parseCustodyManifest, verifyCustodyPdf, verifyCustodyQr } from '../custody/verify';
+import { consolidateCustodyLedgers, LEDGER_FILENAMES, LEDGER_NOTICE, type LedgerOptions, type LedgerSource } from '../custody/consolidator';
 import { BATCH_DIFF_CSV_FILENAME, BATCH_DIFF_JSON_FILENAME, BatchDiffError, compareBatches, DELTA_ZIP_FILENAME } from '../diff/batch-diff';
 import { buildBatchDiffSummary, DELTA_SUMMARY_FILENAME } from '../diff/summary';
 import { isRecord, validateMappingPreset } from '../draft/mapping-preset';
@@ -54,6 +55,7 @@ export type CliJob =
   | { mode: 'diff-template'; old: Uint8Array; new: Uint8Array; presetJson?: string; renameMapJson?: string }
   | { mode: 'diff-batch'; previous: Uint8Array; next: Uint8Array; fonts: FontBytes }
   | { mode: 'extract'; inputs: readonly ExtractInput[] }
+  | { mode: 'merge-ledgers'; sources: readonly LedgerSource[]; options: LedgerOptions; loadFonts: () => Promise<FontBytes> }
   | { mode: 'verify'; manifestJson: string; source: { qrPayload: string } | {
     inputs: readonly (ExtractInput & { parentFolder?: string; logicalPath?: string })[];
     variant?: CustodyVariant;
@@ -450,6 +452,17 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
 }
 
 export async function dispatchCli(job: CliJob): Promise<CliResult> {
+  if (job.mode === 'merge-ledgers') {
+    const result = await consolidateCustodyLedgers(job.sources, job.options);
+    const { status, batches, recordCount, issues, policy } = result;
+    const report = { status, unsigned: true, notice: LEDGER_NOTICE, batches, recordCount, issues, policy };
+    if (status === 'blocked') return { exitCode: 2, report, artifacts: [], diagnostic: true };
+    const [{ buildLedgerArtifacts }, fonts] = await Promise.all([import('../custody/ledger-exports'), job.loadFonts()]);
+    const artifacts = await buildLedgerArtifacts(result, fonts);
+    return { exitCode: 0, report, artifacts: (['pdf', 'csv', 'xlsx', 'audit'] as const).map((kind) => ({
+      name: LEDGER_FILENAMES[kind], data: artifacts[kind],
+    })) };
+  }
   if (job.mode === 'inspect-prepress') return runPrepress(job);
   if (job.mode === 'preflight' || job.mode === 'fill') return runBatch(job.command, job.sources);
   if (job.mode === 'packet') return runPacket(job.input, job.mappingsJson);
