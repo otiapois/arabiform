@@ -1,12 +1,22 @@
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { runnerImport } from 'vite'
 import { normalizeBasePath } from '../src/core/ux/base-path.mjs'
 
+const project = fileURLToPath(new URL('../', import.meta.url))
+const { module: { BidiPreflightLandingShell, bidiPreflightLandings, ExportPanelContent, QueuePanelContent, translator } } =
+  await runnerImport('/src/web/prerender-content.ts', { root: project })
 const base = normalizeBasePath(process.env.VITE_BASE)
 const mountedPath = (path) => base === '/' || path === '/' ? base + path.slice(1) : base + path.slice(1) + '/'
 const policy = "default-src 'self'; connect-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; worker-src 'self'; font-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'"
 const pagesPolicy = `<meta http-equiv="Content-Security-Policy" content="${policy}">`
+const languagePairs = [
+  { en: '/arabic-pdf-form-filler', ar: '/ar/pdf-mail-merge' },
+  { en: bidiPreflightLandings.en.path, ar: bidiPreflightLandings.ar.path },
+]
 
 const routes = [
   {
@@ -50,6 +60,7 @@ const routes = [
     links: [
       ['/', 'Open the PDF mail merge workbench'],
       ['/ar/pdf-mail-merge', 'اقرأ الدليل بالعربية', 'ar'],
+      [bidiPreflightLandings.en.path, 'Check mixed-direction text and PDF print margins'],
     ],
   },
   {
@@ -72,8 +83,10 @@ const routes = [
     links: [
       ['/', 'واجهة العمل بالإنجليزية'],
       ['/privacy-and-proof', 'دليل الخصوصية والنماذج المدعومة بالإنجليزية'],
+      [bidiPreflightLandings.ar.path, 'افحص اتجاه النص العربي وهوامش الطباعة'],
     ],
   },
+  ...Object.values(bidiPreflightLandings).map(landing => ({ ...landing, entryFree: true })),
   {
     path: '/preserve-leading-zeros-pdf',
     title: 'Preserve Leading Zeros in PDF IDs | ArabiForm',
@@ -117,17 +130,13 @@ const routes = [
   },
 ]
 
-const project = fileURLToPath(new URL('../', import.meta.url))
 const dist = join(project, 'dist')
 const site = new URL(process.env.SITE_URL ?? 'https://arabiform.example')
 if (!['https:', 'http:'].includes(site.protocol) || site.href !== `${site.origin}/`) {
   throw new Error('SITE_URL must be an HTTP(S) origin without a path, query, or fragment')
 }
 
-const [template, translations] = await Promise.all([
-  readFile(join(dist, 'index.html'), 'utf8'),
-  readFile(join(project, 'src/web/workbench-labels.json'), 'utf8').then(JSON.parse),
-])
+const template = await readFile(join(dist, 'index.html'), 'utf8')
 const metaMarker = '<!-- ARABIFORM_META -->'
 const contentMarker = '<!-- ARABIFORM_CONTENT -->'
 const defaultLanguage = '<html lang="en" dir="ltr">'
@@ -140,6 +149,7 @@ if (!template.includes(metaMarker) || !template.includes(contentMarker) ||
 const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }
 const escapeHtml = (value) => value.replace(/[&<>"]/g, (character) => entities[character])
 const escapeScriptJson = (value) => JSON.stringify(value).replace(/</g, '\\u003c')
+const absolutePath = path => `${site.origin}${mountedPath(path)}`
 
 function structuredData(data) {
   const json = escapeScriptJson({ '@context': 'https://schema.org', ...data })
@@ -184,38 +194,18 @@ function inkSpecimen(lang) {
   </figure>`
 }
 
-async function writeRoute(route) {
-  const lang = route.lang ?? 'en'
-  const canonical = `${site.origin}${mountedPath(route.path)}`
-  const metadata = [
-    ...(base === '/' ? [] : [pagesPolicy]),
-    `<meta name="description" content="${escapeHtml(route.description)}">`,
-    `<link rel="canonical" href="${escapeHtml(canonical)}">`,
-    structuredData({
-      '@type': 'FAQPage',
-      inLanguage: lang,
-      mainEntity: route.faq.map(([name, text]) => ({
-        '@type': 'Question',
-        name,
-        acceptedAnswer: { '@type': 'Answer', text },
-      })),
-    }),
-    structuredData({
-      '@type': 'SoftwareApplication',
-      name: 'ArabiForm',
-      url: `${site.origin}${base}`,
-      inLanguage: lang,
-      description: route.description,
-      applicationCategory: 'BusinessApplication',
-    }),
-  ].join('\n    ')
-
+function workbenchContent(route, lang) {
   const paragraphs = route.paragraphs.map((copy) => `<p>${escapeHtml(copy)}</p>`).join('\n')
   const faq = route.faq.map(([question, answer]) =>
     `<dt>${escapeHtml(question)}</dt><dd>${escapeHtml(answer)}</dd>`).join('\n')
   const links = route.links.map(([path, label, language]) =>
     `<li><a href="${mountedPath(path)}"${language ? ` lang="${language}"` : ''}>${escapeHtml(label)}</a></li>`).join('\n')
-  const content = `<script type="application/json" data-workbench-labels>${escapeScriptJson(translations[lang])}</script>
+  const language = translator(lang === 'ar')
+  const queue = renderToStaticMarkup(createElement(QueuePanelContent, { language }))
+  const exports = renderToStaticMarkup(createElement(ExportPanelContent, { language }))
+  return `<script type="application/json" data-workbench-labels>${escapeScriptJson(language.labels)}</script>
+<template data-idle-queue>${queue}</template>
+<template data-idle-exports>${exports}</template>
 <section data-route-content>
   <h1>${escapeHtml(route.heading)}</h1>
   <p data-route-summary>${escapeHtml(route.summary)}</p>
@@ -228,8 +218,46 @@ async function writeRoute(route) {
     <ul>${links}</ul>
   </div>
 </section>`
+}
 
-  const html = template
+// The two semantic landing shells use plain links into the workbench and need no client entry.
+const staticTemplate = template
+  .replace(/<script\b[^>]*\btype="module"[^>]*>[\s\S]*?<\/script>/gi, '')
+  .replace(/<link\b[^>]*\brel="(?:modulepreload|preload|stylesheet)"[^>]*>/gi, '')
+
+async function writeRoute(route) {
+  const lang = route.lang ?? 'en'
+  const pair = languagePairs.find(({ en, ar }) => route.path === en || route.path === ar)
+  const alternates = pair ? { ...pair, 'x-default': pair.en } : {}
+  const metadata = [
+    ...(base === '/' ? [] : [pagesPolicy]),
+    `<meta name="description" content="${escapeHtml(route.description)}">`,
+    `<link rel="canonical" href="${escapeHtml(absolutePath(route.path))}">`,
+    ...Object.entries(alternates).map(([language, path]) =>
+      `<link rel="alternate" hreflang="${language}" href="${escapeHtml(absolutePath(path))}">`),
+    structuredData({
+      '@type': 'FAQPage',
+      inLanguage: lang,
+      mainEntity: route.faq.map(([name, text]) => ({
+        '@type': 'Question',
+        name,
+        acceptedAnswer: { '@type': 'Answer', text },
+      })),
+    }),
+    structuredData({
+      '@type': 'SoftwareApplication',
+      name: 'ArabiForm',
+      url: absolutePath('/'),
+      inLanguage: lang,
+      description: route.description,
+      applicationCategory: 'BusinessApplication',
+    }),
+  ].join('\n    ')
+
+  const content = route.entryFree
+    ? renderToStaticMarkup(createElement(BidiPreflightLandingShell, { locale: lang, href: mountedPath }))
+    : workbenchContent(route, lang)
+  const html = (route.entryFree ? staticTemplate : template)
     .replace(defaultLanguage, `<html lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}">`)
     .replace(titleTag, () => `<title>${escapeHtml(route.title)}</title>`)
     .replace(metaMarker, () => metadata)
@@ -246,7 +274,7 @@ const headers = `/*
 `
 const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${routes.map(({ path }) => `  <url><loc>${escapeHtml(`${site.origin}${mountedPath(path)}`)}</loc></url>`).join('\n')}
+${routes.map(({ path }) => `  <url><loc>${escapeHtml(absolutePath(path))}</loc></url>`).join('\n')}
 </urlset>
 `
 

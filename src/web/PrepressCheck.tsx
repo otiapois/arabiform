@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PrepressAudit, inspectPrepress } from '../core/prepress/inspector';
 import { loadFonts } from './bundled-assets';
 import type { translator } from './labels';
@@ -35,10 +35,11 @@ type Application = {
   revision: Desk['cellRevision'];
 };
 
-export default function PrepressCheck({ desk, language, open, publish, onClose }: {
+export default function PrepressCheck({ desk, language, open, initialDemo, publish, onClose }: {
   desk?: Desk;
   language: Language;
   open: boolean;
+  initialDemo?: boolean;
   publish: (audit: PrepressAudit | undefined) => void;
   onClose: () => void;
 }) {
@@ -47,6 +48,7 @@ export default function PrepressCheck({ desk, language, open, publish, onClose }
   const copy = prepressCopy[locale];
   const dialog = useRef<HTMLDialogElement>(null);
   const close = useRef<HTMLButtonElement>(null);
+  const initialDemoSettled = useRef(false);
   const [tab, setTab] = useState<(typeof tabNames)[number]>('print');
   const [margin, setMargin] = useState(5);
   const [completed, setCompleted] = useState<Ready | { input: Inputs; error: true }>();
@@ -111,6 +113,20 @@ export default function PrepressCheck({ desk, language, open, publish, onClose }
   const severity = audit?.severity;
   const status = severity === 'RED' ? copy.red : severity === 'YELLOW' ? copy.yellow : severity === 'GREEN' ? copy.green : undefined;
 
+  const loadSample = useCallback(() => {
+    if (!canLoadSample || !desk) return;
+    initialDemoSettled.current = true;
+    setSampleRequested(true);
+    setApplication(undefined);
+    // Start the audit imports while the Fill workbench opens the local fixture.
+    void loadInspectionModules().catch(() => undefined);
+    void desk.loadSample('prepress');
+  }, [canLoadSample, desk]);
+
+  useEffect(() => {
+    if (initialDemo && open && !initialDemoSettled.current) loadSample();
+  }, [initialDemo, open, loadSample]);
+
   useEffect(() => {
     if (!inputs) return;
     let active = true;
@@ -136,6 +152,7 @@ export default function PrepressCheck({ desk, language, open, publish, onClose }
   }, [open]);
 
   function dismiss() {
+    initialDemoSettled.current = true;
     dialog.current?.close();
     onClose();
   }
@@ -225,13 +242,7 @@ export default function PrepressCheck({ desk, language, open, publish, onClose }
       <div className="prepress-sample">
         {!isSample && <button type="button" className="button secondary" disabled={!canLoadSample}
           aria-describedby={!canLoadSample ? 'prepress-sample-note' : undefined}
-          onClick={() => {
-            setSampleRequested(true);
-            setApplication(undefined);
-            // Start the audit imports while the Fill workbench opens the local fixture.
-            void loadInspectionModules().catch(() => undefined);
-            void desk?.loadSample('prepress');
-          }}>{copy.sample}</button>}
+          onClick={loadSample}>{copy.sample}</button>}
         {isSample ? <span className="tag tag-pass">{copy.sampleLabel}</span>
           : loadingSample ? <p className="quiet" id="prepress-sample-note" role="status">{copy.loading}</p>
             : !canLoadSample && desk && <p className="quiet" id="prepress-sample-note">{copy.sampleUnavailable}</p>}

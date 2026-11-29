@@ -11,8 +11,17 @@ const base = normalizeBasePath(process.env.VITE_BASE)
 const mountedPath = (path) => base === '/' || path === '/' ? base + path.slice(1) : base + path.slice(1) + '/'
 const localHost = 'arabiform.example'
 const arabicRoute = '/ar/pdf-mail-merge'
-const routes = ['/', '/arabic-pdf-form-filler', arabicRoute, '/preserve-leading-zeros-pdf', '/privacy-and-proof']
+const landingDemos = new Map([
+  ['/arabic-pdf-bidi-preflight', '/'],
+  ['/ar/arabic-pdf-bidi-preflight', arabicRoute],
+])
+const languagePairs = [
+  { en: '/arabic-pdf-form-filler', ar: arabicRoute },
+  { en: '/arabic-pdf-bidi-preflight', ar: '/ar/arabic-pdf-bidi-preflight' },
+]
+const routes = ['/', ...Object.values(languagePairs[0]), ...landingDemos.keys(), '/preserve-leading-zeros-pdf', '/privacy-and-proof']
 const fontLicenses = ['public/fonts/NotoNaskhArabic-OFL.txt', 'public/fonts/NotoSans-OFL.txt']
+const scriptPath = /^assets\/[\w.-]+\.m?js$/
 
 function requireCheck(condition, message) {
   if (!condition) throw new Error(message)
@@ -35,13 +44,18 @@ function checkRoute(html, route, site, titles, descriptions) {
   requireCheck(title.length === 1 && title[0] && !titles.has(title[0]), route + ' needs a unique title')
   requireCheck(description.length === 1 && description[0] && !descriptions.has(description[0]), route + ' needs a unique description')
   requireCheck(canonical.length === 1 && canonical[0].get('href') === site.origin + mountedPath(route), route + ' has an unexpected canonical')
+  const pair = languagePairs.find(({ en, ar }) => route === en || route === ar)
+  const alternates = tags(html, 'link').filter(tag => tag.get('rel')?.toLowerCase() === 'alternate')
+  const expected = pair ? Object.entries({ ...pair, 'x-default': pair.en }) : []
+  requireCheck(alternates.length === expected.length && expected.every(([lang, path]) => alternates.some(tag =>
+    tag.get('hreflang') === lang && tag.get('href') === site.origin + mountedPath(path))), route + ' has unexpected hreflang alternates')
   titles.add(title[0])
   descriptions.add(description[0])
   requireCheck(!tags(html, 'form').some(tag => tag.has('name')), route + ' contains a named form')
-  if (route === arabicRoute) {
-    const [document] = tags(html, 'html')
-    requireCheck(document?.get('lang') === 'ar' && document.get('dir') === 'rtl', route + ' requires lang="ar" and dir="rtl"')
-  }
+  const lang = route.startsWith('/ar/') ? 'ar' : 'en'
+  const dir = lang === 'ar' ? 'rtl' : 'ltr'
+  const [document] = tags(html, 'html')
+  requireCheck(document?.get('lang') === lang && document.get('dir') === dir, `${route} requires lang="${lang}" and dir="${dir}"`)
   const schemas = [...html.matchAll(/(<script\b[^>]*>)\s*([\s\S]*?)<\/script>/gi)]
     .filter(([, tag]) => tags(tag, 'script')[0]?.get('type') === 'application/ld+json')
     .map(([, , json]) => {
@@ -57,29 +71,52 @@ function checkRoute(html, route, site, titles, descriptions) {
     route + ' needs one FAQPage with questions')
   requireCheck(application.length === 1 && application[0].name && application[0].url === site.origin + base,
     route + ' needs one SoftwareApplication with the configured origin')
-  requireCheck([...faq, ...application].every(schema => schema['@context'] === 'https://schema.org'),
-    route + ' has an unexpected JSON-LD context')
+  requireCheck(schemas.length === 2 && schemas.every(schema => schema['@context'] === 'https://schema.org' && schema.inLanguage === lang),
+    route + ' has unexpected JSON-LD schemas or language')
+  requireCheck(!/"(?:aggregateRating|ratingValue|reviewRating)":/.test(JSON.stringify(schemas)), route + ' has JSON-LD ratings')
 }
 
 function localAsset(asset, route, pattern) {
   const local = asset?.startsWith(base) && asset.slice(base.length)
   requireCheck(local && pattern.test(local), route + ' has a non-local entry asset: ' + asset)
-  return readFileSync(join(dist, local))
+  return local
 }
 
-function entrySize(html, route) {
-  const scripts = new Set([
-    ...tags(html, 'script').filter(tag => tag.get('type') === 'module').map(tag => tag.get('src')),
-    ...tags(html, 'link').filter(tag => tag.get('rel') === 'modulepreload').map(tag => tag.get('href')),
-  ])
-  requireCheck(scripts.size > 0, route + ' needs a local entry script')
-  for (const tag of tags(html, 'link').filter(tag => tag.get('rel') === 'stylesheet')) {
-    localAsset(tag.get('href'), route, /^assets\/[\w.-]+\.css$/)
+function entrySize(html, route, manifest, chunksByFile) {
+  const scripts = tags(html, 'script').filter(tag => !['application/json', 'application/ld+json'].includes(tag.get('type')) || tag.has('src'))
+  const links = tags(html, 'link')
+  const preloads = links.filter(tag => tag.get('rel') === 'modulepreload' || (tag.get('rel') === 'preload' && tag.get('as') === 'script'))
+  const styles = links.filter(tag => tag.get('rel') === 'stylesheet')
+  for (const tag of styles) readFileSync(join(dist, localAsset(tag.get('href'), route, /^assets\/[\w.-]+\.css$/)))
+  if (landingDemos.has(route) && !scripts.length) {
+    requireCheck(!preloads.length, route + ' has script preloads without an entry')
+    return { raw: 0, gzip: 0 }
   }
+  if (!landingDemos.has(route)) {
+    for (const marker of ['data-idle-queue', 'data-idle-exports']) {
+      requireCheck(tags(html, 'template').filter(tag => tag.has(marker)).length === 1, route + ' needs one ' + marker + ' template')
+    }
+  }
+  requireCheck(scripts.some(tag => tag.get('type') === 'module'), route + ' needs a local entry script')
+  const pending = [
+    ...scripts.map(tag => localAsset(tag.get('src'), route, scriptPath)),
+    ...preloads.map(tag => localAsset(tag.get('href'), route, scriptPath)),
+  ]
+  const seen = new Set()
   let raw = 0
   let gzip = 0
-  for (const asset of scripts) {
-    const bytes = localAsset(asset, route, /^assets\/[\w.-]+\.m?js$/)
+  while (pending.length) {
+    const file = pending.pop()
+    if (seen.has(file)) continue
+    seen.add(file)
+    const chunk = chunksByFile.get(file)
+    requireCheck(chunk, route + ' entry asset is missing from the Vite manifest: ' + file)
+    for (const id of chunk.imports ?? []) {
+      const imported = manifest[id]?.file
+      requireCheck(imported && scriptPath.test(imported), route + ' has an invalid static import: ' + id)
+      pending.push(imported)
+    }
+    const bytes = readFileSync(join(dist, file))
     raw += bytes.length
     gzip += gzipSync(bytes).length
   }
@@ -107,14 +144,22 @@ function checkHeaders() {
   return policy.replace(/;\s*frame-ancestors [^;]+/, '')
 }
 
+function checkInternalLinks(html, path) {
+  const known = new Set(routes.map(mountedPath))
+  const links = tags(html, 'a').map(tag => tag.get('href'))
+  for (const href of links) {
+    requireCheck(href?.startsWith('#') || known.has(href?.split('#', 1)[0]), path + ' has an unexpected internal link: ' + href)
+  }
+  if (landingDemos.has(path)) {
+    const launch = mountedPath(landingDemos.get(path)) + '#bidi-preflight-demo'
+    requireCheck(links.filter(href => href === launch).length === 1, path + ' needs one link to its workbench demo')
+  }
+  return links
+}
+
 function checkMountedHtml(html, path, policy) {
   const csp = tags(html, 'meta').filter(tag => tag.get('http-equiv')?.toLowerCase() === 'content-security-policy')
   requireCheck(csp.length === 1 && csp[0].get('content') === policy, path + ' must enforce the Pages HTML CSP')
-  const known = new Set(routes.map(mountedPath))
-  for (const tag of tags(html, 'a')) {
-    const href = tag.get('href')
-    requireCheck(href?.startsWith('#') || known.has(href), path + ' has an unexpected internal link: ' + href)
-  }
 }
 
 function checkLicensesAndCi() {
@@ -169,7 +214,7 @@ function verifyRelease() {
     .filter(path => /\.html$/i.test(path)).map(path => path.split(sep).join('/'))
   const expected = base === '/' ? pages : [...pages, '404.html']
   requireCheck(actual.length === expected.length && expected.every(path => actual.includes(path)),
-    'dist must contain exactly the five ArabiForm HTML routes')
+    'dist must contain exactly the seven ArabiForm HTML routes and the applicable fallback')
   const policy = checkHeaders()
   if (base !== '/') {
     requireCheck(read('.nojekyll') === '', 'dist/.nojekyll must be present for Pages')
@@ -182,26 +227,38 @@ function verifyRelease() {
   }
   const titles = new Set()
   const descriptions = new Set()
+  const links = new Map()
+  const manifest = JSON.parse(read('.vite/manifest.json'))
+  const chunksByFile = new Map(Object.values(manifest).map(chunk => [chunk.file, chunk]))
   const sizes = []
   for (const [index, route] of routes.entries()) {
     const html = read(pages[index]).replace(/<!--[\s\S]*?-->/g, '')
     checkRoute(html, route, site, titles, descriptions)
     if (base !== '/') checkMountedHtml(html, route, policy)
-    sizes.push({ route, ...entrySize(html, route) })
+    links.set(mountedPath(route), checkInternalLinks(html, route))
+    sizes.push({ route, ...entrySize(html, route, manifest, chunksByFile) })
+  }
+  const homeLinks = links.get(base)
+  const twoClicks = new Set([...homeLinks, ...homeLinks.flatMap(href => links.get(href) ?? [])])
+  for (const path of landingDemos.keys()) {
+    requireCheck(twoClicks.has(mountedPath(path)), path + ' must be reachable from the home page within two links')
   }
   const sitemap = read('sitemap.xml')
   const urls = [...sitemap.matchAll(/<loc>\s*([^<]+?)\s*<\/loc>/g)].map(([, value]) => value)
   requireCheck(/<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/.test(sitemap) &&
     sitemap.includes('</urlset>') && [...sitemap.matchAll(/<url>/g)].length === routes.length &&
     urls.length === routes.length && routes.every(route => urls.includes(site.origin + mountedPath(route))),
-  'sitemap.xml must list the five canonical URLs')
-  const sitemaps = [...read('robots.txt').matchAll(/^Sitemap:[ \t]*(\S+)[ \t]*\r?$/gim)].map(([, value]) => value)
-  requireCheck(sitemaps.length === 1 && sitemaps[0] === site.origin + base + 'sitemap.xml', 'robots.txt must point to the canonical sitemap')
+  'sitemap.xml must list the seven canonical URLs')
+  const robots = read('robots.txt').replaceAll('\r\n', '\n')
+  requireCheck(robots === `User-agent: *\nAllow: ${base}\nSitemap: ${site.origin}${base}sitemap.xml\n`,
+    'robots.txt must allow the build mount and point to the canonical sitemap')
   checkLicensesAndCi()
-  console.log('Verified five routes, sitemap, response headers, notices and CI for ' + site.origin + (strict ? ' (strict origin)' : ''))
   for (const { route, raw, gzip } of sizes) {
-    requireCheck(raw < 258_000 && gzip < 80_500, route + ' entry JS exceeds its budget: ' + raw + ' raw / ' + gzip + ' gzip bytes')
+    requireCheck(raw < 248_000 && gzip < 78_000, route + ' entry JS exceeds its budget: ' + raw + ' raw / ' + gzip + ' gzip bytes')
   }
+  console.log('Verified seven routes, sitemap, response headers, notices and CI for ' + site.origin + (strict ? ' (strict origin)' : ''))
+  const entryFree = sizes.filter(({ gzip }) => gzip === 0).map(({ route }) => mountedPath(route))
+  if (entryFree.length) console.log('Entry-free landing shells: ' + entryFree.join(', '))
   console.log('Largest entry JS: ' + Math.max(...sizes.map(size => size.raw)) + ' raw / ' +
     Math.max(...sizes.map(size => size.gzip)) + ' gzip bytes')
 }
