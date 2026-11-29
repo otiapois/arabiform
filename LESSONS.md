@@ -5,6 +5,10 @@
 
 ## Active Lessons
 
+### 检查核心层时识别浏览器全局变量的声明（A2-Infra）
+
+A2 基线初筛报出 18 处。逐行检查时，组包和清单代码中名为 `document` 的局部业务对象也被计入。加入 TypeScript 符号解析，并把 JS 模块纳入扫描后，实际剩下 9 处，全在批处理 Worker 的客户端与消息入口。把这两个适配器移到 Web 层，核心队列留在原位后，冻结主线的 102 份 JS/TS 源文件命中 0 处。以后检查这个边界时，同时核对符号声明、局部别名和浏览器 Worker 端口，并用真实文件预检验证移出的适配器。**Seen: 1**（A2-Infra）。[首次命中](test-results/a2-evidence/lead-core-scan-baseline-reviewed.json) · [复核后的 9 处](test-results/a2-evidence/lead-core-scan-baseline-all-code.json) · [冻结版边界单测](tests/core/runtime-boundary.test.ts) · [原生文件输入回执](test-results/a2-evidence/qa-main/8e32510a12dc/native-first-input.json)
+
 ### Seeded from M1.5 AcroForm Baseline Probe (2026-11-26)
 - **Rule** — Inspect `/XFA` in the raw AcroForm dictionary before invoking `pdfDoc.getForm()`, and treat page `/Rotate` and widget `/MK /R` explicitly.
 - **Why** — Calling `getForm()` first silently strips XFA layers on IRS-style hybrid forms; ignoring page rotation or widget rotation produces clipped or rotated glyphs.
