@@ -1,6 +1,6 @@
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, parse } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,6 +27,8 @@ function withBundle(site: string | undefined, check: (dist: string, verify: (arg
     const files = [
       'scripts/prerender.mjs', 'scripts/verify-release-bundle.mjs', 'LICENSE', 'THIRD_PARTY_NOTICES.md',
       'src/web/workbench-labels.json', 'src/core/ux/base-path.mjs',
+      'src/web/bidi-preflight-route.ts', 'src/web/pages/BidiPreflightLandingShell.tsx', 'package.json', 'tsconfig.json',
+      'src/core/ux/guided-copy.json',
       'public/fonts/NotoNaskhArabic-OFL.txt', 'public/fonts/NotoSans-OFL.txt', '.github/workflows/ci.yml',
     ];
     for (const file of files) {
@@ -34,11 +36,14 @@ function withBundle(site: string | undefined, check: (dist: string, verify: (arg
       mkdirSync(dirname(destination), { recursive: true });
       copyFileSync(join(project, file), destination);
     }
+    symlinkSync(join(project, 'node_modules'), join(temporary, 'node_modules'), 'junction');
     const dist = join(temporary, 'dist');
     mkdirSync(join(dist, 'assets'), { recursive: true });
+    mkdirSync(join(dist, '.vite'));
     const index = readFileSync(join(project, 'index.html'), 'utf8');
     writeFileSync(join(dist, 'index.html'), index.replace('/src/web/main.tsx', base + 'assets/index-test.js'));
     writeFileSync(join(dist, 'assets/index-test.js'), '// synthetic entry');
+    writeFileSync(join(dist, '.vite/manifest.json'), JSON.stringify({ 'index.html': { file: 'assets/index-test.js', isEntry: true } }));
     const prerender = run('scripts/prerender.mjs', [], site);
     expect(prerender.status, prerender.stderr).toBe(0);
     check(dist, (args, origin) => run('scripts/verify-release-bundle.mjs', args, origin));
@@ -70,32 +75,79 @@ it('accepts the default local build and rejects an extra HTML page', () => {
     writeFileSync(join(dist, 'extra.html'), '<title>Extra</title>');
     const extra = verify();
     expect(extra.status).toBe(1);
-    expect(extra.stderr).toContain('exactly the five');
+    expect(extra.stderr).toContain('exactly the seven');
   });
 }, 30_000);
 
 it('enforces the raw and gzip entry limits independently', () => {
   withBundle(undefined, (dist, verify) => {
     const entry = join(dist, 'assets/index-test.js');
-    writeFileSync(entry, ' '.repeat(257_999));
+    writeFileSync(entry, ' '.repeat(247_999));
     const belowRawLimit = verify();
     expect(belowRawLimit.status, belowRawLimit.stderr).toBe(0);
-    writeFileSync(entry, ' '.repeat(258_000));
+    writeFileSync(entry, ' '.repeat(248_000));
     const atRawLimit = verify();
     expect(atRawLimit.status).toBe(1);
-    expect(atRawLimit.stderr).toContain('entry JS exceeds its budget: 258000 raw');
+    expect(atRawLimit.stderr).toContain('entry JS exceeds its budget: 248000 raw');
 
-    const lowCompressibility = createHash('shake256', { outputLength: 80_500 }).update('release budget fixture').digest();
+    const lowCompressibility = createHash('shake256', { outputLength: 78_000 }).update('release budget fixture').digest();
     const gzipOverhead = gzipSync(lowCompressibility).length - lowCompressibility.length;
-    const rawAtGzipLimit = 80_500 - gzipOverhead;
+    const rawAtGzipLimit = 78_000 - gzipOverhead;
     writeFileSync(entry, lowCompressibility.subarray(0, rawAtGzipLimit - 1));
     const belowGzipLimit = verify();
     expect(belowGzipLimit.status, belowGzipLimit.stderr).toBe(0);
-    expect(belowGzipLimit.stdout).toContain(' / 80499 gzip bytes');
+    expect(belowGzipLimit.stdout).toContain(' / 77999 gzip bytes');
     writeFileSync(entry, lowCompressibility.subarray(0, rawAtGzipLimit));
     const atGzipLimit = verify();
     expect(atGzipLimit.status).toBe(1);
-    expect(atGzipLimit.stderr).toContain('entry JS exceeds its budget: ' + rawAtGzipLimit + ' raw / 80500 gzip bytes');
+    expect(atGzipLimit.stderr).toContain('entry JS exceeds its budget: ' + rawAtGzipLimit + ' raw / 78000 gzip bytes');
+  });
+}, 30_000);
+
+it('charges each transitive static and preloaded chunk once and defers dynamic chunks', () => {
+  withBundle(undefined, (dist, verify) => {
+    const home = join(dist, 'index.html');
+    writeFileSync(home, readFileSync(home, 'utf8').replace('</head>',
+      '<link rel="modulepreload" href="/assets/shared.js"><link rel="preload" as="script" href="/assets/preloaded.js"></head>'));
+    const manifest = {
+      'index.html': { file: 'assets/index-test.js', isEntry: true, imports: ['shared'], dynamicImports: ['later'] },
+      shared: { file: 'assets/shared.js', imports: ['transitive'] },
+      preloaded: { file: 'assets/preloaded.js', imports: ['transitive'] },
+      transitive: { file: 'assets/transitive.js' },
+      later: { file: 'assets/later.js', isDynamicEntry: true },
+    };
+    writeFileSync(join(dist, '.vite/manifest.json'), JSON.stringify(manifest));
+    const entry = readFileSync(join(dist, 'assets/index-test.js'));
+    writeFileSync(join(dist, 'assets/shared.js'), ' '.repeat(100_000));
+    writeFileSync(join(dist, 'assets/preloaded.js'), ' '.repeat(50_000));
+    writeFileSync(join(dist, 'assets/transitive.js'), ' '.repeat(247_999 - 150_000 - entry.length));
+    writeFileSync(join(dist, 'assets/later.js'), ' '.repeat(248_001));
+    const below = verify();
+    expect(below.status, below.stderr).toBe(0);
+    expect(below.stdout).toContain('247999 raw');
+    writeFileSync(join(dist, 'assets/transitive.js'), ' '.repeat(248_000 - 150_000 - entry.length));
+    expect(verify().stderr).toContain('/ entry JS exceeds its budget: 248000 raw');
+  });
+}, 30_000);
+
+it('rejects broken reciprocal metadata, landing runtime entry, and missing guidance links', () => {
+  const origin = 'https://release-check.invalid';
+  withBundle(origin, (dist, verify) => {
+    const page = join(dist, 'ar/arabic-pdf-bidi-preflight/index.html');
+    const html = readFileSync(page, 'utf8');
+    const checkMutation = (contents: string, message: string) => {
+      writeFileSync(page, contents);
+      expect(verify(['--strict-origin', origin]).stderr).toContain(message);
+    };
+    checkMutation(html.replace('hreflang="x-default"', 'hreflang="en"'), 'unexpected hreflang');
+    checkMutation(html.replace('lang="ar" dir="rtl"', 'lang="ar" dir="ltr"'), 'requires lang="ar" and dir="rtl"');
+    checkMutation(html.replace('"applicationCategory":', '"aggregateRating":{},"applicationCategory":'), 'has JSON-LD ratings');
+    checkMutation(html.replace('</head>', '<script type="module" src="/assets/index-test.js"></script></head>'), 'entry-free landing shell');
+    checkMutation(html.replace('/ar/pdf-mail-merge#bidi-preflight-demo', '/#bidi-preflight-demo'), 'one link to its workbench demo');
+    writeFileSync(page, html);
+    const guide = join(dist, 'ar/pdf-mail-merge/index.html');
+    writeFileSync(guide, readFileSync(guide, 'utf8').replace(/<li><a href="\/ar\/arabic-pdf-bidi-preflight"[^\n]*\n/, ''));
+    expect(verify(['--strict-origin', origin]).stderr).toContain('within two links');
   });
 }, 30_000);
 
