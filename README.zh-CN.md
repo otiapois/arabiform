@@ -2,9 +2,9 @@
 
 [English](README.md) · [العربية](README.md#العربية) · **简体中文**
 
-**ArabiForm** 是一款阿拉伯语及多语言 PDF 表单批处理工作台，也可通过离线命令行使用。你可以在本机创建可复用的 AcroForm 模板、用 CSV 或 Excel（`.xlsx`）批量填写 PDF、把多份表单合并成每人一份可打印文档、对比批次并重印有变化的文件、提取 PDF 中已保存的数据，以及按 SHA-256 交接清单或二维码验真。浏览器和命令行都在本机处理文件。
+**ArabiForm** 是一款阿拉伯语及多语言 PDF 表单批处理工作台，也可通过离线命令行使用。你可以在本机创建可复用的 AcroForm 模板、用 CSV 或 Excel（`.xlsx`）批量填写 PDF、把多份表单合并成每人一份可打印文档、对比批次并重印有变化的文件、提取 PDF 中已保存的数据、核对交接清单中的 PDF 字节或二维码记录，以及合并多批交接清单。浏览器和命令行都在本机处理文件。
 
-本手册对应本地 v3.4.0。访问 [GitHub Pages 工作台](https://otiapois.github.io/arabiform/)。
+本手册对应本地 v3.5.0 源码。已发布的工作台可从 GitHub Pages 打开。 [GitHub Pages 工作台](https://otiapois.github.io/arabiform/)
 
 ---
 
@@ -41,6 +41,7 @@
 - [批次对比与增量重印（Compare batches）](#批次对比与增量重印compare-batches)
 - [反向提取已填 PDF（Extract filled PDFs）](#反向提取已填-pdfextract-filled-pdfs)
 - [交接清单与二维码验真（Verify receipt）](#交接清单与二维码验真verify-receipt)
+- [合并多批交接清单（Consolidate Batches）](#合并多批交接清单consolidate-batches)
 - [本地命令行批处理（CLI）](#本地命令行批处理cli)
 - [本地构建与验证](#本地构建与验证)
 - [静态部署](#静态部署)
@@ -186,6 +187,15 @@
 
 打开 **Verify receipt**，载入此前保存的 `custody-manifest.json`（或分组压缩包内的 `batch-custody.json`），再拖入交付的 PDF 文件或粘贴扫描自页角防伪二维码的文本，即可离线核对交付文件的真实 SHA-256 字节是否与清单记录一致。交接清单本身未做数字签名，如需验证签发方身份需结合独立渠道确认。
 
+## 合并多批交接清单（Consolidate Batches）
+
+1. 在英文或阿语工作台打开 **Verify receipt**，展开 **Consolidate Batches**。选择或拖入 2–12 份 ArabiForm 导出的单模板交接清单（v1 或 v2）。也可点击 **Synthetic 3-Batch Semester Archive Demo**，用三批虚构数据体验。
+2. 查看批次数、记录数、各模板的 SHA-256，以及跨批次告警。记录碰撞会指明涉及的批次、文件名或归档路径及清单内的记录序号。清单留有原名单行号时，也会显示该行号。同一批次的同一条记录有可编辑和已展平两份 PDF 时，合计只算一条。跨批文件名、纯数字文件名主体或记录中的 PDF 哈希相同，值得回查原文件。脱敏审阅批次与未经脱敏的批次混用时会单独提示。
+3. 清单结构不合法或有两份清单字节完全相同时，所有导出均暂停。开启 **Require the same template** 后，模板哈希不同也会暂停导出。开启 **Block cross-batch record duplicates** 后，跨批记录碰撞也会暂停导出。关闭这两项时，对应的告警会随结果导出。
+4. 下载双语归档索引 `master-custody-index.pdf`、总登记册 `master-custody-register.csv` 和 `master-custody-register.xlsx`，以及审计报告 `master-custody-audit.json`。XLSX 将标识值存成文本，保留前导零。CSV 使用带 BOM 的 UTF-8，并对可能被当作公式的单元格转义。用表格软件导入 CSV 时，将编号列设为文本。
+
+索引和审计报告均未签名。审计报告记录各原始清单和 PDF、CSV、XLSX 三个导出文件的哈希。将实物文件的 SHA-256 与独立可信副本中的预期值对照，可确认字节是否一致。即使清单各字段相互吻合，也仍需要独立来源来识别成套改动或确认签发方。 [输入与报告格式](docs/subsystems/pdf-engine.md#cross-batch-custody-ledger-consolidation) · [离线命令示例](docs/subsystems/cli-automation.md#ledger-consolidation-walkthrough)
+
 ---
 
 ## 本地命令行批处理（CLI）
@@ -225,7 +235,9 @@ npm run arabiform-cli -- --mode inspect-prepress \
   --out-dir ./arabiform-demo/prepress-inspection
 ```
 
-CLI 支持 `studio`、`preflight`、`inspect-prepress`、`fill`、`packet`、`statement-pack`、`diff-template`、`diff-batch`、`extract` 和 `verify`。退出码 `0` 表示正常完成，`2` 表示有待审告警或触发校验阻断，`1` 表示参数或文件读写错误。`fill --strict` 在有任一不合格行时写出零个文件。
+CLI 支持 `studio`、`preflight`、`inspect-prepress`、`fill`、`packet`、`statement-pack`、`diff-template`、`diff-batch`、`extract`、`verify` 和 `merge-ledgers`。退出码 `0` 表示正常完成，`2` 表示有待审告警或触发校验阻断，`1` 表示参数或文件读写错误。`fill --strict` 在有任一不合格行时写出零个文件。
+
+用 `--mode merge-ledgers` 合并交接清单，重复传入 `--manifest <路径>` 2–12 次，并指定 `--out-dir <目录>`。`--require-single-template` 遇到模板哈希不一致时阻断导出，`--strict-collisions` 遇到跨批次记录碰撞时阻断导出。退出码 `0` 表示写齐四份文件，仍可能有告警。退出码 `2` 表示暂停导出，零个总账文件写出。 [离线命令与退出码](docs/subsystems/cli-automation.md#ledger-consolidation-walkthrough)
 
 分项明细单模式以 `0` 退出时写出全部三个文件。以 `2` 退出时报告整包暂停，写出零个文件。Excel 可用 `--sheet` 指定工作表原名。 [完整参数](docs/subsystems/cli-automation.md) · [明细单命令与输出](docs/subsystems/cli-automation.md#statement-pack-walkthrough--تجربة-حزمة-الكشوف-المفصلة)
 
@@ -256,7 +268,7 @@ npm run verify:release
 npm run test:e2e
 ```
 
-本地开发用 `npm run dev`，生产构建用 `npm run preview` 预览。生成样本检查会逐字节核对仓库中的合成 PDF、CSV 和 Excel 样本。M33 验收要求至少通过 70,000 个可复现的种子用例，零丢弃、零崩溃。PyMuPDF 将样本输出放大到 4 倍核对像素。Windows 上将项目、依赖、临时目录和缓存放在 `D:`。正式批量打印前，用自己的数据、PDF 阅读器和打印机试打一份。 [样本说明](fixtures/README.md)
+本地开发用 `npm run dev`，生产构建用 `npm run preview` 预览。生成样本检查会逐字节核对仓库中的合成 PDF、CSV 和 Excel 样本。M35 验收要求至少通过 75,000 个可复现的种子用例，零丢弃、零崩溃。PyMuPDF 将样本输出放大到 4 倍核对像素。Windows 上将项目、依赖、临时目录和缓存放在 `D:`。正式批量打印前，用自己的数据、PDF 阅读器和打印机试打一份。 [样本说明](fixtures/README.md)
 
 ## 静态部署
 

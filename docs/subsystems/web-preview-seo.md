@@ -120,6 +120,14 @@
 
 افتح «مقارنة الدفعات» من الأدوات الإضافية. اختر أرشيفَي ZIP السابق والجديد أو جرّب مثال الاثنين والثلاثاء الاصطناعي. صفِّ النتائج حسب الحالة، وراجع القيم قبل التعديل وبعده، ثم نزّل أرشيف إعادة الطباعة والتقرير بصيغتَي CSV وJSON وملخّص PDF الثنائي اللغة. تُعالَج الملفات على جهازك ضمن الصفحات القائمة.
 
+## Consolidate Batches
+
+- In the English or Arabic workbench, open **Verify receipt** and expand **Consolidate Batches**. The panel, its ledger engine, and synthetic data load on demand within the existing routes. Select or drop a replacement set of 2–12 supported local JSON manifests, or use **Synthetic 3-Batch Semester Archive Demo**. The demo includes a cross-batch record collision, template hash differences, and mixed redaction status.
+- Review batch and record counts, template hashes, and issue details with batch, record and original-row references where available. **Require the same template** and **Block cross-batch record duplicates** recheck the current selection. Invalid or repeated inputs and findings blocked by the current policies withhold all downloads. Replacing or clearing the input set clears results associated with the earlier selection.
+- Accepted results offer **Master Index PDF (.pdf)**, **Master CSV (.csv)**, **Master XLSX (.xlsx)**, and **Master Audit JSON (.json)**. Keep input and output processing on the device. Keep the structural check and the trust boundary visible together, and read file labels with their extensions isolated in the RTL view. [Engine, limits, and output contract](pdf-engine.md#cross-batch-custody-ledger-consolidation)
+
+افتح «دمج بيانات حيازة الدفعات» من واجهة التحقّق من البيان. اختر من ملفين إلى 12 ملفًا محليًا أو جرّب الأرشيف الاصطناعي من ثلاث دفعات. راجع بصمات القوالب وأرقام السجلات والصفوف، وحدّد شروط إيقاف التصدير عند الحاجة. تتضمّن المخرجات فهرسًا ثنائي اللغة وسجلًّا بصيغتَي CSV وXLSX وتقرير تدقيق غير موقّع.
+
 ## Local Batch Drafts
 
 - **Save Draft (.json)** downloads a local v1 file with effective cell edits, applied hygiene summaries, and mapping and output settings. It embeds v16 for active custom archive paths, otherwise v15 for active monochrome output, v14 for an active reusable seal, v13 for active data validation rules, v12 for 4-up settings, v11 for active conditional rules, v10 for an active text formatting override or legacy approval seal, v9 for an active grouping column, v8 for 2-up, v7 for QR or a different cover language, v6 when virtual columns are in use, v5 with an active watermark, or v4. Each settings version loads under the same source matching rules. A draft may contain roster cell values. Source PDF, roster, and font bytes are supplied locally when restoring. The draft is persisted in the downloaded file only, with no cloud storage or `localStorage`.
@@ -128,7 +136,7 @@
 - Export row selection is a workbench control outside the saved settings.
 
 ## Static Pre-Rendered SEO Routes (Strictly <= 5 per `SEO完整策略.md`!)
-1. `/` — Main workbench for creating or comparing templates, designing fields, filling AcroForm PDFs from CSV or Excel, assembling per-person packets, extracting saved values, comparing batch exports and checking batch receipts.
+1. `/` — Main workbench for creating or comparing templates, designing fields, filling AcroForm PDFs from CSV or Excel, assembling per-person packets, extracting saved values, comparing batch exports, checking batch receipts, and consolidating custody ledgers.
 2. `/arabic-pdf-form-filler` — Focused English landing page (`fill pdf from csv arabic`, comparison against WinAnsi/clipping failures)
 3. `/ar/pdf-mail-merge` — Clean Arabic RTL landing page (`dir="rtl"`, concise verified Arabic UI/copy, clearly marked for native reader verification before launch)
 4. `/preserve-leading-zeros-pdf` — Focused page on preserving `00123` / `00007` IDs from CSV & Excel into PDFs

@@ -2,9 +2,9 @@
 
 **English** · [العربية](#العربية) · [简体中文](README.zh-CN.md)
 
-ArabiForm creates reusable AcroForm templates, fills interactive PDFs from CSV or Excel (`.xlsx`), and combines multiple forms into a printable PDF for each person. It also compares batch exports for selective reprinting, extracts saved field values, and checks delivered PDFs or QR text against supported custody manifests. The browser workbench and the local CLI process files on your device.
+ArabiForm creates reusable AcroForm templates, fills interactive PDFs from CSV or Excel (`.xlsx`), and combines multiple forms into a printable PDF for each person. It also compares batch exports for selective reprinting, extracts saved field values, checks delivered PDFs or QR text against supported custody manifests, and consolidates batch custody ledgers. The browser workbench and the local CLI process files on your device.
 
-This manual documents the local v3.4.0 checkout. Open the hosted workbench on [GitHub Pages](https://otiapois.github.io/arabiform/).
+This manual covers the local v3.5.0 source checkout. Open the published workbench in your browser. [GitHub Pages](https://otiapois.github.io/arabiform/)
 
 ## Fill your first PDF
 
@@ -50,6 +50,15 @@ Use **Download CSV** for a UTF-8 file with a byte order mark (BOM) and formula-l
 3. A QR result confirms that the pasted text identifies a row recorded in the supplied receipt. To check the PDF's bytes, supply the PDF itself. Both results depend on the unsigned manifest you provide. Issuer authenticity requires separate evidence.
 
 Earlier batch manifests still support byte checks when they include output hashes. QR record verification requires the optional custody QR mode and the matching post-export receipt.
+
+## Consolidate batch custody ledgers
+
+1. On `/` or `/ar/pdf-mail-merge`, open **Verify receipt**, then expand **Consolidate Batches**. Use **Choose custody manifests (.json)** or drop 2–12 saved ArabiForm single-template custody manifests (v1 or v2) onto the picker area. For a fictional example, select **Synthetic 3-Batch Semester Archive Demo**.
+2. Review the batch and record counts, template SHA-256 hashes, and any cross-batch findings. Collision references identify the affected batch, file or archive path, and manifest record position. They also show the original roster row when the manifest supplies it. A record with both editable and flattened PDF entries counts once. Review the original files when a name, numeric filename stem, or recorded PDF digest matches across batches. A separate warning identifies a mix of redacted review batches and unredacted batches.
+3. Invalid manifests and repeated manifest bytes hold the export. Use **Require the same template** to hold exports when template hashes differ, and **Block cross-batch record duplicates** to hold exports on record collisions. With those options off, template differences and collisions appear as warnings and can be included in the reports.
+4. Download **Master Index PDF (.pdf)** for the bilingual batch summary (`master-custody-index.pdf`), **Master CSV (.csv)** or **Master XLSX (.xlsx)** for the register (`master-custody-register.csv` and `master-custody-register.xlsx`), and **Master Audit JSON (.json)** (`master-custody-audit.json`). The XLSX stores identifiers as text to preserve leading zeros. The CSV is UTF-8 with a byte order mark and formula-like cells escaped. Import identifier columns as text if you open CSV in a spreadsheet.
+
+The index and audit are unsigned. The audit records hashes of the original manifest bytes and the PDF, CSV, and XLSX exports. Compare a file's SHA-256 with an independently trusted copy of its expected digest to check its bytes. Checking for changes that leave the manifest internally consistent or confirming who issued it requires independent evidence. [Record and digest rules](docs/subsystems/pdf-engine.md#cross-batch-custody-ledger-consolidation) · [Offline CLI command](docs/subsystems/cli-automation.md#ledger-consolidation-walkthrough)
 
 ## Assemble packets
 
@@ -283,6 +292,8 @@ Use `fill --dispatch-eml` with a recipient column, subject and body templates to
 
 Use `--mode diff-batch --previous <old.zip> --next <new.zip> --out-dir <dir>` to compare two PDF archives and write the four delta reprint artifacts. Exit `0` means that the comparison completed, including when changes were found. Exit `2` means that an archive or its PDFs were rejected. [Synthetic batch comparison command](docs/subsystems/cli-automation.md#batch-comparison-walkthrough--تجربة-مقارنة-الدفعات)
 
+Use `--mode merge-ledgers` with `--manifest <path>` repeated 2–12 times and `--out-dir <dir>` to consolidate custody receipts. Add `--require-single-template` to hold on template hash differences and `--strict-collisions` to hold on cross-batch record collisions. Exit `0` writes all four files and can include warnings. Exit `2` holds the export and writes no master files. [Ledger command and exit codes](docs/subsystems/cli-automation.md#ledger-consolidation-walkthrough)
+
 In `preflight`, `fill`, or `packet`, pass `--lookup-table <csv-or-xlsx>` with `--join-primary-key <header>` and `--join-lookup-key <header>`. Use `--lookup-sheet <name>` to select the exact visible lookup worksheet and `--allow-unmatched-lookup` to leave unmatched lookup values blank and count them in the audit. A join blocked by duplicate or unmatched keys exits `2` before any PDFs or ZIPs are written. [Commands and receipt fields](docs/subsystems/cli-automation.md#lookup-table-walkthrough--تجربة-ربط-جدول-البحث)
 
 In `preflight`, `fill`, or `packet`, use `--folder-pattern '{{Department}}/{{Date}}'` and `--filename-mode preserve-arabic` or `--filename-mode ascii-safe`. An invalid template such as `../{{Department}}` exits `2` and writes zero files. [Archive path commands](docs/subsystems/cli-automation.md#archive-path-walkthrough--تجربة-مسارات-الأرشيف)
@@ -307,7 +318,7 @@ The committed synthetic PDFs, CSV, and workbook support offline testing after in
 
 For a local run, use `npm run dev`. Use `npm run preview` after a build to serve the production headers at `http://127.0.0.1:4173`. Run `npm run test:e2e` with Microsoft Edge installed. The Edge suite is separate from the CI checks above and uses the installed browser.
 
-The seeded fuzz tests cover roster parsing, worksheet selection, field design, form filling and extraction, mixed-direction text, archive paths, fonts, print layout, stamps, custody hashes, CLI input and failure paths, and statement grouping, money and pagination. M33 acceptance requires at least 70,000 accepted deterministic cases with zero discards or crashes. The 4× PyMuPDF checks compare rendered fixture output. Inspect a test export with your own data, PDF viewer and printer before printing a batch.
+The seeded fuzz tests cover roster parsing, worksheet selection, field design, form filling and extraction, mixed-direction text, archive paths, fonts, print layout, stamps, custody hashes and consolidation, CLI input and failure paths, and statement grouping, money and pagination. M35 acceptance requires at least 75,000 accepted deterministic cases with zero discards or crashes. The 4× PyMuPDF checks compare rendered fixture output. Inspect a test export with your own data, PDF viewer and printer before printing a batch.
 
 For Windows development, keep the checkout, worktrees, dependencies, and Python environment on `D:`. Direct npm and pip caches to `D:\cache\arabiform\npm` and `D:\cache\arabiform\pip` with their `--cache` and `--cache-dir` flags. Point the local session’s `TEMP` and `TMP` to an existing `D:` directory. If you need a Playwright browser cache, set `PLAYWRIGHT_BROWSERS_PATH=D:\cache\ms-playwright`.
 
@@ -337,15 +348,15 @@ In the `otiapois/arabiform` repository, set **Settings → Pages → Source** to
 
 Keep `VITE_BASE` set for `npm run preview` to serve the bundle at its configured mount. Subpath pages declare a content security policy in their HTML. Cloudflare Pages and local preview apply the additional HTTP response-header protections from `_headers`. Configure equivalent response headers on any other host that supports them. [PowerShell and POSIX release commands](docs/launch/cloudflare-pages-7day-launch.md#strict-origin-build)
 
-See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md), [bilingual changelog](CHANGELOG.md), [project instructions](AGENTS.md), [subsystems](docs/subsystems/README.md), [code standards](docs/code-standards.md), [lessons](LESSONS.md), [v3.4.0 milestone brief](docs/tasks/M34-print-bleed-safe-zone-pdf-inspector.md), and [earlier milestone briefs](docs/tasks/). [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md), [bilingual changelog](CHANGELOG.md), [project instructions](AGENTS.md), [subsystems](docs/subsystems/README.md), [code standards](docs/code-standards.md), [lessons](LESSONS.md), [v3.5.0 milestone brief](docs/tasks/M35-cross-batch-signed-archive-ledger-exporter.md), and [earlier milestone briefs](docs/tasks/). [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## العربية
 
 [English](#arabiform) · **العربية** · [简体中文](README.zh-CN.md)
 
-تنشئ أداة ArabiForm قوالب AcroForm قابلة لإعادة الاستخدام، وتملأ النماذج التفاعلية من جدول CSV أو Excel (`.xlsx`)، وتجمع عدة نماذج في ملف PDF قابل للطباعة لكل شخص. ويمكنك مقارنة دفعات التصدير لطباعة الملفات المتغيّرة، واستخراج قيم الحقول المحفوظة، والتحقّق من ملفات PDF المستلمة أو نص رمز QR بالرجوع إلى بيانات الحيازة المدعومة. تُعالَج الملفات على جهازك سواء استخدمت واجهة المتصفح أو الطرفية.
+تنشئ أداة ArabiForm قوالب AcroForm قابلة لإعادة الاستخدام، وتملأ النماذج التفاعلية من جدول CSV أو Excel (`.xlsx`)، وتجمع عدة نماذج في ملف PDF قابل للطباعة لكل شخص. ويمكنك مقارنة دفعات التصدير لطباعة الملفات المتغيّرة، واستخراج قيم الحقول المحفوظة، والتحقّق من ملفات PDF المستلمة أو نص رمز QR بالرجوع إلى بيانات الحيازة المدعومة، ودمج بيانات حيازة عدّة دفعات. تُعالَج الملفات على جهازك سواء استخدمت واجهة المتصفح أو الطرفية.
 
-يشرح هذا الدليل النسخة المحلية بالإصدار v3.4.0. افتح واجهة العمل المستضافة على [GitHub Pages](https://otiapois.github.io/arabiform/).
+يشرح هذا الدليل النسخة المحلية من الشفرة المصدرية بالإصدار v3.5.0. يمكنك فتح واجهة العمل المنشورة من متصفّحك. [GitHub Pages](https://otiapois.github.io/arabiform/)
 
 ### تعبئة أول ملف PDF
 
@@ -391,6 +402,15 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 3. يؤكّد تطابق رمز QR أن النص الملصق يشير إلى صف مسجّل في البيان المرفق. للتحقّق من بايتات ملف PDF نفسه، أضف الملف. تعتمد النتيجتان على البيان غير الموقّع الذي تختاره. يتطلّب إثبات هوية جهة الإصدار دليلًا مستقلًا.
 
 يمكن التحقّق من بايتات الملفات باستخدام بيانات الدفعات الأقدم إذا احتوت على بصمات المخرجات. يتطلّب التحقّق من رمز QR تفعيل وضع سجلّ الحيازة الاختياري واستخدام البيان المطابق الذي حُفظ بعد التصدير.
+
+### دمج بيانات حيازة الدفعات
+
+1. من `/ar/pdf-mail-merge` أو `/`، افتح واجهة التحقّق من البيان ثم «دمج بيانات حيازة الدفعات». اضغط «اختر بيانات الحيازة» أو أفلت في مساحة الاختيار من ملفين إلى 12 ملف JSON لبيانات حيازة محفوظة من ArabiForm، من الإصدار 1 أو 2، على أن يكون لكل دفعة قالب واحد. للتجربة ببيانات خيالية، اختر «جرّب أرشيف فصل دراسي اصطناعي من ثلاث دفعات».
+2. راجع عدد الدفعات والسجلات وبصمات SHA-256 للقوالب والتنبيهات بين الدفعات. يحدّد كل تنبيه بالتكرار الدفعة المعنيّة واسم الملف أو مساره في الأرشيف وموضع السجلّ في البيان، ويعرض رقم صفّه في الجدول الأصلي عند توفره. يُحتسب السجلّ مرة واحدة إذا وردت له نسختان من PDF، قابلة للتحرير ومسطّحة. تطابق اسم الملف أو جزئه الرقمي أو بصمة PDF المسجّلة بين الدفعات يستدعي المراجعة. يظهر تنبيه مستقل عند الجمع بين دفعات مراجعة حُجبت فيها قيم حسّاسة ودفعات غير محجوبة.
+3. يتوقّف التصدير عند وجود بيان غير صالح أو تكرار البايتات نفسها لبيان. فعّل «اشترط استخدام القالب نفسه» لإيقاف التصدير عند اختلاف بصمات القوالب، أو «امنع التنزيل عند تكرار السجلات بين الدفعات» لإيقافه عند تكرار سجلّ. عند تعطيل الخيارين، يمكن تنزيل التقارير وفيها التنبيهات.
+4. نزّل «فهرس الأرشيف الموحّد» (`master-custody-index.pdf`) للملخّص الثنائي اللغة، أو السجلّ الموحّد بصيغة CSV أو XLSX (`master-custody-register.csv` و`master-custody-register.xlsx`)، و«تقرير التدقيق الموحّد» (`master-custody-audit.json`). يحفظ Excel المعرّفات كنص كي تبقى الأصفار في أولها. يستخدم CSV ترميز UTF-8 مع علامة BOM ويحيّد القيم التي قد تُفسّر على أنها صيغ. عند استيراده في برنامج جداول، عيّن أعمدة المعرّفات كنص.
+
+الفهرس وتقرير التدقيق غير موقّعين. يسجّل التقرير بصمات بيانات الحيازة الأصلية ومخرجات PDF وCSV وXLSX. للتحقّق من بايتات ملف، قارن بصمة SHA-256 ببصمة متوقّعة من مصدر مستقل موثوق. يمكن تغيير البيان مع إبقاء حقوله متّسقة فيما بينها، وإثبات هوية الجهة المصدرة يتطلّب دليلًا مستقلًا. [قواعد السجلات والبصمات](docs/subsystems/pdf-engine.md#cross-batch-custody-ledger-consolidation) · [أمر الطرفية المحلي](docs/subsystems/cli-automation.md#ledger-consolidation-walkthrough)
 
 ### تجميع الحزم
 
@@ -624,13 +644,15 @@ npm run arabiform-cli -- --mode studio --template certificate-bilingual --out-di
 
 استخدم `--mode diff-batch --previous <old.zip> --next <new.zip> --out-dir <dir>` لمقارنة الأرشيفَين وكتابة ملفات المقارنة وإعادة الطباعة الأربعة. يدلّ رمز الخروج `0` على اكتمال المقارنة سواء ظهرت فروق أم لا، ويدلّ الرمز `2` على رفض أحد الأرشيفَين أو أحد ملفاته. [أمر المقارنة بعينة اصطناعية](docs/subsystems/cli-automation.md#batch-comparison-walkthrough--تجربة-مقارنة-الدفعات)
 
+استخدم `--mode merge-ledgers`، وكرّر `--manifest <path>` من مرتين إلى 12 مرة، وحدّد `--out-dir <dir>` لدمج بيانات الحيازة. أضف `--require-single-template` لإيقاف التصدير عند اختلاف بصمات القوالب، و`--strict-collisions` لإيقافه عند تكرار سجلّ بين الدفعات. يعني الرمز `0` أن الأداة كتبت الملفات الأربعة، وقد تتضمّن تنبيهات. يعني الرمز `2` توقّف التصدير دون كتابة أيٍّ منها. [أمر الدمج ورموز الخروج](docs/subsystems/cli-automation.md#ledger-consolidation-walkthrough)
+
 في `preflight` أو `fill` أو `packet`، استخدم `--lookup-table <csv-or-xlsx>` مع `--join-primary-key <header>` و`--join-lookup-key <header>`. استخدم `--lookup-sheet <name>` لاختيار ورقة البحث الظاهرة باسمها الحرفي. يسمح `--allow-unmatched-lookup` بإبقاء قيم البحث المفقودة فارغة مع تسجيل عددها في التقرير. عند منع الربط بسبب مفاتيح مكرّرة أو غير مطابقة، تخرج الأداة بالرمز `2` قبل كتابة ملفات PDF أو ZIP. [الأوامر وحقول بيان الحيازة](docs/subsystems/cli-automation.md#lookup-table-walkthrough--تجربة-ربط-جدول-البحث)
 
 في `preflight` أو `fill` أو `packet`، استخدم `--folder-pattern '{{Department}}/{{Date}}'` و`--filename-mode preserve-arabic` أو `--filename-mode ascii-safe`. يؤدي نمط غير صالح مثل `../{{Department}}` إلى الخروج بالرمز `2` دون كتابة أي ملف. [أوامر مسارات الأرشيف](docs/subsystems/cli-automation.md#archive-path-walkthrough--تجربة-مسارات-الأرشيف)
 
 ### التحقق محليًا
 
-بعد تثبيت الحزم، يمكن تنفيذ الاختبارات بالملفات الاصطناعية المرفقة دون اتصال بالإنترنت. يشغّل `npm run test:fuzz` حالات قابلة للتكرار تشمل قراءة الجداول وتعبئة النماذج واستخراج قيمها، وفحص مسارات الأرشيف والخطوط والطباعة والأختام وبصمات الملفات والطرفية، وتجميع بنود الكشوف وحساب المبالغ وتوزيع البنود على الصفحات. يتطلّب قبول M33 اجتياز 70,000 حالة على الأقل دون استبعاد أي حالة أو انهيار الاختبار. يقارن PyMuPDF مخرجات العينات بتكبير 4 أضعاف. افحص ملفًا تجريبيًا ببياناتك وبرنامج عرض PDF والطابعة قبل طباعة الدفعة.
+بعد تثبيت الحزم، يمكن تنفيذ الاختبارات بالملفات الاصطناعية المرفقة دون اتصال بالإنترنت. يشغّل `npm run test:fuzz` حالات قابلة للتكرار تشمل قراءة الجداول وتعبئة النماذج واستخراج قيمها، وفحص مسارات الأرشيف والخطوط والطباعة والأختام وبصمات الملفات والطرفية، ودمج بيانات الحيازة، وتجميع بنود الكشوف وحساب المبالغ وتوزيع البنود على الصفحات. يتطلّب قبول M35 اجتياز 75,000 حالة على الأقل دون استبعاد أي حالة أو انهيار الاختبار. يقارن PyMuPDF مخرجات العينات بتكبير 4 أضعاف. افحص ملفًا تجريبيًا ببياناتك وبرنامج عرض PDF والطابعة قبل طباعة الدفعة.
 
 استخدم [أوامر التحقق المحلية](#run-and-verify-locally) مع Node.js 24 وPython 3.13. يتطلب `npm run test:e2e` تثبيت Microsoft Edge. على Windows، احتفظ بملفات العمل والملفات المؤقتة وذاكرات التخزين المؤقت على القرص `D:`.
 
