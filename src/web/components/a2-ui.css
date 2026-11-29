@@ -1,0 +1,327 @@
+/* Stage A2-UI: Calm Workbench Refinement, + More Tools Shelf, Pricing Comparison Card & In-Page Modal */
+
+/* De-clutter visual weight on secondary quick-goals while keeping all 11 M31 first-fold controls crisp */
+.prepress-trigger {
+  gap: .45rem;
+}
+.quick-goal button:not([aria-pressed="true"]) {
+  font-weight: 560;
+  color: var(--ink);
+  background: #faf9f3;
+}
+.quick-goal button:not([aria-pressed="true"]):hover {
+  background: var(--green-soft);
+  color: var(--forest);
+}
+
+/* Two-tier calm + More Tools strip inside #workspace-modes */
+.workbench-modes {
+  display: block;
+  width: 100%;
+  padding: .8rem .95rem;
+  margin-block: 1.15rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+}
+.mt-l {
+  display: grid;
+  gap: .7rem;
+}
+.mt-b {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .55rem .85rem;
+}
+.mt-e {
+  font-size: .78rem;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+[dir="rtl"] .mt-e {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: .84rem;
+}
+.mt-p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+}
+.mt-t {
+  margin-inline-start: auto;
+  min-height: 2.15rem;
+  padding: .34rem .75rem;
+  font-size: .83rem;
+  font-weight: 660;
+}
+.mt-s {
+  display: grid;
+  gap: .45rem;
+  padding-block-start: .68rem;
+  border-block-start: 1px solid var(--line);
+}
+.mt-h {
+  font-size: .8rem;
+  font-weight: 650;
+  color: var(--muted);
+}
+.mt-g {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+}
+.workbench-modes .mt-btn {
+  min-height: 2.1rem;
+  padding: .34rem .68rem;
+  font-size: .83rem;
+  font-weight: 580;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--control-line);
+}
+.workbench-modes .mt-btn:hover {
+  background: var(--green-soft);
+  color: var(--forest);
+}
+.workbench-modes .mt-btn[aria-pressed="true"] {
+  background: var(--forest);
+  color: #ffffff;
+  border-color: var(--forest);
+}
+
+/* Widen route-details so full-width Pricing & Proof cards breathe cleanly while prose stays readable */
+.route-details {
+  max-width: none;
+  display: grid;
+  gap: 1.5rem;
+}
+.route-prose {
+  max-width: 72ch;
+}
+
+/* Vault-Proven Pricing Comparison Card */
+.pricing-section {
+  display: grid;
+  gap: 1.15rem;
+  padding: clamp(1.15rem, 2.6vw, 1.75rem);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: .7rem;
+}
+.pricing-head {
+  display: grid;
+  gap: .38rem;
+}
+.pricing-head h2 {
+  font-family: var(--editorial);
+  font-size: clamp(1.32rem, 2.3vw, 1.8rem);
+  font-weight: 500;
+  color: var(--ink);
+  line-height: 1.2;
+}
+.pricing-lead {
+  margin: 0;
+  color: var(--muted);
+  font-size: .94rem;
+  line-height: 1.6;
+  max-inline-size: 74ch;
+}
+.pricing-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  align-items: stretch;
+}
+.pricing-card {
+  display: flex;
+  flex-direction: column;
+  gap: .85rem;
+  padding: 1.15rem 1.2rem;
+  background: var(--paper);
+  border: 1px solid #cbd5c6;
+  border-radius: .6rem;
+}
+.pricing-card-recommended {
+  background: #f2f7f1;
+  border: 2px solid var(--forest);
+  box-shadow: 0 4px 14px rgba(32, 75, 57, .09);
+}
+.pricing-card-top {
+  display: grid;
+  gap: .45rem;
+}
+.pricing-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  padding: .2rem .6rem;
+  border-radius: 10rem;
+  font-size: .75rem;
+  font-weight: 700;
+  border: 1px solid transparent;
+}
+.pricing-badge-free {
+  background: var(--surface);
+  color: var(--forest);
+  border-color: #b7c8bc;
+}
+.pricing-badge-recommended {
+  background: var(--forest);
+  color: #ffffff;
+  border-color: var(--forest);
+}
+.pricing-badge-service {
+  background: #eceee7;
+  color: var(--ink);
+  border-color: #c8cfc2;
+}
+.pricing-card h3 {
+  font-size: 1.06rem;
+  line-height: 1.3;
+  color: var(--ink);
+}
+.pricing-price {
+  display: grid;
+  gap: .15rem;
+  margin: 0;
+}
+.pricing-price strong {
+  font-family: var(--editorial);
+  font-size: 1.42rem;
+  font-weight: 600;
+  color: var(--forest);
+  line-height: 1.15;
+}
+.pricing-price span {
+  font-size: .82rem;
+  color: var(--muted);
+}
+.pricing-anchor-note {
+  margin: 0;
+  padding: .48rem .65rem;
+  border-radius: .4rem;
+  background: var(--surface);
+  border: 1px solid #cdd8cc;
+  font-size: .8rem;
+  line-height: 1.45;
+  color: var(--ink);
+}
+.pricing-features {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  align-content: start;
+  gap: .52rem;
+  flex: 1 0 auto;
+}
+.pricing-features li {
+  position: relative;
+  padding-inline-start: 1.15rem;
+  font-size: .88rem;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.pricing-features li::before {
+  content: "✓";
+  position: absolute;
+  inset-inline-start: 0;
+  color: var(--forest);
+  font-weight: 700;
+}
+.pricing-cta {
+  width: 100%;
+  justify-content: center;
+  min-block-size: 2.55rem;
+  margin-block-start: auto;
+}
+.pricing-pro-disclosure {
+  margin: 0;
+  font-size: .78rem;
+  line-height: 1.45;
+  color: var(--muted);
+  padding-block-start: .5rem;
+  border-block-start: 1px solid #cdd8cc;
+}
+
+/* In-page Pricing Action <dialog> Modal */
+.pricing-dialog {
+  inline-size: min(34rem, calc(100% - 2rem));
+  max-block-size: calc(100dvh - 2rem);
+  overflow: auto;
+  margin: auto;
+  padding: 1.25rem;
+  border: 1px solid var(--control-line);
+  border-radius: .65rem;
+  background: var(--surface);
+  color: var(--ink);
+}
+.pricing-dialog::backdrop {
+  background: rgba(32, 42, 36, .52);
+}
+.pricing-dialog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .8rem;
+  padding-block-end: .85rem;
+  border-block-end: 1px solid var(--line);
+}
+.pricing-dialog-head h2 {
+  margin-block-start: .25rem;
+  font-family: var(--editorial);
+  font-size: 1.28rem;
+  font-weight: 500;
+}
+.pricing-dialog-body {
+  display: grid;
+  gap: .85rem;
+  padding-block: .95rem;
+}
+.pricing-session-note {
+  margin: 0;
+  padding: .6rem .75rem;
+  border-radius: .4rem;
+  background: var(--green-soft);
+  border: 1px solid #bfd2c0;
+  color: var(--forest);
+  font-size: .86rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.pricing-dialog-block {
+  display: grid;
+  gap: .6rem;
+  font-size: .92rem;
+  line-height: 1.58;
+}
+.pricing-configured-dest code {
+  font-family: var(--mono);
+  font-size: .84rem;
+  word-break: break-all;
+}
+.pricing-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+  padding-block-start: .85rem;
+  border-block-start: 1px solid var(--line);
+}
+
+@media (max-width: 960px) {
+  .pricing-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 670px) {
+  .mt-t {
+    margin-inline-start: 0;
+    width: 100%;
+    justify-content: center;
+  }
+}

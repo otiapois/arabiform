@@ -7,7 +7,7 @@ import { runnerImport } from 'vite'
 import { normalizeBasePath } from '../src/core/ux/base-path.mjs'
 
 const project = fileURLToPath(new URL('../', import.meta.url))
-const { module: { BidiPreflightLandingShell, bidiPreflightLandings, ExportPanelContent, QueuePanelContent, translator } } =
+const { module: { BidiPreflightLandingShell, bidiPreflightLandings, commercialConfig, CompetitorProofCard, ExportPanelContent, PricingComparisonSlot, QueuePanelContent, translator } } =
   await runnerImport('/src/web/prerender-content.ts', { root: project })
 const base = normalizeBasePath(process.env.VITE_BASE)
 const mountedPath = (path) => base === '/' || path === '/' ? base + path.slice(1) : base + path.slice(1) + '/'
@@ -203,6 +203,13 @@ function workbenchContent(route, lang) {
   const language = translator(lang === 'ar')
   const queue = renderToStaticMarkup(createElement(QueuePanelContent, { language }))
   const exports = renderToStaticMarkup(createElement(ExportPanelContent, { language }))
+  const showCommercial = route.path === '/' || route.path === '/arabic-pdf-form-filler' || route.path === '/ar/pdf-mail-merge'
+  const pricing = showCommercial
+    ? renderToStaticMarkup(createElement(PricingComparisonSlot, { config: commercialConfig, locale: lang }))
+    : ''
+  const proof = showCommercial
+    ? renderToStaticMarkup(createElement(CompetitorProofCard, { locale: lang }))
+    : ''
   return `<script type="application/json" data-workbench-labels>${escapeScriptJson(language.labels)}</script>
 <template data-idle-queue>${queue}</template>
 <template data-idle-exports>${exports}</template>
@@ -210,20 +217,24 @@ function workbenchContent(route, lang) {
   <h1>${escapeHtml(route.heading)}</h1>
   <p data-route-summary>${escapeHtml(route.summary)}</p>
   <div data-route-details>
-    <h2>${escapeHtml(route.guide)}</h2>
-    ${route.inkSpecimen ? inkSpecimen(lang) : ''}
-    ${paragraphs}
-    <h3>${lang === 'ar' ? 'أسئلة شائعة' : 'Frequently asked questions'}</h3>
-    <dl>${faq}</dl>
-    <ul>${links}</ul>
+    ${pricing}
+    ${proof}
+    <div class="route-prose">
+      <h2>${escapeHtml(route.guide)}</h2>
+      ${route.inkSpecimen ? inkSpecimen(lang) : ''}
+      ${paragraphs}
+      <h3>${lang === 'ar' ? 'أسئلة شائعة' : 'Frequently asked questions'}</h3>
+      <dl>${faq}</dl>
+      <ul>${links}</ul>
+    </div>
   </div>
 </section>`
 }
 
-// The two semantic landing shells use plain links into the workbench and need no client entry.
+// The two semantic landing shells use plain links into the workbench, local CSS only, and zero client entry JS.
 const staticTemplate = template
   .replace(/<script\b[^>]*\btype="module"[^>]*>[\s\S]*?<\/script>/gi, '')
-  .replace(/<link\b[^>]*\brel="(?:modulepreload|preload|stylesheet)"[^>]*>/gi, '')
+  .replace(/<link\b[^>]*\brel="(?:modulepreload|preload)"[^>]*>/gi, '')
 
 async function writeRoute(route) {
   const lang = route.lang ?? 'en'

@@ -5,13 +5,14 @@ import FilePicker, { chooseLocalFile } from './FilePicker';
 import { GuidedProgress, QuickStart, SourceHelp } from './GuidedStart';
 import type { translator } from './labels';
 import type { PrepressAudit } from '../core/prepress/inspector';
+import type { CommercialOfferId } from './commercial-config';
 import type { FlatSource, MigratedTemplate } from './fill-template-source';
 import type { useWorkbench } from './useWorkbench';
 import { DEFAULT_FILENAME, sampleWorkflows } from './workbench-defaults';
 import type { DesignSession, UtilityMode } from './UtilityModes';
 
 const ActiveExports = lazy(() => import('./ActiveExports'));
-const ExportPanelContent = lazy(() => import('./ExportPanel').then(({ ExportPanelContent }) => ({ default: ExportPanelContent })));
+const ExportPanelContent = lazy(() => import('./ExportPanel'));
 const ActiveGuidedProgress = lazy(() => import('./ActiveGuidedProgress'));
 const ArchivePathStudio = lazy(() => import('./ArchivePathStudio'));
 const DeferredFillView = lazy(() => import('./DeferredFillView'));
@@ -19,7 +20,8 @@ const LocalCliCommand = lazy(() => import('./LocalCliCommand'));
 const LookupJoinDrawer = lazy(() => import('./LookupJoinDrawer'));
 const PdfExtractor = lazy(() => import('./PdfExtractor'));
 const PrepressCheck = lazy(() => import('./PrepressCheck'));
-const QueuePanelContent = lazy(() => import('./QueuePanel').then(({ QueuePanelContent }) => ({ default: QueuePanelContent })));
+const PricingActionModal = lazy(() => import('./components/PricingActionModal'));
+const QueuePanelContent = lazy(() => import('./QueuePanel'));
 const ShortcutsDialog = lazy(() => import('./ShortcutsDialog'));
 const UtilityModes = lazy(() => import('./UtilityModes'));
 const WorkbenchRuntime = lazy(() => import('./WorkbenchRuntime'));
@@ -67,6 +69,7 @@ export function App({ language, heading, summary, details, initialPrepressDemo =
   const [opened, setOpened] = useState<Partial<Record<UtilityMode, true>>>();
   const [design, setDesign] = useState<DesignSession>();
   const [shortcutTrigger, setShortcutTrigger] = useState<HTMLElement>();
+  const [pricingModal, setPricingModal] = useState<{ offer: CommercialOfferId; trigger: HTMLElement }>();
   const [characterKeys, setCharacterKeys] = useState(true);
   const [cliOpen, setCliOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
@@ -440,14 +443,7 @@ export function App({ language, heading, summary, details, initialPrepressDemo =
           </div>
 
           <div id="workspace-modes" tabIndex={-1} className="workbench-modes" role="group" aria-label={labels.shell.modeGroup}>
-            <MoreToolsMenuSlot tools={modes} activeTool={mode} labels={modeLabels} onSelect={openMode}>
-              {({ tools, activeTool, labels: toolLabels, onSelect }) => tools.map((name) => (
-                <button type="button" id={'mode-' + name} className="button" data-testid={'mode-' + name} key={name}
-                  aria-pressed={activeTool === name} onClick={() => onSelect(name)}>
-                  <span>{toolLabels[name]}</span>
-                </button>
-              ))}
-            </MoreToolsMenuSlot>
+            <MoreToolsMenuSlot tools={modes} primaryCount={3} activeTool={mode} labels={modeLabels} onSelect={openMode} copy={labels.shell} />
           </div>
 
           <div id="active-mode" tabIndex={-1}>
@@ -460,7 +456,11 @@ export function App({ language, heading, summary, details, initialPrepressDemo =
           </div>
         </div>
 
-        {details && <div className="route-details" dangerouslySetInnerHTML={details} />}
+        {details && <div className="route-details" onClick={(event) => {
+          const button = (event.target as Element | null)?.closest<HTMLButtonElement>('button[data-pricing-action]');
+          const offer = button?.dataset.pricingAction as CommercialOfferId | undefined;
+          if (button && offer) setPricingModal({ offer, trigger: button });
+        }} dangerouslySetInnerHTML={details} />}
         <section className="checklist" aria-labelledby="checklist-heading">
           <div><h2 id="checklist-heading">{labels.checklistTitle}</h2><p>{labels.checklistSummary}</p></div>
           <button type="button" className="button secondary" onClick={() => void import('./scope-checklist').then(({ downloadScopeChecklist }) => downloadScopeChecklist(arabic))}>
@@ -477,6 +477,15 @@ export function App({ language, heading, summary, details, initialPrepressDemo =
             onClick={(event) => setShortcutTrigger(event.currentTarget)}>{labels.shortcuts}</button>
         </div>
       </footer>
+      {pricingModal && (
+        <Suspense>
+          <PricingActionModal offerId={pricingModal.offer} arabic={arabic} onClose={() => {
+            const trigger = pricingModal.trigger;
+            flushSync(() => setPricingModal(undefined));
+            trigger.focus({ preventScroll: true });
+          }} />
+        </Suspense>
+      )}
       {shortcutTrigger && (
         <Suspense>
           <ShortcutsDialog arabic={arabic} characterKeys={characterKeys} onChangeCharacterKeys={setCharacterKeys}

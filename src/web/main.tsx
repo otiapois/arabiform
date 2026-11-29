@@ -3,6 +3,8 @@ import { App } from './App';
 import { bidiPreflightDemoHash, bidiPreflightPaths, workbenchPaths } from './bidi-preflight-route';
 import { translator } from './labels';
 import './styles.css';
+import './pages/bidi-landing.css';
+import './components/a2-ui.css';
 
 const root = document.querySelector('#root')!;
 const base = import.meta.env.BASE_URL;

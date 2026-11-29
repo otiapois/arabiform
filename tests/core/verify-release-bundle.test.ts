@@ -28,6 +28,7 @@ function withBundle(site: string | undefined, check: (dist: string, verify: (arg
       'scripts/prerender.mjs', 'scripts/verify-release-bundle.mjs', 'LICENSE', 'THIRD_PARTY_NOTICES.md',
       'src/web/workbench-labels.json', 'src/core/ux/base-path.mjs',
       'src/web/bidi-preflight-route.ts', 'src/web/pages/BidiPreflightLandingShell.tsx', 'package.json', 'tsconfig.json',
+      'src/web/commercial-config.ts', 'src/web/components/CompetitorProofCard.tsx', 'src/web/components/PricingComparisonSlot.tsx',
       'src/web/prerender-content.ts', 'src/web/labels.ts', 'src/web/QueuePanel.tsx', 'src/web/ExportPanel.tsx',
       'src/core/ux/guided-copy.json',
       'public/fonts/NotoNaskhArabic-OFL.txt', 'public/fonts/NotoSans-OFL.txt', '.github/workflows/ci.yml',

@@ -1,5 +1,4 @@
 import type { deriveGuidedStepState } from '../core/ux/guided-flow';
-import { generateQuickStarterCsv } from '../core/ux/quick-starter';
 import type { translator } from './labels';
 import { saveDownload } from './resources';
 
@@ -66,7 +65,8 @@ export function SourceHelp({ language }: { language: Language }) {
   return <>
     <div className="source-tools">
       <button type="button" className="text-button" data-testid="quick-starter-csv"
-        onClick={() => saveDownload(generateQuickStarterCsv(), 'arabiform-synthetic-starter.csv', 'text/csv;charset=utf-8')}>
+        onClick={() => void import('../core/ux/quick-starter').then(({ generateQuickStarterCsv }) =>
+          saveDownload(generateQuickStarterCsv(), 'arabiform-synthetic-starter.csv', 'text/csv;charset=utf-8'))}>
         {before}<bdi dir="ltr">CSV</bdi>{after}
       </button>
       <a href="#preview">{copy.review}</a>

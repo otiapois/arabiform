@@ -33,3 +33,5 @@ export function QueuePanelContent({ desk, language, characterKeys = true }: {
     </>
   );
 }
+
+export default QueuePanelContent;

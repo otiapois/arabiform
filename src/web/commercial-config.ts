@@ -5,6 +5,8 @@ export type ProBillingTerms = Readonly<{
   billingIntervalMonths: number;
 }>;
 
+export type CommercialOfferId = 'one-time-batch-pack' | 'free' | 'pro' | 'custom-template';
+
 export type CommercialConfig = Readonly<{
   proCheckoutUrl: string | null;
   customTemplateContactUrl: string | null;
@@ -42,4 +44,33 @@ export function getProMonthlyEquivalent(terms: ProBillingTerms | null): Commerci
     throw new RangeError('invalid-pro-billing-terms');
   }
   return { currency: billingPrice.currency, minorUnits: billingPrice.minorUnits / billingIntervalMonths };
+}
+
+export function formatCommercialPrice(price: CommercialPrice): string {
+  const major = (price.minorUnits / 100).toFixed(2).replace(/\.00$/, '');
+  return price.currency === 'USD' ? `$${major}` : `${major} ${price.currency}`;
+}
+
+export function formatProBillingDisclosure(terms: ProBillingTerms | null, locale: 'en' | 'ar'): string {
+  if (!terms) {
+    return locale === 'ar'
+      ? 'اشتراك Pro الاختياري غير مفعّل في هذا الإصدار؛ ابدأ بالعمل المحلي المجاني أو اطلب باقة الدفعات لمرة واحدة دون تجديد تلقائي.'
+      : 'Optional recurring Pro billing is not active in this build; lead with the Free browser workbench or One-Time Batch Pack with zero auto-renewal.';
+  }
+  const monthly = getProMonthlyEquivalent(terms)!;
+  const perMonth = formatCommercialPrice(monthly);
+  const billed = formatCommercialPrice(terms.billingPrice);
+  if (terms.billingIntervalMonths === 12) {
+    return locale === 'ar'
+      ? `خيار Pro اختياري: يعادل ${perMonth}/شهريًا (يُفوتر سنويًا بمبلغ ${billed} كل 12 شهرًا).`
+      : `Optional Pro plan: ${perMonth}/mo equivalent (billed annually at ${billed} per 12 months).`;
+  }
+  if (terms.billingIntervalMonths === 1) {
+    return locale === 'ar'
+      ? `خيار Pro اختياري: ${billed} شهريًا بدون التزام سنوي.`
+      : `Optional Pro plan: ${billed}/mo billed monthly.`;
+  }
+  return locale === 'ar'
+    ? `خيار Pro اختياري: يعادل ${perMonth}/شهريًا (${billed} كل ${terms.billingIntervalMonths} أشهر).`
+    : `Optional Pro plan: ${perMonth}/mo equivalent (billed at ${billed} every ${terms.billingIntervalMonths} months).`;
 }

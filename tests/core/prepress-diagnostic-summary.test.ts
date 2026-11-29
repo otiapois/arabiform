@@ -57,8 +57,11 @@ describe('shareable prepress diagnostic summary', () => {
     const summary = await createPrepressDiagnosticSummary(beforeAudit, afterAudit, { before, after });
     const html = renderPrepressDiagnosticSummaryHtml(summary);
     const json = serializePrepressDiagnosticSummary(summary);
-    expect(html).toContain("default-src 'none'; script-src 'none'; style-src 'none'; connect-src 'none'");
-    expect(html.match(/<(?:script|style|iframe|img|link|form)\b|<[^>]+\b(?:on\w+|href|src|style)=/giu)).toBeNull();
+    expect(html).toContain("default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; connect-src 'none'");
+    expect(html).toContain('<style>');
+    expect(html).toContain('@media print');
+    expect(html.match(/<(?:script|iframe|img|link|form)\b|<[^>]+\b(?:on\w+|href|src|style)=/giu)).toBeNull();
+    expect(html.match(/(?:@import|url\s*\()/giu)).toBeNull();
     expect(html).toContain('&lt;&#47;script&gt;&lt;img');
     expect(html).not.toContain('https://');
     expect(html).not.toContain('\u202e');

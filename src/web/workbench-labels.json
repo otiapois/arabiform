@@ -121,7 +121,11 @@
       "cli": "Local CLI command",
       "archive": "Archive Path & Filename Preview",
       "archiveBlocked": "Check the archive path settings to enable downloads.",
-      "modeGroup": "Workspace mode"
+      "modeGroup": "Workspace mode",
+      "coreTools": "Core Workflows",
+      "moreOpen": "− Hide More Tools (6)",
+      "moreClosed": "+ More Tools (6)",
+      "moreShelf": "+ More Tools · Specialist & Batch Workflows:"
     }
   },
   "ar": {
@@ -246,7 +250,11 @@
       "cli": "أمر التشغيل المحلي",
       "archive": "معاينة مسارات الأرشيف وأسماء الملفات",
       "archiveBlocked": "يُستأنف التنزيل بعد تصحيح إعدادات مسار الأرشيف.",
-      "modeGroup": "وضع العمل"
+      "modeGroup": "وضع العمل",
+      "coreTools": "الأدوات الأساسية",
+      "moreOpen": "− إخفاء الأدوات الإضافية (6)",
+      "moreClosed": "+ أدوات إضافية (6)",
+      "moreShelf": "+ أدوات متخصصة وفحص الدفعات:"
     }
   }
 }

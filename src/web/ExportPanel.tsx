@@ -52,3 +52,5 @@ export function ExportPanelContent({ language, counts, warning, scope, printDown
     </div>
   </>;
 }
+
+export default ExportPanelContent;
