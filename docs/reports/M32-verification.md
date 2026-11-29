@@ -55,3 +55,7 @@ Microsoft Edge 124.0.2478.80 在 1440 × 900 与 390 × 844 各运行 121 项。
 逐张打开三张原尺寸截图，英、阿桌面均可看到五条预览及调整原因。390 像素阿语截图中，目录设置、三个插入按钮、字符模式与五行路径均在屏幕内。自动测量的最低文字对比度为 5.65∶1，控件边界为 3.21∶1，焦点环为 5.88∶1。五个实际路径和 180 个 UTF-16 单元的长路径在两种阅读方向都处于控件可见宽度内。[英文桌面](screenshots/m32/desktop-m32-path-studio-en.png) · [阿语桌面](screenshots/m32/desktop-m32-path-studio-ar.png) · [阿语手机](screenshots/m32/mobile-m32-path-studio.png)
 
 冻结版本中 CI、Pages 工作流、第三方声明、字体及夹具与 M31 基线逐项一致。夹具属性文件 Git 对象为 `16687c743d52cd6832cb834023e0b8160b38bf1e`，M32 任务书对象为 `9d8658b72b720219114306a43a4671bf3ede0c9c`。M2、M16、M32 三次归档命名验收都需要核对实际 ZIP 成员，已将逐行路径与解压哈希的验法纳入现有代码标准。[复盘](../../LESSONS.md#用实际解压文件核对归档路径与原始行m32) · [代码标准](../code-standards.md)
+
+## 主线收尾
+
+D 盘四个已合入的临时工作树及专用目录已移除，两个测试预览端口已关闭。Git 仅登记主工作树。冻结后提交限于复盘、验收报告和三张实机截图。夹具属性文件保持原 Git 对象，默认构建保留五条静态路由。[工作树清理回执](../../test-results/m32-evidence/lead-worktree-cleanup.json) · [冻结结果复算](../../test-results/m32-evidence/lead-frozen-recount.json) · [公开 Pages 地址复查](../../test-results/m32-evidence/public-pages-head-close.json)
