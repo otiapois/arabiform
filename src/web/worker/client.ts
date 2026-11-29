@@ -1,17 +1,17 @@
-import type { FourUpOptions, Imposition } from '../pdf';
-import type { ArchivePathPlan } from '../archive/path-contract';
-import type { GroupingPlan } from '../export/grouping';
-import type { PrintEstimateRequest, PrintJobEstimate } from '../export/print-estimator';
-import { ApprovalSealError, type ApprovalSealSettings } from '../pdf/approval-seal-settings';
-import type { ColorMode } from '../pdf/monochrome';
-import type { BatchQrPrintRequest } from '../pdf/qr-settings';
-import type { WatermarkSettings } from '../pdf/watermark-settings';
-import type { PrintCertificateNames } from '../pdf/print-certificate';
+import type { FourUpOptions, Imposition } from '../../core/pdf';
+import type { ArchivePathPlan } from '../../core/archive/path-contract';
+import type { GroupingPlan } from '../../core/export/grouping';
+import type { PrintEstimateRequest, PrintJobEstimate } from '../../core/export/print-estimator';
+import { ApprovalSealError, type ApprovalSealSettings } from '../../core/pdf/approval-seal-settings';
+import type { ColorMode } from '../../core/pdf/monochrome';
+import type { BatchQrPrintRequest } from '../../core/pdf/qr-settings';
+import type { WatermarkSettings } from '../../core/pdf/watermark-settings';
+import type { PrintCertificateNames } from '../../core/pdf/print-certificate';
 import type { BatchCommand, BatchDispatchResult, BatchInput, BatchMergedResult, BatchPreflightResult, BatchProgress, BatchRequest, BatchResponse,
-  BatchResult, BatchSplitResult, BatchZipResult, DispatchRequest, MergeCoverSheet, PreviewPrintOptions } from './protocol';
-import type { RowSelection } from './row-selection';
+  BatchResult, BatchSplitResult, BatchZipResult, DispatchRequest, MergeCoverSheet, PreviewPrintOptions } from '../../core/worker/protocol';
+import type { RowSelection } from '../../core/worker/row-selection';
 
-export type { BatchDispatchResult, BatchInput, BatchMergedResult, BatchPreflightResult, BatchProgress, BatchRowResult, BatchSplitResult, BatchZipResult, DispatchRequest } from './protocol';
+export type { BatchDispatchResult, BatchInput, BatchMergedResult, BatchPreflightResult, BatchProgress, BatchRowResult, BatchSplitResult, BatchZipResult, DispatchRequest } from '../../core/worker/protocol';
 type ProgressListener = (progress: BatchProgress) => void;
 
 export function createBatchWorker() {

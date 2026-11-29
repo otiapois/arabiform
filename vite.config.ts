@@ -58,6 +58,8 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), bundledAssets()],
   worker: { format: 'es' },
   build: {
+    manifest: true,
+    modulePreload: { polyfill: false },
     rollupOptions: {
       output: {
         // Keep the local PDF intake engine identifiable when workbench features share its chunk.

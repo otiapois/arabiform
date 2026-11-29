@@ -7,6 +7,7 @@ import { assertUnsignedAcroForm, collectPageWidgets, inspectAcroFormCatalog, key
 import type { RosterRow } from '../roster';
 import { escapeSpreadsheetCell } from '../roster/spreadsheet-csv';
 import { auditBidiRows, wording, type BidiFinding, type LocalizedSummary, type PrepressSeverity } from './bidi-preflight';
+import { hashPrepressEffectiveRows } from './effective-rows';
 import {
   boxBounds, DEFAULT_SAFE_MARGIN_MM, inherited, isSafeMarginMm, overlayBounds, physicalBox, readPageBoxes, safeZoneDeficits,
   type EdgeDeficits, type FootprintKind, type PrepressBox, type PrepressFootprint, type PrepressQrStamp, type Rotation,
@@ -183,10 +184,8 @@ function pageDimensions({ boxes: { media, crop, trim, bleed } }: PrepressPage) {
 export async function inspectPrepress(inputs: PrepressInput): Promise<PrepressAudit> {
   const { templateBytes, dataBytes, rows, fonts, customFont, safeMarginMm = DEFAULT_SAFE_MARGIN_MM, preferredFont = 'auto' } = inputs;
   if (!isSafeMarginMm(safeMarginMm)) throw new RangeError('invalid-safe-margin-mm');
-  const effectiveRows = rows && new TextEncoder().encode(JSON.stringify(rows.map(({ sourceRowNumber, values }) =>
-    [sourceRowNumber ?? null, Object.keys(values).sort().map((key) => [key, values[key]])])));
   const [templateSha256, dataSha256, effectiveRowsSha256] = await Promise.all([
-    sha256(templateBytes), dataBytes && sha256(dataBytes), effectiveRows && sha256(effectiveRows),
+    sha256(templateBytes), dataBytes && sha256(dataBytes), rows && hashPrepressEffectiveRows(rows),
   ]);
   const sources = { templateSha256, ...(dataSha256 && { dataSha256 }), ...(effectiveRowsSha256 && { effectiveRowsSha256 }) };
   const base = { version: 1, kind: 'arabiform-prepress-audit', safeMarginMm, sources } as const;

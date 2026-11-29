@@ -102,6 +102,26 @@
         "Match values from another table",
         "File fingerprint for checking copies"
       ]
+    },
+    "shell": {
+      "design": "Design fields",
+      "create": "Create template",
+      "verify": "Verify receipt",
+      "compare": "Compare templates",
+      "compareBatches": "Compare batches",
+      "statement": "Itemized Statement Pack",
+      "needsAttention": "Needs attention",
+      "review": "Review",
+      "looksGood": "Looks good",
+      "prepress": "Check Before Export",
+      "rules": "Conditional rules",
+      "validation": "Data validation",
+      "printOptions": "Fonts and print options",
+      "seal": "Official approval seal (optional)",
+      "cli": "Local CLI command",
+      "archive": "Archive Path & Filename Preview",
+      "archiveBlocked": "Check the archive path settings to enable downloads.",
+      "modeGroup": "Workspace mode"
     }
   },
   "ar": {
@@ -207,6 +227,26 @@
         "مطابقة القيم من جدول آخر",
         "بصمة الملف للتحقّق من نسخه"
       ]
+    },
+    "shell": {
+      "design": "تصميم الحقول",
+      "create": "إنشاء قالب",
+      "verify": "التحقق من بيان الحيازة",
+      "compare": "مقارنة القوالب",
+      "compareBatches": "مقارنة الدفعات",
+      "statement": "حزمة كشوف مفصّلة",
+      "needsAttention": "تحتاج إلى إصلاح",
+      "review": "تحتاج إلى مراجعة",
+      "looksGood": "سليمة",
+      "prepress": "افحص قبل التصدير",
+      "rules": "قواعد التعبئة الشرطية",
+      "validation": "التحقق من بيانات الجدول",
+      "printOptions": "الخطوط وخيارات الطباعة",
+      "seal": "ختم الاعتماد الرسمي (اختياري)",
+      "cli": "أمر التشغيل المحلي",
+      "archive": "معاينة مسارات الأرشيف وأسماء الملفات",
+      "archiveBlocked": "يُستأنف التنزيل بعد تصحيح إعدادات مسار الأرشيف.",
+      "modeGroup": "وضع العمل"
     }
   }
 }

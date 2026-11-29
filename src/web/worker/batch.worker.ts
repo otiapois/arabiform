@@ -1,6 +1,6 @@
-import { ApprovalSealError } from '../pdf/approval-seal-settings';
-import { createBatchProcessor } from './batch';
-import type { BatchRequest, BatchResponse } from './protocol';
+import { ApprovalSealError } from '../../core/pdf/approval-seal-settings';
+import { createBatchProcessor } from '../../core/worker/batch';
+import type { BatchRequest, BatchResponse } from '../../core/worker/protocol';
 
 // This file is loaded only as a dedicated module worker. The project also compiles DOM UI code.
 const scope = self as unknown as {

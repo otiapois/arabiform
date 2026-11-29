@@ -1,7 +1,7 @@
 import type { BatchSettings } from './useBatch';
-import type { BatchInput } from '../core/worker/client';
+import type { BatchInput } from '../core/worker/protocol';
 
-export { createBatchWorker } from '../core/worker/client';
+export { createBatchWorker } from './worker/client';
 
 export function makeBatchInput(batch: BatchSettings, fonts: BatchInput['options']['fonts']): BatchInput {
   const { mapping, virtualMappings, localDate, resolveVirtualMapping } = batch;
