@@ -73,7 +73,7 @@ function inlineText(value: string): string {
   });
 }
 
-function workbook(cells: readonly string[][]): Uint8Array {
+function workbook(cells: readonly string[][], sheetName: 'Extracted' | 'Master register'): Uint8Array {
   const width = cells[0]!.length;
   if (width > 16_384 || cells.some((row) => row.some((value) => value.length > 32_767))) {
     throw new Error('extract-spreadsheet-limit');
@@ -97,13 +97,19 @@ function workbook(cells: readonly string[][]): Uint8Array {
     '_rels/.rels': '<Relationships xmlns="' + packageRelationshipsNs + '"><Relationship Id="rId1" Type="'
       + relationshipsNs + '/officeDocument" Target="xl/workbook.xml"/></Relationships>',
     'xl/workbook.xml': '<workbook xmlns="' + spreadsheetNs + '" xmlns:r="' + relationshipsNs
-      + '"><sheets><sheet name="Extracted" sheetId="1" r:id="rId1"/></sheets></workbook>',
+      + '"><sheets><sheet name="' + sheetName + '" sheetId="1" r:id="rId1"/></sheets></workbook>',
     'xl/_rels/workbook.xml.rels': '<Relationships xmlns="' + packageRelationshipsNs + '"><Relationship Id="rId1" Type="'
       + relationshipsNs + '/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
     'xl/worksheets/sheet1.xml': '<worksheet xmlns="' + spreadsheetNs + '"><sheetData>' + contents + '</sheetData></worksheet>',
   };
   return zipSync(Object.fromEntries(Object.entries(parts).map(([path, xml]) => [path, encoder.encode(xmlHeader + xml)])),
     { level: 6, mtime: new Date(2000, 0, 1, 12) });
+}
+
+export function writeTextSpreadsheets(cells: readonly string[][], sheetName: 'Extracted' | 'Master register') {
+  const xlsx = workbook(cells, sheetName);
+  const csv = encoder.encode('\uFEFF' + Papa.unparse(cells.map((row) => row.map(escapeSpreadsheetCell)), { newline: '\r\n' }) + '\r\n');
+  return { csv, xlsx };
 }
 
 export function makeSpreadsheets(columns: readonly ExtractColumn[], rows: readonly ExtractRow[]) {
@@ -119,7 +125,5 @@ export function makeSpreadsheets(columns: readonly ExtractColumn[], rows: readon
       }),
     ]),
   ];
-  const xlsx = workbook(cells);
-  const csv = encoder.encode('\uFEFF' + Papa.unparse(cells.map((row) => row.map(escapeSpreadsheetCell)), { newline: '\r\n' }) + '\r\n');
-  return { csv, xlsx, spreadsheetColumns };
+  return { ...writeTextSpreadsheets(cells, 'Extracted'), spreadsheetColumns };
 }

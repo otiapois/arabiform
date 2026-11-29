@@ -6,9 +6,19 @@ import { filenameKey, isSafePdfFilename } from '../roster/filenames';
 import { custodyBatchDigestPrefix, parseCustodyQrPayload, type CustodyQrRecord } from './records';
 
 interface ReceiptPdf { filename: string; path?: string; sha256: string; bytes?: number; variant?: CustodyVariant }
+interface RecordMembership {
+  readonly version: 1 | 2;
+  readonly exportScope?: 'all-ready' | 'selected-subset';
+  readonly selectedRowNumbers?: readonly number[];
+  readonly entries?: readonly CustodyEntry[];
+  readonly flattenedEntries?: readonly CustodyEntry[];
+  readonly attachmentVariant?: 'editable' | 'flattened';
+  readonly hasCombinedOutput: boolean;
+}
 export interface VerifiedCustodyManifest extends Partial<MonochromeProof>, Partial<ArchivePathReport> {
   readonly sources: Readonly<CustodySources>;
   readonly outputs: readonly Readonly<ReceiptPdf>[];
+  readonly recordMembership: RecordMembership;
   readonly qrRecords: readonly Readonly<CustodyQrRecord>[];
   readonly batchDigestPrefix?: string;
   readonly redactedReview?: true;
@@ -45,7 +55,10 @@ function checkDuplicateKeys(json: string) {
   // braces and key-like text in an escaped filename or group cell are inert.
   const objects: Set<string>[] = [];
   for (const [, quoted, property, brace] of json.matchAll(/("(?:[^"\\]|\\.)*")(\s*:)?|([{}])/g)) {
-    if (brace === '{') objects.push(new Set());
+    if (brace === '{') {
+      if (objects.length === 8) invalid();
+      objects.push(new Set());
+    }
     else if (brace === '}') objects.pop();
     else if (property) {
       const name = JSON.parse(quoted!) as string;
@@ -184,16 +197,22 @@ export async function parseCustodyManifest(json: string): Promise<VerifiedCustod
     if (archiveReport && parsed.length !== archiveReport.plannedArchivePaths.length) return invalid();
     return parsed;
   }
+  let memberEntries: CustodyEntry[] | undefined;
+  let flattenedMemberEntries: CustodyEntry[] | undefined;
   if (version === 2) {
     const editable = readEntries(entries, 'editable');
     const flattened = readEntries(flattenedEntries, 'flattened');
     if (editable.some(({ filename, zipPath }, index) => filename !== flattened[index]!.filename || zipPath !== flattened[index]!.zipPath
       || (zipPath !== undefined) !== (groupByColumn !== undefined || Boolean(archiveReport)))) return invalid();
+    memberEntries = editable;
+    flattenedMemberEntries = flattened;
   } else if (attachmentVariant === 'editable' || attachmentVariant === 'flattened') {
     const attachments = readEntries(attachmentVariant === 'editable' ? entries : flattenedEntries, attachmentVariant);
     if (attachments.some(({ zipPath }) => (zipPath !== undefined) !== (groupByColumn !== undefined || Boolean(archiveReport)))) return invalid();
+    if (attachmentVariant === 'editable') memberEntries = attachments;
+    else flattenedMemberEntries = attachments;
   } else if (entries !== undefined) {
-    readEntries(entries);
+    memberEntries = readEntries(entries);
   }
   if (groups !== undefined) {
     if (!Array.isArray(groups) || !groups.length || groupByColumn === undefined || !selected) return invalid();
@@ -234,7 +253,12 @@ export async function parseCustodyManifest(json: string): Promise<VerifiedCustod
       records.push({ rowNumber: parsed.rowNumber, payload: record.payload });
     }
   }
-  return { sources, outputs, qrRecords: records, batchDigestPrefix, ...archiveReport,
+  const recordMembership = {
+    version, exportScope, selectedRowNumbers: selected ?? (memberEntries && archiveReport?.plannedArchivePaths.map(({ rowNumber }) => rowNumber)),
+    entries: memberEntries, flattenedEntries: flattenedMemberEntries, attachmentVariant,
+    hasCombinedOutput: (groups !== undefined || mergedPdfSha256 !== undefined) && outputs.length > 0,
+  } as const;
+  return { sources, outputs, recordMembership, qrRecords: records, batchDigestPrefix, ...archiveReport,
     ...(hasProof && { monochromeProof: true, colorSpace: 'DeviceGray', contrastRatios: contrastRatios as MonochromeProof['contrastRatios'] }),
     ...(hasReview && { redactedReview: true, redactedFields: redactedFields as string[] }) };
 }
