@@ -172,7 +172,8 @@ Worker A 在实现前记录了下列四项失败。M2 独立验收复跑了对�
 - **原因**　M12 将示例选择逻辑拆为按需加载模块，生成的 `sample-workflows-*.js` 与实际样本包都命中了图库原有的 `sample-` 请求检查。四个图库场景都在一次选择后计到两个包。
 - **证据**　提交 `ddf41f2` 调整加载器名称后，保留原断言，在桌面和手机分别验证四个示例，均只观察到一个对应的样本数据包。[图库用例](tests/e2e/m6-workflows.spec.ts) · [M12 验收](docs/reports/M12-verification.md)
 - M34 的抽屉外壳 `PrepressCheck-C9nxIQRm.js` 在英阿语、桌面和手机的四次测试中都被归入 QR 引擎请求，命中的是构建指纹里的 `QR`。把指纹与模块名分开后，再检查打开空抽屉和加载示例两个动作，能分别确认外壳和处理引擎的实际请求。[原请求与失败断言](test-results/m34-evidence/worker-web/edge-first.log) · [浏览器回归](tests/e2e/m34-prepress.spec.ts)
-- **Seen: 2**（M12、M34，各计一次）。
+- M35 首轮阿语桌面和手机测试把两款本地 CSS 显示字体计作 PDF 嵌入模块，空载请求断言失败。M34 基线已经加载相同的两个 `.ttf`。修正分类后，实际打开面板和载入示例时仍能检查 PDF、字体嵌入脚本和 Worker 的请求数，再从下载后的 PDF 核对内嵌字体。[基线请求](test-results/m35-evidence/lead-cold-baseline.json) · [初次错误分类](test-results/m35-evidence/worker-web/edge-first.log) · [双语复验](test-results/m35-evidence/worker-web/edge-exact-root.log)
+- **Seen: 3**（M12、M34、M35，各计一次）。资源分类已纳入[代码标准](docs/code-standards.md)的首屏检查。
 
 ### 在收起的原生选择框里核对整条选项（2026-11-27）
 
