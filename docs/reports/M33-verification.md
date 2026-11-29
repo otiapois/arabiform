@@ -61,3 +61,7 @@ Microsoft Edge 124.0.2478.80 在 1440 × 900 和 390 × 844 各通过 125 场，
 对比度取自修复取样后的默认构建。M33 的四个英阿演示中，文字最低为 5.65∶1，控件边界最低为 3.21∶1，焦点环最低为 5.88∶1，均达到对应 AA 对比度要求。实际打开三张原尺寸截图，英阿桌面各显示三个下载动作、00123 的第二页和 SAR 478.08 合计；390 像素阿语手机仍能同时看见三项金额、翻页按钮及完整第二页。交付图与最终根路径运行的 SHA-256、dHash 分别相符。[英文桌面](screenshots/m33/desktop-m33-statement-en.png) · [阿语桌面](screenshots/m33/desktop-m33-statement-ar.png) · [阿语手机](screenshots/m33/mobile-m33-statement.png) · [截图字节及视觉指纹](../../test-results/m33-evidence/qa-main/screenshot-parity.json)
 
 本轮两项复盘已写回现有代码标准，分别覆盖惰性工具新增的翻译引用，以及页面异步渲染后原生控件截图的身份保持。[复盘](../../LESSONS.md) · [代码标准](../code-standards.md)
+
+## 主线收尾
+
+四个已合入的 D 盘工作树、临时分支和专用目录已移除，预览端口 4187 和 4193 已关闭。Git 仅登记主工作树。M34 任务书和样本属性通配规则通过原始 Git 对象核验。两种挂载实测后已恢复默认根路径构建，收尾时再次通过发布校验。最终 Edge 的冻结提交之后只加入了报告、截图和复盘。 [原始结果复算](../../test-results/m33-evidence/lead-frozen-recount.json) · [工作树清理](../../test-results/m33-evidence/lead-worktree-cleanup.json) · [默认生产包复验](../../test-results/m33-evidence/lead-final-default-release.log)
