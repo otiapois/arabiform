@@ -109,7 +109,8 @@ Worker A 在实现前记录了下列四项失败。M2 独立验收复跑了对�
 - **证据**　桌面和移动的五路由空载请求均复现。提交 `493f0ab` 改由本地 CSS 字体服务阿语排版，预检继续读取嵌入数据。[双语请求断言](tests/e2e/m5-rc.spec.ts) · [主线验收](docs/reports/M5-verification.md)
 - M27 首屏仍只加载入口脚本。真正打开提取工具或 CLI 帮助时，桌面英阿用例各多加载一个中间模块。修复后继续用原断言区分首屏、打开工具、运行示例三个时段，并逐段核对脚本请求。[首次桌面回执](test-results/m27-evidence/qa-main/first-493424f/desktop-discovery.log) · [修复后专项](test-results/m27-evidence/worker-web/m27-lazy-regression-edge-final.log)
 - M31 首次加入引导条时，原有工作台逻辑随入口加载，构建实测 271.71 kB，gzip 85.72 kB。按操作延迟加载工作台后，同时核对英阿入口空载请求、启动示例后的真实 PDF Worker、画布和下载文件。分别记录两个阶段，才能知道入口省下的代码在操作时能否正常启动。[首次构建](test-results/m31-evidence/worker-web/build-first.log) · [五路由与操作回归](test-results/m31-evidence/worker-web/root-edge-canaries.log) · [真实浏览器断言](tests/e2e/m31-guided.spec.ts)
-- **Seen: 3**（M5、M27、M31 各计一次）。已纳入[代码标准](docs/code-standards.md)。
+- M33 首次接入双语对账单时，入口通过新的翻译函数引用带入两套词典，构建升到 265,553 字节、gzip 82,822 字节。让惰性工具直接接收工作台已有的语言值后，候选构建测得 256,487 / 79,675 字节，冻结主线测得 256,487 / 79,683 字节。运行演示时再加载本地生成与预览 Worker，并核对真实下载。[超限回执](test-results/m33-evidence/worker-web/candidate-release.log) · [修复后候选构建](test-results/m33-evidence/worker-web/final-release.log) · [冻结版构建](test-results/m33-evidence/qa-main/verify-default-snapshot.json) · [实机请求与下载断言](tests/e2e/m33-statement-pack.spec.ts)
+- **Seen: 4**（M5、M27、M31、M33 各计一次）。已纳入[代码标准](docs/code-standards.md)。
 
 ### M6 本机验收的超时与退出码（2026-11-27）
 
@@ -253,7 +254,9 @@ M20 新章三个打印输出均可下载。全套单元测试却发现，未启�
 
 ### 先确认可见的预览内容，再取样比较像素（M29）
 
-M20 的碰撞提示隐藏了带章画布，缓存中仍有上一帧的章。M25 更新掩码时画布先绘制空模板，等该行重新就绪才能比较新姓名。M29 的灰度画布截图还包含叠在上面的字段点击框。首次英文桌面和手机采样分别有 1,923、1,218 个非中性像素，其中各有 1,260、886 个恰为控件边框色 `#355d51`。测预览页时，先检查画布可见、行和设置正确、渲染完毕，只在取样截图中隐藏编辑覆盖层。用户看到的完整界面另存原样。核对原生控件边框时，将控件滚入视口并等两次动画帧回调，再截取控件本身。**Seen: 3**（M20、M25、M29 各一次，已纳入代码标准）。[M20 可见性复验](test-results/m20-evidence/qa-focused-proof-summary.json) · [M25 首次取样](test-results/m25-evidence/qa-focused/initial-results.utf16.json) · [M29 首次截图与原始结果](test-results/m29-evidence/worker-web/edge-m29-runtime/) · [取样代码](tests/e2e/m29-monochrome.spec.ts)
+M20 的碰撞提示隐藏了带章画布，缓存中仍有上一帧的章。M25 更新掩码时画布先绘制空模板，等该行重新就绪才能比较新姓名。M29 的灰度画布截图还包含叠在上面的字段点击框。首次英文桌面和手机采样分别有 1,923、1,218 个非中性像素，其中各有 1,260、886 个恰为控件边框色 `#355d51`。测预览页时，先检查画布可见、行和设置正确、渲染完毕，只在取样截图中隐藏编辑覆盖层。用户看到的完整界面另存原样。核对原生控件边框时，将控件滚入视口并等两次动画帧回调，再截取控件本身。[M20 可见性复验](test-results/m20-evidence/qa-focused-proof-summary.json) · [M25 首次取样](test-results/m25-evidence/qa-focused/initial-results.utf16.json) · [M29 首次截图与原始结果](test-results/m29-evidence/worker-web/edge-m29-runtime/) · [取样代码](tests/e2e/m29-monochrome.spec.ts)
+
+M33 的 M26 阿语桌面场景在原生控件截图处等待约 15 秒，目标一直不可见。首轮没有记录该隐藏节点的身份。原版单独复跑虽通过，trace 显示 7 次本应采样复选框、滑块或单选按钮的截图，只有 2 次解析到对应类型。其余 5 次实际截到了折叠标题、下拉框、搜索框、填充按钮和提取按钮。原校验保存整个页面可聚焦控件的序号，截图时再次查找；PDF 预览绘制后可在前面插入控件。修复版把最初测量的 DOM 节点保留到截图，7 次分别截取 4 个复选框、1 个滑块和 2 个单选按钮，仍按原阈值校验。**Seen: 4**（M20、M25、M29、M33 各计一次，已纳入代码标准）。[首轮失败](test-results/m33-evidence/qa-main/first-edge-b211e2d/runtime/m26-validation-M26-ar-v13--d19d8--unmapped-roster-only-rules-desktop/error-context.md) · [旧版通过时的真实选中对象](test-results/m33-evidence/qa-main/edge-m26-original-trace-summary.json) · [修复后的七个取样](test-results/m33-evidence/qa-main/edge-m26-repaired-trace-summary.json)
 
 ### 同时读回 DeviceGray 操作符并逐通道渲染印章（M29）
 
