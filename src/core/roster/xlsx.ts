@@ -80,6 +80,7 @@ export function inspectWorkbook(
   validateHeaders: (cells: readonly (string | undefined)[]) => string[],
   aliasGroups: string[][],
   normalize: (text: string) => string,
+  options?: { identifierColumns?: ReadonlySet<string>; decimalColumns?: ReadonlySet<string> },
 ): RosterWorkbook {
   try {
     let uncompressed = 0;
@@ -130,7 +131,11 @@ export function inspectWorkbook(
       const raw = cell.v ?? '';
       const styleId = styleFormats[Number(cell['@_s'] ?? '0')];
       const pattern = styleId ? formats.get(styleId) ?? '' : '';
-      const identifier = aliasGroups.some((group) => (group.includes('id') || group.includes('phone') || group.includes('zip')) && group.includes(normalize(header)))
+      const exactIdentifier = options?.identifierColumns?.has(header);
+      const exactDecimal = options?.decimalColumns?.has(header);
+      const decimalPattern = exactDecimal && /^0(?:\.(0{1,6}))?$/.exec(pattern);
+      const decimalPlaces = styleId === '2' ? 2 : decimalPattern ? decimalPattern[1]?.length ?? 0 : undefined;
+      const identifier = exactIdentifier || aliasGroups.some((group) => (group.includes('id') || group.includes('phone') || group.includes('zip')) && group.includes(normalize(header)))
         || /(?:\b(?:id|code|identifier|passport|account|zip|postal|phone|mobile|serial|reference|number)\b|رقم|هوية|هاتف|جوال|بريد|معرف|رمز)/iu.test(header);
       let value = raw;
       let warning: RosterWarningCode | undefined;
@@ -145,14 +150,17 @@ export function inspectWorkbook(
       } else if (raw && (!type || type === 'n')) {
         if (scientific.test(raw) || styleId === '11' || styleId === '48' || /[eE][+-]0/.test(pattern)) {
           warning = 'excel-scientific-notation-warning';
-        } else if (/^0{2,255}$/.test(pattern) && /^-?\d+$/.test(raw)) {
+        } else if (/^0{2,255}$/.test(pattern) && /^-?\d+$/.test(raw) && (!exactIdentifier || /^\d{1,15}$/.test(raw))) {
           value = raw.startsWith('-') ? `-${raw.slice(1).padStart(pattern.length, '0')}` : raw.padStart(pattern.length, '0');
         } else if (identifier) {
           warning = 'excel-numeric-identifier-warning';
-        } else if (styleId && styleId !== '0' && !(styleId === '1' && /^-?\d+$/.test(raw))) {
+        } else if (styleId && styleId !== '0' && !(styleId === '1' && /^-?\d+$/.test(raw))
+          && !(exactDecimal && decimalPlaces !== undefined && (raw.split('.')[1]?.replace(/0+$/, '').length ?? 0) <= decimalPlaces)) {
           warning = 'excel-number-format-warning';
         }
       }
+      if (!warning && (exactIdentifier || exactDecimal) && (type === 'b' || type === 'd'
+        || cell['@_s'] && cell['@_s'] !== '0' && styleId === undefined)) warning = 'excel-number-format-warning';
       if (!warning && identifier && scientific.test(value)) warning = 'excel-scientific-notation-warning';
       return { value, warning };
     };

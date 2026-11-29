@@ -47,6 +47,7 @@ type BatchSources = {
 export type CliJob =
   | (({ mode: 'preflight' } | { mode: 'fill' }) & { command: BatchCommandLine; sources: BatchSources })
   | { mode: 'packet'; input: PacketInput; mappingsJson?: string }
+  | { mode: 'statement-pack'; input: import('../statement/engine').StatementPackInput }
   | { mode: 'diff-template'; old: Uint8Array; new: Uint8Array; presetJson?: string; renameMapJson?: string }
   | { mode: 'diff-batch'; previous: Uint8Array; next: Uint8Array; fonts: FontBytes }
   | { mode: 'extract'; inputs: readonly ExtractInput[] }
@@ -413,6 +414,18 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
 export async function dispatchCli(job: CliJob): Promise<CliResult> {
   if (job.mode === 'preflight' || job.mode === 'fill') return runBatch(job.command, job.sources);
   if (job.mode === 'packet') return runPacket(job.input, job.mappingsJson);
+  if (job.mode === 'statement-pack') {
+    const { createStatementPack, STATEMENT_ZIP_FILENAME, STATEMENT_MERGED_FILENAME, STATEMENT_MANIFEST_FILENAME } =
+      await import('../statement/engine');
+    const result = await createStatementPack(job.input);
+    if (result.status === 'blocked') return { exitCode: 2, report: result, artifacts: [], diagnostic: true };
+    return { exitCode: 0, report: { status: 'clean', documents: result.documents.length, pages: result.manifest.mergedPdf.pageCount },
+      artifacts: [
+        { name: STATEMENT_ZIP_FILENAME, data: result.zipBytes },
+        { name: STATEMENT_MERGED_FILENAME, data: result.mergedPdfBytes },
+        { name: STATEMENT_MANIFEST_FILENAME, data: result.manifestJson },
+      ] };
+  }
   if (job.mode === 'diff-template') return runTemplateDiff(job);
   if (job.mode === 'diff-batch') return runBatchDiff(job);
   if (job.mode === 'studio') {

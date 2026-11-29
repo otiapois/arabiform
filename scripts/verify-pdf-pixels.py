@@ -2,6 +2,8 @@
 
 import argparse
 from collections import Counter
+import csv
+from decimal import Decimal, ROUND_HALF_UP
 import hashlib
 import json
 import math
@@ -1183,6 +1185,115 @@ def check_m32_archive(spec, directory, cases):
     return {"paths": paths, "clipPixels": 0, "outsideWidgetChangedPixels": 0, "editableFlattenedMergedIdenticalAt4x": True}
 
 
+def check_m33_statements(spec, directory):
+    receipt = json.loads((directory / spec["receipt"]).read_text(encoding="utf-8"))
+    roster = directory / spec["roster"]
+    assert receipt["sources"]["rosterSha256"] == hashlib.sha256(roster.read_bytes()).hexdigest()
+    assert receipt["kind"] == "arabiform-statement-pack" and receipt["colorSpace"] == "DeviceGray"
+    with roster.open(encoding="utf-8-sig", newline="") as source:
+        rows = dict(enumerate(csv.DictReader(source), 2))
+    merged_path = directory / spec["merged"]
+    assert receipt["mergedPdf"]["sha256"] == hashlib.sha256(merged_path.read_bytes()).hexdigest()
+    assert receipt["mergedPdf"]["bytes"] == merged_path.stat().st_size
+    descriptions = []
+    insets = []
+    rendered_pages = 0
+    wrapped = 0
+    mark_pixels = 0
+    rtl_ltr_samples = {}
+    fitz.TOOLS.mupdf_warnings(reset=True)
+    with (ZipFile(directory / spec["zip"]) as archive, fitz.open(merged_path) as merged,
+          fitz.open(directory / spec["plain"]) as control):
+        assert archive.namelist() == [entry["filename"] for entry in receipt["documents"]]
+        assert len(merged) == receipt["mergedPdf"]["pageCount"] == 4
+        assert merged.xref_get_key(merged.pdf_catalog(), "AcroForm")[0] == "null"
+        for entry, pages in zip(receipt["documents"], spec["pages"], strict=True):
+            path = entry["filename"]
+            assert "/" not in path and "\\" not in path
+            item_bytes = archive.read(path)
+            assert len(item_bytes) == entry["bytes"] and hashlib.sha256(item_bytes).hexdigest() == entry["sha256"]
+            assert entry["firstMergedPage"] == rendered_pages + 1
+            seen = []
+            with fitz.open(stream=item_bytes) as statement, fitz.open(stream=item_bytes) as blank:
+                assert len(statement) == len(pages) == entry["pageCount"]
+                assert statement.xref_get_key(statement.pdf_catalog(), "AcroForm")[0] == "null"
+                for index, (page, plan) in enumerate(zip(statement, pages, strict=True), 1):
+                    assert abs(page.rect.width - 595.28) < 0.01 and abs(page.rect.height - 841.89) < 0.01
+                    assert not list(page.widgets()) and not list(merged[rendered_pages].widgets())
+                    image = render(page)
+                    assert image == render(merged[rendered_pages]), (path, index, "merged/member pixel mismatch")
+                    rendered_pages += 1
+                    pixels = image[2]
+                    assert pixels[::3] == pixels[1::3] == pixels[2::3], (path, index, "non-neutral print pixels")
+                    stream = page.read_contents()
+                    assert not re.search(rb"(?:^|\s)(?:rg|RG|k|K|cs|CS)(?=\s|$)", stream)
+                    spans = [(bytes.fromhex(value.decode("ascii")).decode("utf-16"), operators)
+                             for value, operators in COVER_SPAN.findall(stream)]
+                    assert [value for value, _ in spans] == [text["value"] for text in plan["texts"]]
+                    assert [value for value, _ in spans[-2:]] == [f"Page {index} of {len(statement)}",
+                        f"صفحة {index} من {len(statement)}"]
+                    assert all(any(value == header for value, _ in spans)
+                               for header in ("Description", "الوصف", "Item Code", "رمز الصنف", "Qty",
+                                              "الكمية", "Unit Price", "سعر الوحدة", "VAT %", "الضريبة %",
+                                              "Line Total", "إجمالي البند"))
+                    for xref in blank[index - 1].get_contents():
+                        blank.update_stream(xref, COVER_SPAN.sub(b"", blank.xref_stream(xref)))
+                    without_text = render(blank[index - 1])
+                    placement_boxes = []
+                    for (value, operators), text in zip(spans, plan["texts"], strict=True):
+                        rect = text["rect"]
+                        top = page.rect.height - rect["y"] - rect["height"]
+                        box = pixel_box(rect["x"], top, rect["x"] + rect["width"], top + rect["height"])
+                        bounds, count = ink_bounds(without_text, image, box)
+                        assert count > 0 and b" Tj" in operators, (path, index, value)
+                        inset = min(bounds[0] - box[0], bounds[1] - box[1], box[2] - bounds[2], box[3] - bounds[3])
+                        assert inset >= 1, (path, index, value, bounds, box, "ink reached cell boundary")
+                        insets.append(inset)
+                        placement_boxes.append(box)
+                        if value == spec["sample"]:
+                            assert b"/StatementArabic" in operators and b"/StatementLatin" in operators
+                            assert spec["plainSample"] in [bytes.fromhex(text.decode()).decode("utf-16")
+                                    for text, _ in COVER_SPAN.findall(control[0].read_contents())]
+                            control_image = render(control[0])
+                            _, mark_pixels = ink_bounds(control_image, image, box)
+                            assert mark_pixels > 0
+                            assert_same_outside(control_image, image, [box], "M33 harakat control")
+                            rtl_ltr_samples["rtl"] = (bounds[0] - box[0], box[2] - bounds[2])
+                        if value.startswith("Notebook A5"):
+                            rtl_ltr_samples["ltr"] = (bounds[0] - box[0], box[2] - bounds[2])
+                        if text["lines"] > 1:
+                            assert len(re.findall(rb"(?:^|\n)BT\n", operators)) == text["lines"]
+                            wrapped += 1
+                    assert_same_outside(without_text, image, placement_boxes, f"M33 {path} page {index}")
+                    seen.extend(plan["sourceRowNumbers"])
+                    # Compare ordered, contiguous row text to the input and a separate decimal oracle.
+                    source_items = [rows[number] for number in plan["sourceRowNumbers"]]
+                    line_count = len(seen) - len(source_items)
+                    span_values = [value for value, _ in spans]
+                    for item in source_items:
+                        line_count += 1
+                        assert item["Document ID"] == entry["documentId"]
+                        price = Decimal(item["Unit Price"])
+                        net = (Decimal(item["Qty"]) * price).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                        vat = (net * Decimal(item["VAT %"]) / 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                        sequence = [str(line_count), item["Description"], item["Item Code"], item["Qty"],
+                                    f"{price:.2f}", f'{item["VAT %"]}%', f"{net + vat:.2f}"]
+                        position = span_values.index(item["Description"])
+                        assert span_values[position - 1:position + 6] == sequence
+                        descriptions.append(item["Description"])
+                assert seen == entry["sourceRowNumbers"] and len(seen) == entry["itemCount"]
+                assert entry["lastMergedPage"] == rendered_pages
+    assert descriptions == [row["Description"] for row in rows.values()]
+    assert rtl_ltr_samples["rtl"][0] > rtl_ltr_samples["rtl"][1] + 20, rtl_ltr_samples
+    assert rtl_ltr_samples["ltr"][1] > rtl_ltr_samples["ltr"][0] + 20, rtl_ltr_samples
+    assert rendered_pages == 4 and wrapped and mark_pixels
+    assert not fitz.TOOLS.mupdf_warnings(reset=True)
+    return {"documents": len(receipt["documents"]), "pages": rendered_pages, "rows": len(descriptions),
+            "checkedTextCells": len(insets), "minTextCellInsetAt4x": min(insets), "clippedInkPixels": 0,
+            "outsideChangedPixels": 0, "nonNeutralPixels": 0, "harakatChangedPixels": mark_pixels,
+            "wrappedDescriptions": wrapped, "mergedPagesPixelIdentical": rendered_pages, "exactBilingualFooters": rendered_pages}
+
+
 def main():
     arguments = argparse.ArgumentParser(description=__doc__)
     arguments.add_argument("manifest", nargs="?", type=Path, default=Path("test-results/pdf-pixels/manifest.json"))
@@ -1212,6 +1323,7 @@ def main():
     m29 = check_m29_monochrome(manifest["m29Proof"], path.parent) if "m29Proof" in manifest else None
     m30 = check_m30_lookup(manifest["m30Proof"], path.parent, results) if "m30Proof" in manifest else None
     m32 = check_m32_archive(manifest["m32Proof"], path.parent, results) if "m32Proof" in manifest else None
+    m33 = check_m33_statements(manifest["m33Proof"], path.parent) if "m33Proof" in manifest else None
     inks = [item["minWidgetEdgeInsetAt4x"] for result in results for item in result["widgets"] if item["minWidgetEdgeInsetAt4x"] is not None]
     summary = {
         "engine": f"PyMuPDF {fitz.__version__}", "scale": 4, "cases": results, "mergedPagesPixelIdentical": merged,
@@ -1226,6 +1338,7 @@ def main():
         **({"m29Proof": m29} if m29 else {}),
         **({"m30Proof": m30} if m30 else {}),
         **({"m32Proof": m32} if m32 else {}),
+        **({"m33Proof": m33} if m33 else {}),
         "minWidgetEdgeInsetAt4x": min(inks) if inks else None,
         "leadingZeros": manifest.get("leadingZeros", {}), "m2Templates": manifest.get("m2Templates", []),
         "publicTemplates": manifest.get("publicTemplates", []),
@@ -1297,6 +1410,10 @@ def main():
               "0 clipped or outside-change pixels, byte-verified ZIP/merged/certificate and identical record pixels at 4x.")
     if m32:
         print(f"M32: {len(m32['paths'])} nested paths with verified PDF hashes and identical editable, flattened, and merged pixels at 4x.")
+    if m33:
+        print(f"M33: {m33['rows']} exact line items on {m33['pages']} pixel-identical merged/member A4 pages with bilingual footers, "
+              f"{m33['checkedTextCells']} ink-bearing cells, {m33['harakatChangedPixels']} changed pixels in the harakat comparison, "
+              "0 clipped, 0 outside-change and 0 non-neutral print pixels at 4x.")
 
 
 if __name__ == "__main__":

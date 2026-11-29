@@ -58,8 +58,8 @@ function decodeCsv(bytes: Uint8Array): string {
   }
 }
 
-export function rosterHeaders(cells: readonly (string | undefined)[]): string[] {
-  const headers = Array.from(cells, (value) => (value ?? '').trim());
+export function rosterHeaders(cells: readonly (string | undefined)[], exactHeaders = false): string[] {
+  const headers = Array.from(cells, (value) => exactHeaders ? value ?? '' : (value ?? '').trim());
   const normalized = headers.map(normalize);
   if (!headers.length || normalized.some((value) => !value) || new Set(normalized).size !== headers.length) {
     throw new Error('invalid-roster-headers');
@@ -67,16 +67,22 @@ export function rosterHeaders(cells: readonly (string | undefined)[]): string[] 
   return headers;
 }
 
-export function inspectRosterWorkbook(input: Uint8Array | ArrayBuffer): RosterWorkbook {
-  return inspectWorkbook(input instanceof Uint8Array ? input : new Uint8Array(input), rosterHeaders, aliasGroups, normalize);
+export function inspectRosterWorkbook(input: Uint8Array | ArrayBuffer, options?: RosterReadOptions): RosterWorkbook {
+  return inspectWorkbook(input instanceof Uint8Array ? input : new Uint8Array(input),
+    (cells) => rosterHeaders(cells, options?.exactHeaders), aliasGroups, normalize, options);
 }
 
-export async function readRoster(input: Uint8Array | ArrayBuffer, filename: string, options?: {
+interface RosterReadOptions {
   sheetName?: string;
   preserveExplicitEmptyRows?: boolean;
-}): Promise<Roster> {
+  exactHeaders?: boolean;
+  identifierColumns?: ReadonlySet<string>;
+  decimalColumns?: ReadonlySet<string>;
+}
+
+export async function readRoster(input: Uint8Array | ArrayBuffer, filename: string, options?: RosterReadOptions): Promise<Roster> {
   if (/\.xlsx$/i.test(filename)) {
-    const workbook = inspectRosterWorkbook(input);
+    const workbook = inspectRosterWorkbook(input, options);
     return { sheets: options?.sheetName === undefined
       ? workbook.sheetNames.map((name) => workbook.readSheet(name)) : [workbook.readSheet(options.sheetName)] };
   }
@@ -99,7 +105,7 @@ export async function readRoster(input: Uint8Array | ArrayBuffer, filename: stri
       line += record.match(/\r\n|\r|\n/g)?.length ?? 0;
       if (data.length === 1 && data[0] === '' && !(headers && options?.preserveExplicitEmptyRows && record.startsWith('"'))) return;
       if (!headers) {
-        headers = rosterHeaders(data);
+        headers = rosterHeaders(data, options?.exactHeaders);
         return;
       }
       if (data.length > headers.length) throw new Error('invalid-csv');

@@ -66,6 +66,7 @@ import { proveQrMatrix } from './qr-proof';
 import { chromaticOperator, monochromeFixture, pageOperators, pdfOperators, textWidgetStream } from './m29-proof';
 import { lookupCsv, lookupWorkbook } from './m30-lookup-proof';
 import { archivePathProperty } from './m32-path-fuzz';
+import { statementArithmeticProperty, statementConflictProperty } from './m33-statement-fuzz';
 
 const seed = 0x4a216d32;
 const encoder = new TextEncoder();
@@ -216,7 +217,28 @@ async function verify<T extends unknown[]>(property: IAsyncProperty<T>, numRuns:
 afterAll(() => {
   console.info(`fast-check seed ${seed}: ${acceptedCases} total accepted cases, ${discardedCases} discarded, ${failedProperties} failed properties.`);
   expect(discardedCases).toBe(0);
-  expect(acceptedCases).toBeGreaterThanOrEqual(68_296);
+  expect(acceptedCases).toBeGreaterThanOrEqual(70_946);
+});
+
+describe('seeded M33 statement arithmetic, pagination and whole-pack holds', () => {
+  it('checks 2,200 exact BigInt statement and shaped layout cases with physical row conservation', async () => {
+    const fonts = {
+      arabic: await readFile('public/fonts/NotoNaskhArabic-Regular.ttf'),
+      latin: await readFile('public/fonts/NotoSans-Regular.ttf'),
+    };
+    // Use a fresh bounded shaper per block of cases to avoid retaining every generated numeric string.
+    const harfBuzz = await prepareSealHarfBuzz(fonts);
+    let shaper = createShaper(fonts, 'auto', undefined, harfBuzz);
+    let cases = 0;
+    await verify(statementArithmeticProperty(() => {
+      if (cases++ % 550 === 0) shaper = createShaper(fonts, 'auto', undefined, harfBuzz);
+      return shaper;
+    }), 2_200);
+  }, 180_000);
+
+  it('checks 450 exact parent conflicts after otherwise valid rows and documents', async () => {
+    await verify(statementConflictProperty, 450);
+  }, 180_000);
 });
 
 describe('seeded M32 archive filename and folder safety', () => {

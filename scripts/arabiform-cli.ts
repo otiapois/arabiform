@@ -80,6 +80,14 @@ async function loadFonts() {
 }
 
 async function loadJob(command: Exclude<CliCommand, { mode: 'help' }>, date: string): Promise<{ job: CliJob; outDir?: string }> {
+  if (command.mode === 'statement-pack') {
+    const { outDir, roster, sheet, groupKey, currencyColumn, monochromePrint } = command;
+    nativePath(outDir);
+    const [bytes, fonts] = await Promise.all([readLocal(roster), loadFonts()]);
+    return { outDir, job: { mode: 'statement-pack', input: {
+      roster: bytes, rosterName: basename(roster), sheetName: sheet, fonts, groupKey, currencyColumn, monochromePrint,
+    } } };
+  }
   if (command.mode === 'diff-batch') {
     nativePath(command.outDir);
     const [previous, next, fonts] = await Promise.all([
