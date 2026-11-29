@@ -85,6 +85,14 @@
   - The `Browser-local` badge describes the local processing and production `CSP: connect-src 'none'`. Verify network behavior in DevTools.
   - `Download scope checklist` is a planning aid for recurring batches. The landing claim gate rules apply to any future pricing or customer evidence.
 
+## Pre-export health check
+
+- In **Fill PDFs**, **Check Before Export** opens the on-demand **Pre-Export Health Check** drawer in English and Arabic. Read the Red, Yellow and Green findings by tab, then use Left and Right Arrow to move between **Print Safety** and **Arabic-English Text Check** in the reading direction. Escape closes the drawer and returns focus to its opener.
+- **Print Safety** overlays the trim, bleed and safe-area guides on the PDF preview. The safe inset is measured inside the effective TrimBox at the selected margin of 3–15 mm, with 5 mm as the default. Each warning gives its page, affected displayed edge and the shortfall in millimeters. The font findings describe the available font inspection.
+- **Arabic-English Text Check** shows row and field locations. Reviewing the findings is read-only. **Fix All Safe Issues** applies supported changes to effective roster values and shows the changed-cell count and before/after findings. Values that need judgment stay available for manual review. **Load Mixed Arabic-English Stress Sample** offers a fictional example from an empty Fill workbench.
+- Red and Yellow are diagnostic signals in the browser. Review Red findings before delivering the file. The existing PDF intake and export readiness checks enforce protection, placement and shaping requirements. Use the CLI's `--strict-prepress` option for an automated hold on remaining Red or Yellow findings.
+- **Download Pre-Flight Audit (.json)** and **Download Pre-Flight Audit (.csv)** save local reports. The JSON fingerprint covers the original PDF and roster bytes, with a separate digest for the effective rows. Review and cleanup leave the source files intact. [Geometry, text and font limits](pdf-engine.md#dual-preflight-inspector)
+
 ## Dispatch drafts and review masks
 
 - Lazy-load **Email drafts (.eml)** in **Output settings** in both locales. Use the exact **Recipient email column** selected from the active sheet and the entered **Subject** and **Message** templates. Show a preview without sending any email. Respect the explicit ready selection and attach the current editable or flattened per-row ZIP variant. Display localized row diagnostics for rejected addresses, unsafe headers, and other blocked dispatch inputs.

@@ -16,7 +16,7 @@
      - A local custom font can be passed as `PreflightOptions.customFont` (maximum 16 MiB). `inspectCustomFont` validates its SFNT structure and reports the internal family name. Supported outlines are TrueType and OpenType CFF v1. Multi-dictionary CID-keyed CFF fonts and CFF2 are unsupported. Corrupt or unsupported fonts return `invalid-custom-font`. Mapped text and dropdown labels use only the selected custom face and flag missing coverage as `missing-glyphs`. The worker reuses the parsed face and embeds the shaped glyphs in each output.
   3. **True Ink-BBox Shaping & Auto-Baseline**:
      - Shape Arabic runs via `@pdf-lib/fontkit` after ordering mixed text with `bidi-js`. Keep numeric IDs with `#` and international phone groups with `+` left-to-right using layout-only isolates. Preserve paired brackets and use the exact logical field value in `/V`. The default numeral policy keeps the digit characters in the supplied text.
-     - Flag authored directional overrides and isolates and unsafe or unsupported joining controls. Preserve a contextual Arabic ZWJ or ZWNJ when the bundled font can shape it. Flag malformed Unicode, unsupported control characters, and missing glyphs before writing a PDF.
+     - Flag authored directional overrides, unsupported isolate sequences and unsafe or unsupported joining controls. Preserve a contextual Arabic ZWJ or ZWNJ when the bundled font can shape it. The preflight cleaner's supported balanced isolates participate in layout without drawn control glyphs, and the editable field stores the logical value. Flag malformed Unicode, unsupported control characters, and missing glyphs before writing a PDF.
      - Calculate true ink bounding box (`yMin`, `yMax`, total advance width) across all glyphs including descenders (`ن`, `ى`, `ي`, `م`, `ق`) and diacritics.
      - Auto-fit font size within `[options.minFontSize (default 8pt, user adjustable 6–10pt), templateFontSize || 12pt]` against inner box (`width - 2*pad - 2*border`, `height - 2*pad - 2*border`).
      - Vertically center true ink (`yMin..yMax`) inside the widget rect to guarantee **zero top/bottom clipping**.
@@ -130,6 +130,37 @@ The selected-row preview, flattened ZIP members, and merged or split print PDFs 
 - Bind the template and roster fingerprints to their original input bytes and the merged output fingerprint to the exact `arabiform-merged.pdf` bytes. Include the filenames, included and excluded counts, layout, actual page and cover counts, embedded font inventory and minimum rendered size of mapped text where measured. Report the size in physical points after page units and imposition scaling. Fail issuance if the receipt cannot be generated for that export.
 - Store the exact Unicode filenames and the merged PDF's embedded font inventory as JSON in the certificate's PDF Subject field (`templateName`, `rosterName`, `outputName`, and `embeddedFonts`). When the bundled fonts cannot draw a filename, the visible certificate displays a placeholder alongside its full digest.
 - The “0 clipped fields verified” line refers to mapped text ink-fit preflight for included ready records. The unsigned receipt records the exact print file and the scoped fit check. Original template artwork, excluded rows, trim, press output and issuer identity require separate checks.
+
+## Dual preflight inspector
+
+`src/core/prepress/` provides local print and text inspection for the Fill workbench and `inspect-prepress` CLI mode. The PDF intake checks protect form access. Geometry and font findings describe the source template and the placements available to the check.
+
+- Read each page's `MediaBox`, `CropBox`, `TrimBox`, `BleedBox`, `/Rotate` and `/UserUnit`. The effective CropBox defaults to MediaBox. Effective TrimBox and BleedBox default to CropBox, and the audit distinguishes defaults from explicit boxes. The safe area starts at the effective TrimBox, inset by 5 mm by default and adjustable from 3 to 15 mm. At UserUnit 1, one PDF point is 25.4/72 mm. [PDF 32000-1, Table 30 and page boundaries](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf)
+- Check AcroForm widget rectangles and known seal and QR placement rectangles when supplied. Each `SAFE_ZONE_VIOLATION` records a positive shortfall per affected edge in physical millimeters. It is the requested margin minus the clearance from the trim edge. An item beyond trim has negative clearance, so its shortfall exceeds the margin. The edge name follows the displayed orientation at 0°, 90°, 180° or 270°.
+- Record font resources as `embedded-subset`, `embedded-full`, `standard-14-unembedded` or `custom-unembedded`. A missing custom font program is a Red finding. The standard unembedded fonts are listed in the inventory. Confirm expected page dimensions and bleed with the printer and inspect the actual PDF's artwork, color settings and physical proof.
+
+The text audit checks ten mixed Arabic-English patterns:
+
+1. Hidden or dangling directional controls.
+2. Phone numbers and IBANs in surrounding Arabic text.
+3. Mixed currencies and decimal prices, such as `SAR 299.50` or `٢٩٩٫٥٠`.
+4. Signed values and percentages, such as `-12.5%`.
+5. Numeric dates, such as `2026-11-29` or `29/11/2026`.
+6. Latin SKUs and model codes, such as `XG-120` and `SKU-00419`.
+7. URLs and email addresses next to Arabic punctuation.
+8. Unbalanced or visually ambiguous brackets, parentheses and quotes.
+9. Mixed Arabic-Indic and Western digits in the same column.
+10. Arabic vowel mark (tashkeel) integrity and active-font coverage for checked text.
+
+These checks look for display risks and font problems. Validate business values against their source, including the chosen date order, currency and IBAN. Directional controls affect display while the source characters retain their logical order. [Unicode Bidirectional Algorithm](https://www.unicode.org/reports/tr9/index.html)
+
+An issue identifies its category, severity, field or column, whether a safe fix is available and, for roster text, the zero-based `rowIndex` and original physical `sourceRowNumber` when available. Reports use localized messages and omit the raw diagnosed cell text. The JSON records the SHA-256 of the original files in `sources.templateSha256` and, when data is provided, `sources.dataSha256`. The separate `sources.effectiveRowsSha256` fingerprints each effective row's physical position and exact values under sorted headers. The CSV guards formula-like cells for spreadsheet use.
+
+Reviewing findings is read-only. `cleanSafeBidiIssues` strips the diagnosed unsafe direction controls and uses balanced FSI/PDI isolates around recognized mixed-script tokens. Repeating the operation yields the same logical value. The cleaner preserves digits, separators, amounts, leading zeros, SKU characters and other content outside the direction-control changes. The applied isolates remain in the cleaned data and the exact logical value in editable PDF `/V`. The layout uses their direction effect without painting the controls. The corresponding `/ActualText` omits the isolate formatting for copy and search.
+
+The Arabic font path uses local HarfBuzz shaping for the tashkeel check. It compares the real shaped runs and mark glyphs from the full active face with the mapped glyphs available in the embedded subset. If the subset cannot preserve or prove the required glyphs and marks, eligible output uses the verified full font. A verified subset, a verified full font or a verified fallback is Green. Unsupported shaping is Red and an unavailable proof is Yellow. Text that cannot be shaped safely still fails the font and fit checks. This check concerns new text generated through the supported font path. Embedded font inventory alone cannot establish how third-party artwork was shaped. [HarfBuzz shaping and glyph positions](https://harfbuzz.github.io/shaping-and-shape-plans.html)
+
+[Browser controls](web-preview-seo.md#pre-export-health-check) · [CLI options and exit codes](cli-automation.md#dual-preflight-walkthrough)
 
 ## Flat PDF Field Authoring
 
