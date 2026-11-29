@@ -80,6 +80,13 @@ async function loadFonts() {
 }
 
 async function loadJob(command: Exclude<CliCommand, { mode: 'help' }>, date: string): Promise<{ job: CliJob; outDir?: string }> {
+  if (command.mode === 'inspect-prepress') {
+    const { outDir, template, data, sheet, safeMarginMm, strictPrepress, cleanBidi } = command;
+    nativePath(outDir);
+    const [templateBytes, dataBytes, fonts] = await Promise.all([readLocal(template), data && readLocal(data), loadFonts()]);
+    return { outDir, job: { mode: 'inspect-prepress', templateBytes, data: data && dataBytes ? { bytes: dataBytes, name: basename(data), sheet } : undefined,
+      fonts, safeMarginMm, strictPrepress, cleanBidi } };
+  }
   if (command.mode === 'statement-pack') {
     const { outDir, roster, sheet, groupKey, currencyColumn, monochromePrint } = command;
     nativePath(outDir);

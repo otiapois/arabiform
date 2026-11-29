@@ -18,7 +18,7 @@ export function widgetTextMatrix(rotation: number, width: number, height: number
 export function appendPositionedText(
   operators: PDFOperator[], text: string, lines: readonly PlacedLine[], size: number, fontFor: (key: FontKey) => AppearanceFont,
 ) {
-  const actualText = `<< /ActualText ${PDFHexString.fromText(text).toString()} >>`;
+  const actualText = `<< /ActualText ${PDFHexString.fromText(text.replace(/[\u2068\u2069]/gu, '')).toString()} >>`;
   operators.push(operator(Op.BeginMarkedContentSequence, [key('Span'), actualText]));
   for (const { line, origin, baseline } of lines) {
     if (!line.painted) continue;

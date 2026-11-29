@@ -1,5 +1,6 @@
 import { PDFArray, PDFBool, PDFCheckBox, PDFDict, PDFDocument, PDFDropdown, PDFHexString, PDFName, PDFRadioGroup, PDFRef, PDFStream, PDFString, PDFTextField, type PDFObject } from 'pdf-lib';
 import { applyNumeralPolicy } from '../shaping/numerals';
+import { tashkeel } from '../prepress/bidi-tokens';
 import { maskText, type MaskPolicy } from '../shaping/redaction';
 import type { ConditionalFieldEvaluation, RuleApplication } from '../rules/conditional-fields';
 import { explicitQuadding, type AlignOverride } from './alignment';
@@ -73,16 +74,28 @@ export async function inspectTemplate(bytes: Uint8Array | ArrayBuffer): Promise<
 type OpenTemplate = Awaited<ReturnType<typeof openTemplate>>;
 type CheckedRow = Omit<RowPreflightResult, 'pdfBytes'>;
 type AppliedRules = Pick<ConditionalFieldEvaluation, 'ruleApplied' | 'diagnostics'>;
+type MarkSession = ReturnType<typeof import('./tashkeel-integrity').prepareTashkeelSession>;
 
 function layoutOptions({ fonts, minFontSize = DEFAULT_MIN_FONT_SIZE, preferredFont = 'auto', customFont, alignOverrides = {}, fieldTypography = {}, maskPolicies = {} }: PreflightOptions) {
   if (!Number.isFinite(minFontSize) || minFontSize < MIN_FONT_SIZE || minFontSize > MAX_FONT_SIZE) throw new Error('invalid-min-font-size');
   return { fonts, minFontSize, preferredFont, custom: customFont && loadCustomFont(customFont), alignOverrides, fieldTypography, maskPolicies };
 }
 
+function needsMarkShaping(template: OpenTemplate, values: Record<string, string>) {
+  return Object.values(values).some((value) => tashkeel.test(value)) || template.fields.some(({ meta }) =>
+    Object.hasOwn(values, meta.name) && meta.choices?.some(({ label }) => tashkeel.test(label)));
+}
+
+async function prepareMarkedLayout(layout: ReturnType<typeof layoutOptions>) {
+  const { prepareTashkeelEngine, prepareTashkeelSession, embedTashkeelFont } = await import('./tashkeel-integrity');
+  const engine = await prepareTashkeelEngine(layout.fonts, layout.custom);
+  return { session: () => prepareTashkeelSession(engine, layout.custom), embedTashkeelFont };
+}
+
 function planRow(
   { fields, pages }: OpenTemplate, valuesByField: Record<string, string>,
   { fonts, minFontSize, preferredFont, custom, alignOverrides, fieldTypography, maskPolicies }: ReturnType<typeof layoutOptions>,
-  conditional?: AppliedRules,
+  conditional?: AppliedRules, marks?: MarkSession,
 ) {
   let shaper: ReturnType<typeof createShaper> | undefined;
   const knownFields = new Set(fields.map(({ meta }) => meta.name));
@@ -220,7 +233,7 @@ function planRow(
       try {
         placement = !usable || !Number.isFinite(padding) ? { code: 'unsupported-widget' as const }
           : rotation % 90 !== 0 ? { code: 'widget-rotated-unsupported' as const }
-          : fitText(shaper ??= createShaper(fonts, preferredFont, custom?.face), value, meta.multiline, {
+          : fitText(shaper ??= createShaper(fonts, preferredFont, custom?.face, undefined, marks?.layout), value, meta.multiline, {
             innerWidth: innerWidth!, innerHeight: innerHeight!,
             padding, alignment, alignOverride, min: minFontSize, max: defaultFontSize, lineHeightScale: typography?.lineHeightScale,
           });
@@ -309,14 +322,18 @@ export async function prepareRowPreflight(bytes: Uint8Array | ArrayBuffer, optio
 export async function prepareTemplatePreflight(bytes: Uint8Array | ArrayBuffer, options: PreflightOptions) {
   const template = await openTemplate(bytes);
   const layout = layoutOptions(options);
+  let markedLayout: ReturnType<typeof prepareMarkedLayout> | undefined;
   const check = async (valuesByField: Record<string, string>, conditional?: AppliedRules): Promise<CheckedRow> => {
-    const { result, customGlyphIds } = planRow(template, valuesByField, layout, conditional);
+    const marked = layout.custom && needsMarkShaping(template, valuesByField) ? await (markedLayout ??= prepareMarkedLayout(layout)) : undefined;
+    const marks = marked?.session();
+    const { result, customGlyphIds } = planRow(template, valuesByField, layout, conditional, marks);
     if (result.status === 'pass' && customGlyphIds.size) {
       // The custom subset encoder reads parts of untrusted fonts lazily, after layout.
       // Exercise that exact encoder with a scratch document and no row PDF serialization.
       try {
         const scratch = await PDFDocument.create();
-        await embedCustomFont(scratch, layout.custom!, 'ArabiFormCustomPreflight', customGlyphIds);
+        if (marks) await marked!.embedTashkeelFont(scratch, layout.custom!, 'ArabiFormCustomPreflight', customGlyphIds, marks);
+        else await embedCustomFont(scratch, layout.custom!, 'ArabiFormCustomPreflight', customGlyphIds);
       } catch (cause) {
         throw new Error('invalid-custom-font', { cause });
       }
@@ -353,7 +370,9 @@ export async function preflightRow(
 ): Promise<RowPreflightResult> {
   const template = await openTemplate(bytes);
   const layout = layoutOptions(options);
-  const { result, plans, buttonPlans, fontKeys, customGlyphIds } = planRow(template, valuesByField, layout);
+  const marked = layout.custom && needsMarkShaping(template, valuesByField) ? await prepareMarkedLayout(layout) : undefined;
+  const marks = marked?.session();
+  const { result, plans, buttonPlans, fontKeys, customGlyphIds } = planRow(template, valuesByField, layout, undefined, marks);
   if (result.status === 'flagged') return result;
   if (!plans.length && !buttonPlans.length) {
     return { ...result, pdfBytes: bytes instanceof Uint8Array ? Uint8Array.from(bytes) : new Uint8Array(bytes.slice(0)) };
@@ -371,7 +390,8 @@ export async function preflightRow(
     while (globalFonts.has(key(name))) name = doc.context.addRandomSuffix(prefix, 8);
     if (family === 'custom') {
       try {
-        embedded[family] = await embedCustomFont(doc, custom!, name, customGlyphIds);
+        embedded[family] = marks ? (await marked!.embedTashkeelFont(doc, custom!, name, customGlyphIds, marks)).font
+          : await embedCustomFont(doc, custom!, name, customGlyphIds);
       } catch (cause) {
         throw new Error('invalid-custom-font', { cause });
       }

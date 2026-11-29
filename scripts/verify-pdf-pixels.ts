@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import fontkit from '@pdf-lib/fontkit';
 import { decodePDFRawStream, degrees, rgb, PDFArray, PDFCheckBox, PDFDict, PDFDocument, PDFDropdown, PDFHexString, PDFName, PDFRadioGroup, PDFRawStream, PDFString, PDFTextField, type PDFObject } from 'pdf-lib';
 import { unzipSync } from 'fflate';
 import { createAudit, createFlattenedZip, createMergedPdf, createZip, inspectCustomFont, inspectTemplate, preflightRow, type PdfExportRow } from '../src/core/pdf';
@@ -38,6 +39,10 @@ import type { BatchInput, BatchMergedResult, BatchPreflightResult, BatchZipResul
 import type { PrintJobEstimate } from '../src/core/export/print-estimator';
 import { lookupWorkbook } from '../tests/core/m30-lookup-proof';
 import { proveStatementPack } from '../tests/core/m33-statement-proof';
+import { prepareHarfBuzzFont } from '../src/core/pdf/seal-harfbuzz';
+import { embeddedCustomProgram } from '../src/core/pdf/custom-font';
+import { cleanSafeBidiIssues } from '../src/core/prepress/bidi-preflight';
+import { inspectPrepress } from '../src/core/prepress/inspector';
 
 const assetRoot = process.env.ARABIFORM_ASSET_ROOT ?? '.';
 const root = resolve('test-results/pdf-pixels');
@@ -1517,5 +1522,46 @@ if (templateRoot) {
 }
 
 const m33Proof = await proveStatementPack(root, assetRoot, settings.fonts);
-await writeFile(resolve(root, 'manifest.json'), JSON.stringify({ cases, merged: { pdf: mergedName, rows: staged.map(({ filename }) => filename) }, mixedMerged, m4Merged, coveredMerged, choiceZip, watermarkProofs, qrProofs, impositionProofs, studioProofs, m20Proof, packetProof, m24Proofs, m27Summary, m28Proofs, m29Proof, m30Proof, m32Proof, m33Proof, leadingZeros: { csv: ids, xlsx: ids }, m2Templates: m2TemplateResults, publicTemplates: templateResults }, null, 2));
+const m34Template = await readFile(asset('fixtures/m34/prepress-stress.pdf'));
+const m34Roster = await readFile(asset('fixtures/m34/prepress-stress.csv'));
+const m34Rows = (await readRoster(m34Roster, 'prepress-stress.csv')).sheets[0]!.rows;
+const m34Values = Object.fromEntries(Object.entries(m34Rows[0]!.values).filter(([field]) => field !== '=Review')
+  .map(([field, value]) => [field, cleanSafeBidiIssues(value)]));
+const m34Mixed = await passingCase(m34Template, m34Values, 'm34-mixed-clean.pdf', 'M34 cleaned mixed SKU, price, and bilingual fields');
+const m34Name = { Name: m34Values.Name! };
+const m34Marked = await passingCase(m34Template, m34Name, 'm34-full-font-tashkeel.pdf', 'M34 HarfBuzz marks with full font fallback', 8,
+  { customFont: settings.fonts.arabic });
+const m34Without = await passingCase(m34Template, { Name: m34Name.Name.replace(/[\u064b-\u065f]/gu, '') },
+  'm34-without-tashkeel.pdf', 'M34 unvocalized comparison', 8, { customFont: settings.fonts.arabic });
+const m34Pdf = await PDFDocument.load(m34Marked.pdfBytes);
+const m34Font = textWidgetStream(m34Pdf, 'Name').dict.lookup(key('Resources'), PDFDict).lookup(key('Font'), PDFDict);
+const m34FontRef = m34Font.get(m34Font.keys()[0]!) as Parameters<typeof embeddedCustomProgram>[1];
+const m34FullBytes = embeddedCustomProgram(m34Pdf, m34FontRef, false).bytes;
+assert(Buffer.from(m34FullBytes).equals(settings.fonts.arabic));
+const m34HarfBuzz = await prepareHarfBuzzFont(m34FullBytes);
+const m34Glyphs = m34HarfBuzz(m34Name.Name, 'rtl')!;
+const m34Painted = m34Glyphs.glyphs.flatMap(({ id, bbox: { minX, minY, maxX, maxY } }, index) =>
+  maxX > minX && maxY > minY ? [{ id, advance: m34Glyphs.positions[index]!.xAdvance }] : []);
+const m34Appearance = (doc: PDFDocument, field: string) => [...pdfOperators(textWidgetStream(doc, field)).matchAll(
+  /1 0 0 1 ([\d.-]+) [\d.-]+ Tm\n<([0-9a-f]+)> Tj/giu,
+)].map((match) => ({ x: Number(match[1]), id: parseInt(match[2]!, 16) }));
+assert.deepEqual(m34Appearance(m34Pdf, 'Name').map(({ id }) => id), m34Painted.map(({ id }) => id));
+const m34MixedPdf = await PDFDocument.load(m34Mixed.pdfBytes);
+const m34Sans = fontkit.create(settings.fonts.latin);
+const m34Tokens = [['Price', '299.50'], ['Code', 'SKU-00419'], ['Code', 'XG-120']] as const;
+for (const [field, token] of m34Tokens) {
+  const ids = Array.from(token, (character) => m34Sans.glyphForCodePoint(character.codePointAt(0)!).id);
+  const positioned = m34Appearance(m34MixedPdf, field);
+  assert(positioned.some((_, index) => ids.every((id, delta) => positioned[index + delta]?.id === id
+    && (delta === 0 || positioned[index + delta]!.x > positioned[index + delta - 1]!.x))), `${token} did not paint left-to-right`);
+}
+const m34Audit = await inspectPrepress({ templateBytes: m34Template, dataBytes: m34Roster, rows: m34Rows, fonts: settings.fonts, customFont: settings.fonts.arabic });
+assert(m34Audit.findings.some((finding) => finding.section === 'bidi' && finding.fontIntegrity === 'fallback-full'));
+const m34Proof = {
+  mixed: m34Mixed.filename, marked: m34Marked.filename, without: m34Without.filename,
+  fullFontSha256: createHash('sha256').update(m34FullBytes).digest('hex'), paintedHarfBuzzGlyphs: m34Painted.length,
+  paintedZeroAdvanceMarkGlyphs: m34Painted.filter(({ advance }) => advance === 0).length,
+  tokens: m34Tokens.map(([, token]) => token), rotatedPage: m34Audit.pages[1]!.rotation,
+};
+await writeFile(resolve(root, 'manifest.json'), JSON.stringify({ cases, merged: { pdf: mergedName, rows: staged.map(({ filename }) => filename) }, mixedMerged, m4Merged, coveredMerged, choiceZip, watermarkProofs, qrProofs, impositionProofs, studioProofs, m20Proof, packetProof, m24Proofs, m27Summary, m28Proofs, m29Proof, m30Proof, m32Proof, m33Proof, m34Proof, leadingZeros: { csv: ids, xlsx: ids }, m2Templates: m2TemplateResults, publicTemplates: templateResults }, null, 2));
 console.log(`pdf-lib: ${cases.length} fills verified, 4 protections rejected, CSV/XLSX IDs and ZIP verified (${root}).`);

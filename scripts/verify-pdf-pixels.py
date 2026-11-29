@@ -1294,6 +1294,28 @@ def check_m33_statements(spec, directory):
             "wrappedDescriptions": wrapped, "mergedPagesPixelIdentical": rendered_pages, "exactBilingualFooters": rendered_pages}
 
 
+def check_m34_prepress(spec, directory):
+    with fitz.open(directory / spec["marked"]) as marked, fitz.open(directory / spec["without"]) as without:
+        assert len(marked) == len(without) == 2
+        widget = next(widget for widget in marked[0].widgets() if widget.field_name == "Name")
+        box = tuple((widget.rect * SCALE).irect)
+        first, second = render(marked[0]), render(without[0])
+        assert_same_outside(first, second, [box], "M34 Arabic mark comparison")
+        bounds, pixels = ink_bounds(second, first, box)
+        assert pixels > 100 and min(bounds[0] - box[0], bounds[1] - box[1], box[2] - bounds[2], box[3] - bounds[3]) >= 3
+        assert render(marked[1]) == render(without[1])
+        assert spec["paintedZeroAdvanceMarkGlyphs"] > 0
+        assert spec["rotatedPage"] == marked[1].rotation == 90
+    with fitz.open(directory / spec["mixed"]) as mixed:
+        assert len(mixed) == 2 and mixed[1].rotation == 90
+        for page in mixed:
+            assert list(page.widgets())
+        fields = {widget.field_name: widget.field_value for widget in mixed[0].widgets()}
+        for token, name in zip(spec["tokens"], ("Price", "Code", "Code"), strict=True):
+            assert "\u2068" + token + "\u2069" in fields[name]
+    return {**spec, "harakatChangedPixels": pixels, "clippedInkPixels": 0, "outsideChangedPixels": 0}
+
+
 def main():
     arguments = argparse.ArgumentParser(description=__doc__)
     arguments.add_argument("manifest", nargs="?", type=Path, default=Path("test-results/pdf-pixels/manifest.json"))
@@ -1324,6 +1346,7 @@ def main():
     m30 = check_m30_lookup(manifest["m30Proof"], path.parent, results) if "m30Proof" in manifest else None
     m32 = check_m32_archive(manifest["m32Proof"], path.parent, results) if "m32Proof" in manifest else None
     m33 = check_m33_statements(manifest["m33Proof"], path.parent) if "m33Proof" in manifest else None
+    m34 = check_m34_prepress(manifest["m34Proof"], path.parent) if "m34Proof" in manifest else None
     inks = [item["minWidgetEdgeInsetAt4x"] for result in results for item in result["widgets"] if item["minWidgetEdgeInsetAt4x"] is not None]
     summary = {
         "engine": f"PyMuPDF {fitz.__version__}", "scale": 4, "cases": results, "mergedPagesPixelIdentical": merged,
@@ -1339,6 +1362,7 @@ def main():
         **({"m30Proof": m30} if m30 else {}),
         **({"m32Proof": m32} if m32 else {}),
         **({"m33Proof": m33} if m33 else {}),
+        **({"m34Proof": m34} if m34 else {}),
         "minWidgetEdgeInsetAt4x": min(inks) if inks else None,
         "leadingZeros": manifest.get("leadingZeros", {}), "m2Templates": manifest.get("m2Templates", []),
         "publicTemplates": manifest.get("publicTemplates", []),
@@ -1414,6 +1438,10 @@ def main():
         print(f"M33: {m33['rows']} exact line items on {m33['pages']} pixel-identical merged/member A4 pages with bilingual footers, "
               f"{m33['checkedTextCells']} ink-bearing cells, {m33['harakatChangedPixels']} changed pixels in the harakat comparison, "
               "0 clipped, 0 outside-change and 0 non-neutral print pixels at 4x.")
+    if m34:
+        print(f"M34: {m34['paintedHarfBuzzGlyphs']} HarfBuzz glyphs from the verified full font, "
+              f"{m34['harakatChangedPixels']} changed pixels in the mark comparison, "
+              f"{len(m34['tokens'])} mixed tokens, 0 clipped and 0 outside-change pixels at 4x.")
 
 
 if __name__ == "__main__":

@@ -8,6 +8,9 @@ import Papa from 'papaparse';
 import { decodePDFRawStream, degrees, PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFRawStream, PDFString } from 'pdf-lib';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { createCustodyManifest, hashCustodySources, sha256 } from '../../src/core/audit/custody';
+import { auditBidiRows, cleanSafeBidiIssues } from '../../src/core/prepress/bidi-preflight';
+import { safeZoneDeficits } from '../../src/core/prepress/geometry';
+import { createFontIntegrityVerifier } from '../../src/core/pdf/tashkeel-integrity';
 import { isSafeLocalPath, parseCliArgs } from '../../src/core/cli/arguments';
 import { dispatchCli } from '../../src/core/cli/dispatch';
 import { createCustodyQrRecords } from '../../src/core/custody/records';
@@ -217,7 +220,62 @@ async function verify<T extends unknown[]>(property: IAsyncProperty<T>, numRuns:
 afterAll(() => {
   console.info(`fast-check seed ${seed}: ${acceptedCases} total accepted cases, ${discardedCases} discarded, ${failedProperties} failed properties.`);
   expect(discardedCases).toBe(0);
-  expect(acceptedCases).toBeGreaterThanOrEqual(70_946);
+  expect(acceptedCases).toBeGreaterThanOrEqual(73_471);
+});
+
+describe('seeded M34 print, mixed Bidi and actual HarfBuzz fallback', () => {
+  it('checks 1,300 rotation and physical-unit cases on all four edges', async () => {
+    const edge = fc.integer({ min: -500, max: 2_000 });
+    await verify(fc.asyncProperty(fc.integer({ min: -40_000, max: 40_000 }), fc.integer({ min: -40_000, max: 40_000 }),
+      fc.tuple(edge, edge, edge, edge), fc.integer({ min: 300, max: 1_500 }), fc.constantFrom(1, 2, 3, 4),
+      async (x, y, edges, margin, unit) => {
+        const [left, bottom, right, top] = edges.map((value) => value / 100);
+        const trim = [x / 100, y / 100, x / 100 + 250, y / 100 + 300] as const;
+        const footprint = [trim[0] + left!, trim[1] + bottom!, trim[2] - right!, trim[3] - top!] as const;
+        const four = edges.map((clearance) => Math.max(0, margin / 100 - clearance * unit * 127 / 36_000));
+        for (const [shift, rotation] of ([0, 90, 180, 270] as const).entries()) {
+          Object.values(safeZoneDeficits(trim, footprint, rotation, unit, margin / 100)).forEach((actual, index) =>
+            expect(actual).toBeCloseTo(four[(shift + index) % 4]!, 10));
+        }
+      }), 1_300);
+  }, 180_000);
+
+  it('checks 1,100 Arabic/English rows across all ten traps and exact cleanup parity', async () => {
+    await verify(fc.asyncProperty(fc.nat({ max: 999_999 }), fc.integer({ min: 2, max: 300_000 }),
+      fc.constantFrom('\u200e', '\u200f', '\u202e', '\u202a', '\u2066', '\u2067', '\u2068', '\u2069'),
+      fc.constantFrom('رمز', 'اختبار', 'السعر', 'السِّجِلّ'), async (id, sourceRowNumber, control, prefix) => {
+        const number = id.toString().padStart(6, '0');
+        const fieldName = 'SKU ' + number;
+        const phrase = `${prefix} ${control}SKU-${number} واتصل +966 50 ${number.slice(0, 3)} ${number.slice(2)}؛ البريد alpha@${number}.test، التاريخ 2026-11-29، خصم -12.5%، السعر 299.50 ريال و٢٩٩٫٥٠ ريال [CHECK مُحَمَّد`;
+        const source = { values: { [fieldName]: phrase }, warnings: [], sourceRowNumber };
+        const preflight = await auditBidiRows([source]);
+        expect(new Set(preflight.map(({ category }) => category))).toEqual(new Set([
+          'hidden-controls', 'phone-iban', 'currency-decimal', 'signed-percent', 'numeric-date', 'sku-model', 'url-email',
+          'brackets-quotes', 'mixed-digit-scripts', 'tashkeel',
+        ]));
+        expect(preflight.every((finding) => finding.rowIndex === 0 && finding.sourceRowNumber === sourceRowNumber && finding.fieldName === fieldName)).toBe(true);
+        const cleaned = cleanSafeBidiIssues(phrase);
+        expect(cleanSafeBidiIssues(cleaned)).toBe(cleaned);
+        expect(cleaned.replace(/[\u2068\u2069]/gu, '')).toBe(phrase.replaceAll(control, ''));
+        expect(cleaned).toContain('\u2068SKU-' + number + '\u2069');
+        const after = await auditBidiRows([{ ...source, values: { [fieldName]: cleaned } }]);
+        expect(after.some(({ autoFixable }) => autoFixable)).toBe(false);
+      }), 1_100);
+  }, 180_000);
+
+  it('checks 125 real HarfBuzz mark combinations and verified full fallback on the actual subset encoder', async () => {
+    const fonts = {
+      arabic: await readFile('public/fonts/NotoNaskhArabic-Regular.ttf'),
+      latin: await readFile('public/fonts/NotoSans-Regular.ttf'),
+    };
+    // Repeated words are intentionally not memoized across cases: each one
+    // generates and checks the actual candidate subset and fallback stream.
+    await verify(fc.asyncProperty(fc.integer({ min: 0x064b, max: 0x065f }), fc.integer({ min: 0x064b, max: 0x065f }),
+      fc.constantFrom('م', 'ق', 'س', 'ن'), fc.constantFrom('ب', 'ح', 'ع', 'عمر'), async (first, second, start, end) => {
+        const value = start + String.fromCodePoint(first) + ' ' + end + String.fromCodePoint(second);
+        expect(await createFontIntegrityVerifier(fonts, 'auto', fonts.arabic)(value)).toBe('fallback-full');
+      }), 125);
+  }, 180_000);
 });
 
 describe('seeded M33 statement arithmetic, pagination and whole-pack holds', () => {

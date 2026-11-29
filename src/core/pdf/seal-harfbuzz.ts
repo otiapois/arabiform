@@ -58,21 +58,25 @@ async function initialize(): Promise<HarfBuzzExports> {
 }
 
 export async function prepareSealHarfBuzz(fonts: FontBytes): Promise<ArabicRunLayout> {
+  return prepareHarfBuzzFont(fonts.arabic);
+}
+
+export async function prepareHarfBuzzFont(bytes: Uint8Array) {
   const engine = await (runtime ??= initialize());
-  return (text, direction) => {
+  return (text: string, direction: 'rtl' | 'ltr') => {
     const utf8 = encode.encode(text);
     // One allocation for the borrowed font bytes, UTF-8 input and the 4-int extents result.
-    const textOffset = fonts.arabic.length + 16;
+    const textOffset = bytes.length + 16;
     const memory = engine.malloc(textOffset + utf8.length);
     if (!memory) return undefined;
     const fontData = memory + 16;
     let blob = 0, face = 0, font = 0, buffer = 0;
     try {
       const heap = new Uint8Array(engine.memory.buffer);
-      heap.set(fonts.arabic, fontData);
+      heap.set(bytes, fontData);
       heap.set(utf8, memory + textOffset);
       // HB_MEMORY_MODE_READONLY borrows fontData until the blob is released.
-      blob = engine.hb_blob_create(fontData, fonts.arabic.length, 1, 0, 0);
+      blob = engine.hb_blob_create(fontData, bytes.length, 1, 0, 0);
       face = engine.hb_face_create(blob, 0);
       font = engine.hb_font_create(face);
       buffer = engine.hb_buffer_create();
@@ -92,7 +96,9 @@ export async function prepareSealHarfBuzz(fonts: FontBytes): Promise<ArabicRunLa
         const offset = index * glyphRecordBytes;
         return {
           id: view.getUint32(ids + offset, true),
+          cluster: view.getUint32(ids + offset + 8, true),
           xAdvance: view.getInt32(positions + offset, true),
+          yAdvance: view.getInt32(positions + offset + 4, true),
           xOffset: view.getInt32(positions + offset + 8, true),
           yOffset: view.getInt32(positions + offset + 12, true),
         };

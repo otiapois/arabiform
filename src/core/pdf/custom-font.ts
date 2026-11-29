@@ -4,7 +4,7 @@ import { decodePDFRawStream, PDFArray, PDFDict, PDFName, PDFRawStream, PDFRef, t
 export const MAX_CUSTOM_FONT_BYTES = 16 * 1024 * 1024;
 const minimumTables = { cmap: 4, head: 54, hhea: 36, hmtx: 4, maxp: 6, name: 6 };
 
-interface CustomFont {
+export interface CustomFont {
   bytes: Uint8Array;
   face: Font;
   family: string;
@@ -76,8 +76,35 @@ export function inspectCustomFont(bytes: Uint8Array): { family: string } {
   return { family: loadCustomFont(bytes).family };
 }
 
-export async function embedCustomFont(doc: PDFDocument, custom: CustomFont, name: string, ids: Set<number>) {
+const key = PDFName.of;
+
+export function embeddedCustomProgram(doc: PDFDocument, ref: PDFRef, cff: boolean) {
+  const descendant = doc.context.lookup(ref, PDFDict).lookup(key('DescendantFonts'), PDFArray).lookup(0, PDFDict);
+  if (descendant.lookup(key('CIDToGIDMap')) !== key('Identity')) throw new Error('custom-font-cid-map');
+  const descriptor = descendant.lookup(key('FontDescriptor'), PDFDict);
+  const program = descriptor.get(key(cff ? 'FontFile3' : 'FontFile2'));
+  if (!(program instanceof PDFRef)) throw new Error('custom-font-program');
+  const stream = doc.context.lookup(program);
+  if (!(stream instanceof PDFRawStream)) throw new Error('custom-font-program');
+  return { ref: program, bytes: decodePDFRawStream(stream).decode() };
+}
+
+export async function embedCustomFont(doc: PDFDocument, custom: CustomFont, name: string, ids: Set<number>, full = false) {
   const { bytes, face } = custom;
+  if (full) {
+    const directory = custom.cff && (face as Font & { 'CFF '?: { isCIDFont: boolean } })['CFF '];
+    if (directory && directory.isCIDFont) throw new Error('custom-font-full-cid-map');
+    doc.registerFontkit({ create: () => face });
+    const font = await doc.embedFont(bytes, { subset: false, customName: name });
+    await doc.flush();
+    if (custom.cff) {
+      const program = embeddedCustomProgram(doc, font.ref, true);
+      // The full original SFNT contains an OpenType wrapper. The subset path
+      // below emits a bare CID-keyed CFF font program.
+      doc.context.assign(program.ref, doc.context.flateStream(program.bytes, { Subtype: 'OpenType' }));
+    }
+    return { name, ref: font.ref };
+  }
   const glyphs = [...ids].map((id) => face.getGlyph(id));
   // pdf-lib's subset encoder consumes shaped glyphs from layout(). Feed it the
   // existing glyph sequence so ligatures, marks and positions use the same CIDs.
@@ -89,20 +116,21 @@ export async function embedCustomFont(doc: PDFDocument, custom: CustomFont, name
     },
   });
   doc.registerFontkit({ create: () => adapter });
-  const font = await doc.embedFont(bytes, { subset: true, customName: name });
+  let fingerprint = 0;
+  for (const character of custom.family) fingerprint = (Math.imul(31, fingerprint) + character.codePointAt(0)!) >>> 0;
+  for (const { id } of glyphs) fingerprint = (Math.imul(31, fingerprint) + id) >>> 0;
+  let tag = '';
+  for (let index = 0; index < 6; index++) {
+    tag += String.fromCharCode(65 + fingerprint % 26);
+    fingerprint = Math.floor(fingerprint / 26);
+  }
+  const font = await doc.embedFont(bytes, { subset: true, customName: `${tag}+${name}` });
   const codes = font.encodeText('').asBytes();
   if (codes.length !== glyphs.length * 2) throw new Error('invalid-custom-font');
   const cids = new Map(glyphs.map(({ id }, index) => [id, codes[index * 2]! * 256 + codes[index * 2 + 1]!]));
   await doc.flush();
   if (custom.cff) {
-    const key = PDFName.of;
-    const descriptor = doc.context.lookup(font.ref, PDFDict).lookup(key('DescendantFonts'), PDFArray)
-      .lookup(0, PDFDict).lookup(key('FontDescriptor'), PDFDict);
-    const ref = descriptor.get(key('FontFile3'));
-    if (!(ref instanceof PDFRef)) throw new Error('cff-stream');
-    const stream = doc.context.lookup(ref);
-    if (!(stream instanceof PDFRawStream)) throw new Error('cff-stream');
-    const data = decodePDFRawStream(stream).decode();
+    const { ref, bytes: data } = embeddedCustomProgram(doc, font.ref, true);
     if (data.length < 4 || data[0] !== 1 || data[2]! < 4 || data[2]! >= data.length) throw new Error('cff-header');
     if (data[3] === 0 || data[3]! > 4) {
       // Fontkit 1.1.1 can write an invalid CFF v1 header offSize. INDEX entries

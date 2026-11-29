@@ -6,6 +6,7 @@ import type { CustodyVariant } from '../audit/custody';
 import type { DispatchSettings } from '../dispatch/eml-pack';
 import type { MaskPolicy } from '../shaping/redaction';
 import { SEAL_PRESET_IDS, type SealPresetId } from '../pdf/seal-presets';
+import { DEFAULT_SAFE_MARGIN_MM, isSafeMarginMm } from '../prepress/geometry';
 import type { LookupJoinOptions, LookupRosterInput } from '../roster/lookup-join';
 
 type LookupFile = Omit<LookupRosterInput, 'bytes'> & LookupJoinOptions;
@@ -25,6 +26,8 @@ export type CliCommand =
   | { mode: 'studio'; template: StudioTemplateId; outDir: string }
   | { mode: 'statement-pack'; roster: string; outDir: string; sheet?: string;
     groupKey?: string; currencyColumn?: string; monochromePrint: boolean }
+  | { mode: 'inspect-prepress'; template: string; data?: string; outDir: string; sheet?: string;
+    safeMarginMm: number; strictPrepress: boolean; cleanBidi: boolean }
   | { mode: 'diff-batch'; previous: string; next: string; outDir: string }
   | { mode: 'diff-template'; old: string; new: string; preset?: string; renameMap?: string; outDir: string };
 
@@ -49,6 +52,8 @@ export const CLI_USAGE = [
   'npm run arabiform-cli -- --mode diff-batch --previous <zip> --next <zip> --out-dir <dir>',
   'npm run arabiform-cli -- --mode statement-pack --roster <csv|xlsx> --out-dir <dir>',
   '  [--sheet <name>] [--group-key <header>] [--currency-col <header>] [--monochrome-print]',
+  'npm run arabiform-cli -- --mode inspect-prepress --template <pdf> --out-dir <dir>',
+  '  [--data <csv|xlsx>] [--sheet <name>] [--safe-margin-mm 3–15] [--strict-prepress] [--clean-bidi]',
   'npm run arabiform-cli -- --mode extract (--in-dir <dir> | <pdf>...) --out-dir <dir>',
   'npm run arabiform-cli -- --mode verify --manifest <json> ([--variant editable|flattened|merged] <pdf>... | --qr-payload <payload>)',
   'Exit codes: 0 clean, 2 flagged/blocked/unverified, 1 usage or local I/O error.',
@@ -86,8 +91,9 @@ const flagsByMode = {
   'diff-template': ['old', 'new', 'preset', 'rename-map', 'out-dir'],
   'diff-batch': ['previous', 'next', 'out-dir'],
   'statement-pack': ['roster', 'out-dir', 'sheet', 'sheet-base64url', 'group-key', 'currency-col', 'monochrome-print'],
+  'inspect-prepress': ['template', 'data', 'out-dir', 'sheet', 'sheet-base64url', 'safe-margin-mm', 'strict-prepress', 'clean-bidi'],
 };
-const boolFlags = new Set(['strict', 'cover', 'qr', 'print-certificate', 'monochrome-print', 'allow-unmatched-lookup']);
+const boolFlags = new Set(['strict', 'cover', 'qr', 'print-certificate', 'monochrome-print', 'allow-unmatched-lookup', 'strict-prepress', 'clean-bidi']);
 const valueFlags = new Set(['mode', ...Object.values(flagsByMode).flat()].filter((flag) => !boolFlags.has(flag)));
 
 export function cliWatermark(text: string) {
@@ -152,8 +158,8 @@ export function parseCliArgs(args: readonly string[]): CliCommand {
   }
   const mode = values.get('mode');
   if (mode !== 'preflight' && mode !== 'fill' && mode !== 'packet' && mode !== 'extract' && mode !== 'verify' && mode !== 'studio'
-    && mode !== 'diff-template' && mode !== 'diff-batch' && mode !== 'statement-pack') {
-    throw new CliUsageError('Choose --mode preflight, fill, packet, extract, verify, studio, diff-template, diff-batch, or statement-pack.');
+    && mode !== 'diff-template' && mode !== 'diff-batch' && mode !== 'statement-pack' && mode !== 'inspect-prepress') {
+    throw new CliUsageError('Choose --mode preflight, fill, packet, extract, verify, studio, diff-template, diff-batch, statement-pack, or inspect-prepress.');
   }
   if (mode !== 'packet' && templates.length > 1) throw new CliUsageError('Duplicate option --template.');
   for (const flag of values.keys()) {
@@ -190,6 +196,20 @@ export function parseCliArgs(args: readonly string[]): CliCommand {
     } };
   }
   const outDir = pathValue(required('out-dir'), '--out-dir');
+  if (mode === 'inspect-prepress') {
+    const data = optionalPath('data', /\.(?:csv|xlsx)$/i);
+    const sheet = nameOption(values.get('sheet'), values.get('sheet-base64url'), 'sheet');
+    const margin = values.get('safe-margin-mm');
+    const safeMarginMm = margin === undefined ? DEFAULT_SAFE_MARGIN_MM : Number(margin);
+    const cleanBidi = values.has('clean-bidi');
+    if (cleanBidi && !data) throw new CliUsageError('--clean-bidi requires --data.');
+    if (sheet !== undefined && (!data || !/\.xlsx$/i.test(data))) throw new CliUsageError('--sheet applies only to .xlsx data.');
+    if (margin !== undefined && (!/^\d+(?:\.\d+)?$/u.test(margin) || !isSafeMarginMm(safeMarginMm))) {
+      throw new CliUsageError('Expected a safe margin from 3 to 15 mm.');
+    }
+    return { mode, template: pathValue(required('template'), '--template', /\.pdf$/i), data, outDir, sheet, safeMarginMm,
+      cleanBidi, strictPrepress: values.has('strict-prepress') };
+  }
   if (mode === 'diff-batch') {
     return { mode, outDir, previous: pathValue(required('previous'), '--previous', /\.zip$/i),
       next: pathValue(required('next'), '--next', /\.zip$/i) };
