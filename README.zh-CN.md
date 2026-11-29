@@ -4,13 +4,13 @@
 
 **ArabiForm** 是一款阿拉伯语及多语言 PDF 表单批处理工作台，也可通过离线命令行使用。你可以在本机创建可复用的 AcroForm 模板、用 CSV 或 Excel（`.xlsx`）批量填写 PDF、把多份表单合并成每人一份可打印文档、对比批次并重印有变化的文件、提取 PDF 中已保存的数据，以及按 SHA-256 交接清单或二维码验真。浏览器和命令行都在本机处理文件。
 
-打开 [GitHub Pages 工作台](https://otiapois.github.io/arabiform/)。
+本手册对应本地 v3.3.0。访问 [GitHub Pages 工作台](https://otiapois.github.io/arabiform/)。
 
 ---
 
 ## 首次填表
 
-在英文或阿语工作台顶部选择要做的事。可以从 CSV 或 Excel 填表、创建双语表单、给普通 PDF 添加可填写的字段、把多份表单组包、重印有变化的 PDF，也可以提取已填数据或核验交接清单。
+在英文或阿语工作台顶部选择要做的事。可以从 CSV 或 Excel 填表、创建双语表单、给普通 PDF 添加可填写的字段、把多份表单组包、制作分项明细单、重印有变化的 PDF，也可以提取已填数据或核验交接清单。
 
 1. **添加文件。** 选择有可填写字段的 PDF 和一份 CSV 或 Excel，也可以打开合成阿语示例体验完整流程。上传区旁的入门 CSV 含虚构的阿语姓名和 `00123` 这样的编号。
 2. **检查预览。** 比对预览里的填写结果和名单。打开标红的行，按提示修正。
@@ -35,6 +35,7 @@
   - [商业印厂四拼一与印前证书（4-Up & Print-shop certificate）](#商业印厂四拼一与印前证书4-up--print-shop-certificate)
   - [表格数据校验与条件规则（Data validation & Conditional rules）](#表格数据校验与条件规则data-validation--conditional-rules)
 - [多模板按人组包（Assemble packets）](#多模板按人组包assemble-packets)
+- [分项明细单（Itemized Statement Pack）](#分项明细单)
 - [模板版本对比与预设迁移（Compare templates）](#模板版本对比与预设迁移compare-templates)
 - [批次对比与增量重印（Compare batches）](#批次对比与增量重印compare-batches)
 - [反向提取已填 PDF（Extract filled PDFs）](#反向提取已填-pdfextract-filled-pdfs)
@@ -139,6 +140,13 @@
 
 ---
 
+## 分项明细单
+
+1. 在英文首页或阿语工作台的工具菜单里打开 **Itemized Statement Pack**。可点击 **Synthetic Bilingual Invoice & Tuition Statement Demo**，用虚构的发票、学费账单和收据试跑，也可选择一份 CSV 或 Excel（`.xlsx`），每行放一条明细。Excel 有多个可见工作表时，先选择要处理的一张。
+2. 每份单据用完全相同的 `Document ID` 分组。组内的 `RecipientName`、`Currency`、`IssueDate` 必须逐行一致。每行还需填写 `Description`、`Qty`、`Unit Price`、`VAT %`，可选填 `Item Code`。编号和货号建议用文本保存，保留 `00123` 这样的前导零。每份单据支持 1–40 条明细。税率 15% 输入 `15`。支持的两位小数币种和金额舍入规则见[引擎说明](docs/subsystems/pdf-engine.md#itemized-statement-pack)。
+3. 在预览中核对单据数量、金额合计和分页。续页会重复英阿双语表头，并标明当前单据的页码。任一单据资料有冲突、金额无效或明细无法安全排版时，整包暂停，无法下载任何输出。修正来源表后重新加载。
+4. 下载明细单 ZIP、合并打印 PDF 和 JSON 交接清单。ZIP 中每份单据各有一份扁平化 A4 PDF。清单记录来源和输出文件的 SHA-256。勾选 **Black-and-white PDFs** 可导出 DeviceGray 黑白版本。 [合成样本](fixtures/m33/synthetic-bilingual-statements.csv)
+
 ## 模板版本对比与预设迁移（Compare templates）
 
 当旧版 PDF 模板升级（例如 2026 版改版为 2027 版）时：
@@ -193,9 +201,16 @@ npm run arabiform-cli -- --mode diff-batch \
   --previous ./fixtures/m27/previous-batch.zip \
   --next ./fixtures/m27/next-batch.zip \
   --out-dir ./arabiform-demo/batch-diff
+
+# 4) 用合成 CSV 生成英阿双语分项明细单
+npm run arabiform-cli -- --mode statement-pack \
+  --roster ./fixtures/m33/synthetic-bilingual-statements.csv \
+  --out-dir ./arabiform-demo/statements
 ```
 
-CLI 支持全部 8 种模式：`studio`、`preflight`、`fill`、`packet`、`diff-template`、`diff-batch`、`extract`、`verify`。退出码约定：`0` 表示全部通过，`2` 表示触发校验阻断或存在待审告警（`--strict` 下零文件写入），`1` 表示参数或文件读写错误。完整参数与双语示例见 [docs/subsystems/cli-automation.md](docs/subsystems/cli-automation.md)。
+CLI 支持 `studio`、`preflight`、`fill`、`packet`、`statement-pack`、`diff-template`、`diff-batch`、`extract` 和 `verify`。退出码 `0` 表示正常完成，`2` 表示有待审告警或触发校验阻断，`1` 表示参数或文件读写错误。`fill --strict` 在有任一不合格行时写出零个文件。
+
+分项明细单模式以 `0` 退出时写出全部三个文件。以 `2` 退出时报告整包暂停，写出零个文件。Excel 可用 `--sheet` 指定工作表原名。 [完整参数](docs/subsystems/cli-automation.md) · [明细单命令与输出](docs/subsystems/cli-automation.md#statement-pack-walkthrough--تجربة-حزمة-الكشوف-المفصلة)
 
 单名单填表可以从 **Local CLI command** 复制严格填充命令。附加查找表时，在终端按下方说明传入两份来源和关联列。
 
@@ -222,11 +237,11 @@ npm run verify:release
 npm run test:e2e
 ```
 
-本地开发用 `npm run dev`，生产构建用 `npm run preview` 预览。生成样本检查会逐字节核对仓库中的合成 PDF、CSV 和 Excel 样本。M32 验收要求至少通过 68,000 个可复现的种子用例，零丢弃、零崩溃。PyMuPDF 将样本输出放大到 4 倍核对像素。Windows 上将项目、依赖、临时目录和缓存放在 `D:`。正式批量打印前，用自己的模板、PDF 阅读器和打印机试打一份。[样本说明](fixtures/README.md)
+本地开发用 `npm run dev`，生产构建用 `npm run preview` 预览。生成样本检查会逐字节核对仓库中的合成 PDF、CSV 和 Excel 样本。M33 验收要求至少通过 70,000 个可复现的种子用例，零丢弃、零崩溃。PyMuPDF 将样本输出放大到 4 倍核对像素。Windows 上将项目、依赖、临时目录和缓存放在 `D:`。正式批量打印前，用自己的数据、PDF 阅读器和打印机试打一份。 [样本说明](fixtures/README.md)
 
 ## 静态部署
 
-`npm run build` 将五条静态路由、站点地图、`robots.txt`、本地资源及许可文件写入 `dist/`。`SITE_URL` 填公开的 HTTPS 源，只包含协议和主机。`VITE_BASE` 填 `dist/` 的 URL 挂载路径，默认是 `/`。严格发布检查使用同一组值。M32 要求入口 JavaScript 小于 268,000 原始字节、83,500 gzip 字节。发布校验对各条路由执行更严格的 258,000 原始字节和 80,500 gzip 字节上限。
+`npm run build` 将五条静态路由、站点地图、`robots.txt`、本地资源及许可文件写入 `dist/`。`SITE_URL` 填公开的 HTTPS 源，只包含协议和主机。`VITE_BASE` 填 `dist/` 的 URL 挂载路径，默认是 `/`。严格发布检查使用同一组值。发布校验要求各路由的入口 JavaScript 小于 258,000 原始字节和 80,500 gzip 字节。
 
 | 公开地址 | `SITE_URL` | `VITE_BASE` |
 | --- | --- | --- |
