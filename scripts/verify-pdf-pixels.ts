@@ -1439,6 +1439,43 @@ const m30Proof = { source: m30Before, roster: 'm30-employees.xlsx', lookup: 'm30
   receipt: 'm30-custody-manifest.json', editable: 'm30-arabiform-editable.zip', flattened: 'm30-arabiform-flattened.zip',
   merged: 'm30-arabiform-merged.pdf', certificate: 'm30-print-shop-certificate.pdf', rows: m30Expected };
 
+const m32Roster = new TextEncoder().encode('ID,Department,Signatory,ArchiveFolder\r\n'
+  + '00123,شُؤُونُ الطُّلَّابِ,مُحَمَّد سَالِم,CON.hr\u202e\r\n'
+  + '00123,شُؤُونُ الطُّلَّابِ,مُحَمَّد سَالِم,CON.hr\u202e\r\n'
+  + '00123,شُؤُونُ الطُّلَّابِ,لَيْلَى حَسَن,con.hr\r\n');
+const m32Args = ['--mode', 'fill', '--template', 'm32-source.pdf', '--roster', 'm32-roster.csv', '--out-dir', 'out', '--strict'];
+const m32Preset = JSON.stringify({ version: 1, mapping: { ID: 'ID', Department: 'Department', Signatory: 'Signatory' },
+  font: 'auto', minFontSize: 8, filenamePattern: '{{ID}}-{{Signatory}}.pdf' });
+async function runM32Fill(extra: string[] = []) {
+  const command = parseCliArgs([...m32Args, ...extra]);
+  assert(command.mode === 'fill');
+  const result = await dispatchCli({ mode: 'fill', command, sources: {
+    template: m30Template, templateName: 'm32-source.pdf', roster: m32Roster, rosterName: 'm32-roster.csv',
+    fonts: settings.fonts, date: '2026-11-29', presetJson: m32Preset,
+  } });
+  assert.equal(result.exitCode, 0, JSON.stringify(result.report));
+  return result;
+}
+const m32Fill = await runM32Fill(['--folder-pattern', '{{ArchiveFolder}}/2026/{{ID}}/معتمد', '--filename-mode', 'preserve-arabic']);
+const legacyFill = await runM32Fill();
+const m32Pdfs = unzipSync(m32Fill.artifacts[0]!.data as Uint8Array);
+const legacyPdfs = Object.values(unzipSync(legacyFill.artifacts[0]!.data as Uint8Array));
+const m32Paths = ['_CON.hr/2026/00123/معتمد/00123-مُحَمَّد سَالِم.pdf', '_CON.hr/2026/00123/معتمد/00123-مُحَمَّد سَالِم_02.pdf',
+  '_con.hr_02/2026/00123/معتمد/00123-لَيْلَى حَسَن.pdf'];
+assert.deepEqual(Object.keys(m32Pdfs), m32Paths);
+for (const [index, path] of m32Paths.entries()) {
+  const bytes = m32Pdfs[path]!;
+  assert.deepEqual(bytes, legacyPdfs[index], 'Path planning changed PDF bytes');
+  const values = { ID: '00123', Department: 'شُؤُونُ الطُّلَّابِ', Signatory: index === 2 ? 'لَيْلَى حَسَن' : 'مُحَمَّد سَالِم' };
+  await compareRawPdf(m30Template, bytes, values, {});
+  const after = 'm32-editable-' + String(index + 1) + '.pdf';
+  await writeFile(resolve(root, after), bytes);
+  cases.push({ before: m30Before, after, values, label: 'M32 nested member ' + String(index + 1) });
+}
+for (const { name, data } of m32Fill.artifacts) await writeFile(resolve(root, 'm32-' + name), data);
+const m32Proof = { paths: m32Paths, receipt: 'm32-custody-manifest.json', editable: 'm32-arabiform-editable.zip',
+  flattened: 'm32-arabiform-flattened.zip', merged: 'm32-arabiform-merged.pdf' };
+
 const templateRoot = process.env.ARABIFORM_PUBLIC_TEMPLATES;
 if (templateRoot) {
   const publicCases: { name: string; values: Record<string, string> }[] = [
@@ -1478,5 +1515,5 @@ if (templateRoot) {
   assert(overflow.diagnostics.some((item) => item.field === 'Employee Middle Initial (if any)'));
 }
 
-await writeFile(resolve(root, 'manifest.json'), JSON.stringify({ cases, merged: { pdf: mergedName, rows: staged.map(({ filename }) => filename) }, mixedMerged, m4Merged, coveredMerged, choiceZip, watermarkProofs, qrProofs, impositionProofs, studioProofs, m20Proof, packetProof, m24Proofs, m27Summary, m28Proofs, m29Proof, m30Proof, leadingZeros: { csv: ids, xlsx: ids }, m2Templates: m2TemplateResults, publicTemplates: templateResults }, null, 2));
+await writeFile(resolve(root, 'manifest.json'), JSON.stringify({ cases, merged: { pdf: mergedName, rows: staged.map(({ filename }) => filename) }, mixedMerged, m4Merged, coveredMerged, choiceZip, watermarkProofs, qrProofs, impositionProofs, studioProofs, m20Proof, packetProof, m24Proofs, m27Summary, m28Proofs, m29Proof, m30Proof, m32Proof, leadingZeros: { csv: ids, xlsx: ids }, m2Templates: m2TemplateResults, publicTemplates: templateResults }, null, 2));
 console.log(`pdf-lib: ${cases.length} fills verified, 4 protections rejected, CSV/XLSX IDs and ZIP verified (${root}).`);

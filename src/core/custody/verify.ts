@@ -1,11 +1,12 @@
 import { MERGED_CUSTODY_FILENAME, sha256, type CustodyEntry, type CustodySources, type CustodyVariant } from '../audit/custody';
+import { areDistinctArchivePaths, ARCHIVE_PATH_SANITIZATIONS, isSafeArchivePdfPath, type ArchivePathReport } from '../archive/path-contract';
 import { isSafeGroupedPdfPath } from '../export/grouping';
 import type { MonochromeProof } from '../pdf/monochrome';
 import { filenameKey, isSafePdfFilename } from '../roster/filenames';
 import { custodyBatchDigestPrefix, parseCustodyQrPayload, type CustodyQrRecord } from './records';
 
 interface ReceiptPdf { filename: string; path?: string; sha256: string; bytes?: number; variant?: CustodyVariant }
-export interface VerifiedCustodyManifest extends Partial<MonochromeProof> {
+export interface VerifiedCustodyManifest extends Partial<MonochromeProof>, Partial<ArchivePathReport> {
   readonly sources: Readonly<CustodySources>;
   readonly outputs: readonly Readonly<ReceiptPdf>[];
   readonly qrRecords: readonly Readonly<CustodyQrRecord>[];
@@ -71,6 +72,34 @@ function receiptEntry(entry: unknown): CustodyEntry {
   return { filename: entry.filename, sha256: entry.sha256.toLowerCase(), bytes: entry.bytes, zipPath: entry.zipPath };
 }
 
+function readArchiveReport(paths: unknown, adjustments: unknown, selected?: readonly number[]): ArchivePathReport | undefined {
+  if (paths === undefined && adjustments === undefined) return undefined;
+  if (!Array.isArray(paths) || !paths.length || !Array.isArray(adjustments)
+    || selected && paths.length !== selected.length) return invalid();
+  const planned: ArchivePathReport['plannedArchivePaths'] = [];
+  let previous = 0;
+  for (const [index, item] of paths.entries()) {
+    if (!isObject(item) || !hasOnlyKeys(item, ['rowNumber', 'path']) || !isPositiveInt(item.rowNumber)
+      || item.rowNumber <= previous || selected && item.rowNumber !== selected[index]
+      || typeof item.path !== 'string' || !isSafeArchivePdfPath(item.path)) return invalid();
+    previous = item.rowNumber;
+    planned.push({ rowNumber: item.rowNumber, path: item.path });
+  }
+  if (!areDistinctArchivePaths(planned.map(({ path }) => path))) return invalid();
+  const pathFor = new Map(planned.map(({ rowNumber, path }) => [rowNumber, path]));
+  previous = 0;
+  const sanitized: ArchivePathReport['pathSanitizations'] = [];
+  for (const item of adjustments) {
+    if (!isObject(item) || !hasOnlyKeys(item, ['rowNumber', 'path', 'reasons']) || !isPositiveInt(item.rowNumber)
+      || item.rowNumber <= previous || typeof item.path !== 'string' || item.path !== pathFor.get(item.rowNumber)
+      || !Array.isArray(item.reasons) || !item.reasons.length || new Set(item.reasons).size !== item.reasons.length
+      || item.reasons.some((reason) => !ARCHIVE_PATH_SANITIZATIONS.includes(reason))) return invalid();
+    previous = item.rowNumber;
+    sanitized.push({ rowNumber: item.rowNumber, path: item.path, reasons: item.reasons });
+  }
+  return { plannedArchivePaths: planned, pathSanitizations: sanitized };
+}
+
 export async function parseCustodyManifest(json: string): Promise<VerifiedCustodyManifest> {
   let data: unknown;
   try {
@@ -81,10 +110,11 @@ export async function parseCustodyManifest(json: string): Promise<VerifiedCustod
   }
   if (!isObject(data) || !hasOnlyKeys(data, ['version', 'templateSha256', 'rosterSha256', 'sheetName', 'exportScope', 'selectedRowNumbers',
     'entries', 'flattenedEntries', 'mergedPdfSha256', 'groupByColumn', 'groups', 'qrRecords', 'redactedReview', 'redactedFields', 'attachmentVariant',
-    'monochromeProof', 'colorSpace', 'contrastRatios', 'lookupTableSha256', 'lookupSheetName', 'lookupJoin'])) return invalid();
+    'monochromeProof', 'colorSpace', 'contrastRatios', 'lookupTableSha256', 'lookupSheetName', 'lookupJoin',
+    'plannedArchivePaths', 'pathSanitizations'])) return invalid();
   const { version, templateSha256, rosterSha256, sheetName, exportScope, selectedRowNumbers, entries, flattenedEntries,
     mergedPdfSha256, groupByColumn, groups, qrRecords, redactedReview, redactedFields, attachmentVariant,
-    monochromeProof, colorSpace, contrastRatios, lookupTableSha256, lookupSheetName, lookupJoin } = data;
+    monochromeProof, colorSpace, contrastRatios, lookupTableSha256, lookupSheetName, lookupJoin, plannedArchivePaths, pathSanitizations } = data;
   if (version !== 1 && version !== 2 || !isDigest(templateSha256) || !isDigest(rosterSha256)
     || (sheetName !== undefined && !isSheetName(sheetName))
     || (groupByColumn !== undefined && (typeof groupByColumn !== 'string' || !groupByColumn.trim()))) return invalid();
@@ -112,6 +142,8 @@ export async function parseCustodyManifest(json: string): Promise<VerifiedCustod
   if (exportScope !== 'all-ready' && exportScope !== 'selected-subset' && exportScope !== undefined
     || (selectedRowNumbers === undefined) !== (exportScope === undefined)) return invalid();
   const selected = selectedRowNumbers === undefined ? undefined : rowNumbers(selectedRowNumbers);
+  const archiveReport = readArchiveReport(plannedArchivePaths, pathSanitizations, selected);
+  if (archiveReport && (groupByColumn !== undefined || groups !== undefined)) return invalid();
   if (attachmentVariant !== undefined) {
     if (version !== 1 || !selected?.length || mergedPdfSha256 !== undefined || groups !== undefined
       || (attachmentVariant !== 'editable' && attachmentVariant !== 'flattened')
@@ -140,23 +172,26 @@ export async function parseCustodyManifest(json: string): Promise<VerifiedCustod
       if (!isObject(candidate) || !hasOnlyKeys(candidate, entryKeys)) return invalid();
       const entry = receiptEntry(candidate);
       const { zipPath } = entry;
-      if (zipPath !== undefined && (!isSafeGroupedPdfPath(zipPath) || zipPath.split('/')[1] !== entry.filename)
-        || grouped !== undefined && grouped !== (zipPath !== undefined)) return invalid();
+      if (archiveReport ? zipPath === undefined || !isSafeArchivePdfPath(zipPath, entry.filename)
+        || zipPath !== archiveReport.plannedArchivePaths[parsed.length]?.path
+        : zipPath !== undefined && (!isSafeGroupedPdfPath(zipPath) || zipPath.split('/')[1] !== entry.filename)
+          || grouped !== undefined && grouped !== (zipPath !== undefined)) return invalid();
       grouped = zipPath !== undefined;
       addEntry(entry, variant);
       parsed.push(entry);
     }
     if (selected && parsed.length !== selected.length) return invalid();
+    if (archiveReport && parsed.length !== archiveReport.plannedArchivePaths.length) return invalid();
     return parsed;
   }
   if (version === 2) {
     const editable = readEntries(entries, 'editable');
     const flattened = readEntries(flattenedEntries, 'flattened');
     if (editable.some(({ filename, zipPath }, index) => filename !== flattened[index]!.filename || zipPath !== flattened[index]!.zipPath
-      || (zipPath !== undefined) !== (groupByColumn !== undefined))) return invalid();
+      || (zipPath !== undefined) !== (groupByColumn !== undefined || Boolean(archiveReport)))) return invalid();
   } else if (attachmentVariant === 'editable' || attachmentVariant === 'flattened') {
     const attachments = readEntries(attachmentVariant === 'editable' ? entries : flattenedEntries, attachmentVariant);
-    if (attachments.some(({ zipPath }) => (zipPath !== undefined) !== (groupByColumn !== undefined))) return invalid();
+    if (attachments.some(({ zipPath }) => (zipPath !== undefined) !== (groupByColumn !== undefined || Boolean(archiveReport)))) return invalid();
   } else if (entries !== undefined) {
     readEntries(entries);
   }
@@ -199,7 +234,7 @@ export async function parseCustodyManifest(json: string): Promise<VerifiedCustod
       records.push({ rowNumber: parsed.rowNumber, payload: record.payload });
     }
   }
-  return { sources, outputs, qrRecords: records, batchDigestPrefix,
+  return { sources, outputs, qrRecords: records, batchDigestPrefix, ...archiveReport,
     ...(hasProof && { monochromeProof: true, colorSpace: 'DeviceGray', contrastRatios: contrastRatios as MonochromeProof['contrastRatios'] }),
     ...(hasReview && { redactedReview: true, redactedFields: redactedFields as string[] }) };
 }
@@ -213,7 +248,7 @@ export async function verifyCustodyPdf(receipt: VerifiedCustodyManifest, { filen
   const isMemberPath = filename.includes('/');
   const named = isMemberPath ? outputs.filter(({ path }) => path !== undefined && filenameKey(path) === name)
     : outputs.filter(({ filename }) => filenameKey(filename) === name);
-  const allowRenamed = !isMemberPath || !outputs.some((output) => output.variant);
+  const allowRenamed = !isMemberPath || !receipt.plannedArchivePaths && !outputs.some((output) => output.variant);
   const candidates = named.length ? named : allowRenamed ? outputs : [];
   const matches = candidates.filter(({ sha256 }) => sha256 === digest);
   // A one-record print PDF can be byte-identical to its flattened counterpart.

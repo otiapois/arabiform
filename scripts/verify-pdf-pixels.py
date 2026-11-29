@@ -1159,6 +1159,30 @@ def check_m30_lookup(spec, directory, cases):
             "outsideWidgetChangedPixels": 0, "certificateOutsideMarginPixels": 0, "editableFlattenedMergedIdenticalAt4x": True}
 
 
+def check_m32_archive(spec, directory, cases):
+    receipt = json.loads((directory / spec["receipt"]).read_text(encoding="utf-8"))
+    paths = spec["paths"]
+    assert receipt["plannedArchivePaths"] == [
+        {"rowNumber": index, "path": path} for index, path in enumerate(paths, start=1)]
+    assert all(item["reasons"] for item in receipt["pathSanitizations"])
+    with ZipFile(directory / spec["editable"]) as editable, ZipFile(directory / spec["flattened"]) as flattened, \
+         fitz.open(directory / spec["merged"]) as merged:
+        assert editable.namelist() == flattened.namelist() == paths and len(merged) == len(paths)
+        for index, path in enumerate(paths):
+            archived, printed = editable.read(path), flattened.read(path)
+            for key, data in [("entries", archived), ("flattenedEntries", printed)]:
+                entry = receipt[key][index]
+                assert entry["zipPath"] == path and entry["bytes"] == len(data)
+                assert entry["sha256"] == hashlib.sha256(data).hexdigest()
+            assert archived == (directory / f"m32-editable-{index + 1}.pdf").read_bytes()
+            with fitz.open(stream=archived) as original, fitz.open(stream=printed) as flat:
+                assert not list(flat[0].widgets()) and not list(merged[index].widgets())
+                assert render(original[0]) == render(flat[0]) == render(merged[index])
+            pixels = next(case for case in cases if case["label"] == f"M32 nested member {index + 1}")
+            assert pixels["clippedInkPixels"] == pixels["outsideMappedWidgetChangedPixels"] == 0
+    return {"paths": paths, "clipPixels": 0, "outsideWidgetChangedPixels": 0, "editableFlattenedMergedIdenticalAt4x": True}
+
+
 def main():
     arguments = argparse.ArgumentParser(description=__doc__)
     arguments.add_argument("manifest", nargs="?", type=Path, default=Path("test-results/pdf-pixels/manifest.json"))
@@ -1187,6 +1211,7 @@ def main():
     m28 = [check_m28_seal(spec, path.parent) for spec in manifest.get("m28Proofs", [])]
     m29 = check_m29_monochrome(manifest["m29Proof"], path.parent) if "m29Proof" in manifest else None
     m30 = check_m30_lookup(manifest["m30Proof"], path.parent, results) if "m30Proof" in manifest else None
+    m32 = check_m32_archive(manifest["m32Proof"], path.parent, results) if "m32Proof" in manifest else None
     inks = [item["minWidgetEdgeInsetAt4x"] for result in results for item in result["widgets"] if item["minWidgetEdgeInsetAt4x"] is not None]
     summary = {
         "engine": f"PyMuPDF {fitz.__version__}", "scale": 4, "cases": results, "mergedPagesPixelIdentical": merged,
@@ -1200,6 +1225,7 @@ def main():
         **({"m28Proofs": m28} if m28 else {}),
         **({"m29Proof": m29} if m29 else {}),
         **({"m30Proof": m30} if m30 else {}),
+        **({"m32Proof": m32} if m32 else {}),
         "minWidgetEdgeInsetAt4x": min(inks) if inks else None,
         "leadingZeros": manifest.get("leadingZeros", {}), "m2Templates": manifest.get("m2Templates", []),
         "publicTemplates": manifest.get("publicTemplates", []),
@@ -1269,6 +1295,8 @@ def main():
     if m30:
         print(f"M30: {len(m30['rows'])} joined rows with exact Arabic department/signatory values and source hashes, "
               "0 clipped or outside-change pixels, byte-verified ZIP/merged/certificate and identical record pixels at 4x.")
+    if m32:
+        print(f"M32: {len(m32['paths'])} nested paths with verified PDF hashes and identical editable, flattened, and merged pixels at 4x.")
 
 
 if __name__ == "__main__":

@@ -1,5 +1,7 @@
 import { unzipSync, zipSync } from 'fflate';
 import Papa from 'papaparse';
+import { isSafeArchivePdfPath } from '../archive/path-contract';
+import { archiveFolderColumns } from '../archive/path-settings';
 import { sha256, type CustodyEntry } from '../audit/custody';
 import { isSingleMailbox } from '../validation/mailbox';
 import { isSafeGroupedPdfPath } from '../export/grouping';
@@ -41,6 +43,7 @@ export interface DispatchTarget {
   filename: string;
   zipPath?: string;
   unsafeFilename?: boolean;
+  archivePath?: boolean;
 }
 
 type PreparedDraft = DispatchMessage & Pick<DispatchTarget, 'rowNumber' | 'filename' | 'zipPath'>;
@@ -98,10 +101,12 @@ export function previewDispatch(settings: DispatchSettings, values: Cells, rowNu
   return { status: 'ready', recipient, ...(cc && { cc }), subject: subject.text, body: body.text };
 }
 
-export function unsafeDispatchFilenameRows(rows: readonly Cells[], pattern = DEFAULT_FILENAME_PATTERN, groupByColumn?: string | null): number[] {
+export function unsafeDispatchFilenameRows(rows: readonly Cells[], pattern = DEFAULT_FILENAME_PATTERN, groupByColumn?: string | null,
+  folderPattern?: string): number[] {
   const columns = physicalFilenameColumns(pattern);
   if (groupByColumn != null) columns.push(groupByColumn);
-  const literalHasLineBreak = lineBreak.test(pattern);
+  if (folderPattern !== undefined) columns.push(...archiveFolderColumns(folderPattern));
+  const literalHasLineBreak = lineBreak.test(pattern) || folderPattern !== undefined && lineBreak.test(folderPattern);
   return rows.flatMap((cells, index) => literalHasLineBreak
     || columns.some((column) => Object.hasOwn(cells, column) && lineBreak.test(cells[column]!)) ? [index + 1] : []);
 }
@@ -110,11 +115,11 @@ export function prepareDispatchRows(settings: DispatchSettings, targets: readonl
   const drafts: PreparedDraft[] = [];
   const issues: DispatchIssue[] = [];
   const seen = new Set<number>();
-  for (const { rowNumber, values, filename, zipPath, unsafeFilename } of targets) {
+  for (const { rowNumber, values, filename, zipPath, unsafeFilename, archivePath } of targets) {
     if (seen.has(rowNumber) || !Number.isSafeInteger(rowNumber) || rowNumber <= 0) throw new Error('dispatch-invalid-row');
     seen.add(rowNumber);
-    if (unsafeFilename || !isSafePdfFilename(filename) || zipPath !== undefined
-      && (!isSafeGroupedPdfPath(zipPath) || zipPath.split('/')[1] !== filename)) {
+    if (unsafeFilename || !isSafePdfFilename(filename) || zipPath !== undefined && (archivePath
+      ? !isSafeArchivePdfPath(zipPath, filename) : !isSafeGroupedPdfPath(zipPath) || zipPath.split('/')[1] !== filename)) {
       issues.push({ rowNumber, code: 'invalid-attachment', field: 'attachment' });
       continue;
     }

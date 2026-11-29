@@ -1,6 +1,7 @@
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFOperator, PDFOperatorNames as Op, PDFRef, PDFStream, PDFWidgetAnnotation } from 'pdf-lib';
 import { Zip, ZipPassThrough } from 'fflate';
 import Papa from 'papaparse';
+import { areDistinctArchivePaths, isSafeArchivePdfPath, type ArchivePathSanitization } from '../archive/path-contract';
 import { createCustodyManifest, sha256, type CustodyEntry, type CustodySources, type GroupedCustodyEntry } from '../audit/custody';
 import type { CustodyQrRecord } from '../custody/records';
 import { isSafeGroupedPdfPath, SPLIT_CUSTODY_PATH, type OutputGroup } from '../export/grouping';
@@ -37,21 +38,24 @@ export interface AuditRow {
   diagnostics: FieldDiagnostic[];
   fontSizes: Record<string, number[]>;
   zipPath?: string;
+  pathSanitizations?: readonly ArchivePathSanitization[];
   ruleApplied?: RowPreflightResult['ruleApplied'];
   schemaDiagnostics?: RosterSchemaDiagnostic[];
 }
 
 type ExportProgress = (completed: number, total: number) => void;
 
-function openZip(paths: readonly string[], onProgress?: ExportProgress, copyOutput = false, mode: 'flat' | 'grouped' | 'split' = 'flat') {
+function openZip(paths: readonly string[], onProgress?: ExportProgress, copyOutput = false, mode: 'flat' | 'grouped' | 'split' | 'archive' = 'flat') {
   const members = [...paths];
   const filenames = new Set<string>();
   for (const path of members) {
     const normalized = filenameKey(path);
-    const safe = mode === 'grouped' ? isSafeGroupedPdfPath(path) : isSafePdfFilename(path) || mode === 'split' && path === SPLIT_CUSTODY_PATH;
+    const safe = mode === 'archive' ? isSafeArchivePdfPath(path) : mode === 'grouped' ? isSafeGroupedPdfPath(path)
+      : isSafePdfFilename(path) || mode === 'split' && path === SPLIT_CUSTODY_PATH;
     if (!safe || filenames.has(normalized)) throw new Error('invalid-export-filename');
     filenames.add(normalized);
   }
+  if (mode === 'archive' && !areDistinctArchivePaths(members)) throw new Error('invalid-export-filename');
   const chunks: Uint8Array[] = [];
   let size = 0;
   let index = 0;
@@ -165,13 +169,14 @@ export async function createFlattenedZip(
 
 export async function createGeneratedZip(
   rows: readonly GeneratedPdfExportRow[], onProgress?: ExportProgress, flatten = false, watermark?: PrintWatermarkOptions, qrStamp?: QrPrintRequest,
-  zipPaths?: readonly string[], approvalSeal?: PrintApprovalSealOptions, colorMode?: ColorMode,
+  zipPaths?: readonly string[], approvalSeal?: PrintApprovalSealOptions, colorMode?: ColorMode, zipPathPolicy?: 'archive',
 ) {
   const paths = zipPaths ? [...zipPaths] : rows.map(({ filename }) => filename);
-  if (zipPaths && (paths.length !== rows.length || paths.some((path, index) => path.split('/')[1] !== rows[index]!.filename))) {
+  if (zipPathPolicy && !zipPaths || zipPaths && (paths.length !== rows.length || paths.some((path, index) =>
+    (zipPathPolicy ? path.slice(path.lastIndexOf('/') + 1) : path.split('/')[1]) !== rows[index]!.filename))) {
     throw new Error('invalid-export-filename');
   }
-  const zip = openZip(paths, onProgress, true, zipPaths ? 'grouped' : 'flat');
+  const zip = openZip(paths, onProgress, true, zipPathPolicy ?? (zipPaths ? 'grouped' : 'flat'));
   const stamp = flatten ? await getPrintStamp(watermark, colorMode) : undefined;
   const qr = flatten ? await getQrStamp(qrStamp, rows.length) : undefined;
   const seal = flatten ? await getApprovalSeal(approvalSeal, colorMode) : undefined;
@@ -396,22 +401,26 @@ export function createAudit(rows: readonly AuditRow[], scope?: ExportScope, opti
   const grouped = included.some(({ zipPath }) => zipPath !== undefined);
   const hasRules = included.some(({ ruleApplied }) => ruleApplied !== undefined);
   const hasSchema = options?.schemaEnabled || included.some(({ schemaDiagnostics }) => schemaDiagnostics?.length);
-  const ordered = included.map(({ rowNumber, filename, status, diagnostics, fontSizes, zipPath, ruleApplied, schemaDiagnostics }) => ({
+  const hasArchivePaths = included.some(({ pathSanitizations }) => pathSanitizations !== undefined);
+  const ordered = included.map(({ rowNumber, filename, status, diagnostics, fontSizes, zipPath, ruleApplied, schemaDiagnostics, pathSanitizations }) => ({
     rowNumber, filename, status,
     diagnostics: diagnostics.map(({ pageNumbers, ...issue }) => issue.ruleIndex === undefined ? issue : { ...issue, pageNumbers }),
     fontSizes: Object.fromEntries(Object.keys(fontSizes).sort().map((field) => [field, fontSizes[field]])),
     ...(zipPath !== undefined && { zipPath }),
     ...(hasRules && { ruleApplied: ruleApplied ?? [] }),
     ...(hasSchema && { schemaDiagnostics: schemaDiagnostics ?? [] }),
+    ...(hasArchivePaths && { pathSanitizations: pathSanitizations ?? [] }),
   }));
   const fields = ['rowNumber', 'filename', 'status', 'diagnostics', 'fontSizes'];
   if (grouped) fields.push('zipPath');
   if (hasRules) fields.push('ruleApplied');
   if (hasSchema) fields.push('schemaDiagnostics');
+  if (hasArchivePaths) fields.push('pathSanitizations');
   if (lookupJoin) fields.push('unmatchedKeysCount');
-  const data = ordered.map(({ rowNumber, filename, status, diagnostics, fontSizes, zipPath, ruleApplied, schemaDiagnostics }) => [rowNumber,
+  const data = ordered.map(({ rowNumber, filename, status, diagnostics, fontSizes, zipPath, ruleApplied, schemaDiagnostics, pathSanitizations }) => [rowNumber,
     ...[filename, status, JSON.stringify(diagnostics), JSON.stringify(fontSizes), ...(grouped ? [zipPath ?? ''] : []),
-      ...(hasRules ? [JSON.stringify(ruleApplied)] : []), ...(hasSchema ? [JSON.stringify(schemaDiagnostics)] : [])].map(escapeSpreadsheetCell),
+      ...(hasRules ? [JSON.stringify(ruleApplied)] : []), ...(hasSchema ? [JSON.stringify(schemaDiagnostics)] : []),
+      ...(hasArchivePaths ? [JSON.stringify(pathSanitizations)] : [])].map(escapeSpreadsheetCell),
     ...(lookupJoin ? [lookupJoin.unmatchedKeysCount] : [])]);
   return { json: `${JSON.stringify(lookupJoin ? { lookupJoin, rows: ordered } : ordered, null, 2)}\n`, csv: `${Papa.unparse({ fields, data })}\r\n` };
 }

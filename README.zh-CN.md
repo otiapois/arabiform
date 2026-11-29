@@ -4,7 +4,7 @@
 
 **ArabiForm** 是一款阿拉伯语及多语言 PDF 表单批处理工作台，也可通过离线命令行使用。你可以在本机创建可复用的 AcroForm 模板、用 CSV 或 Excel（`.xlsx`）批量填写 PDF、把多份表单合并成每人一份可打印文档、对比批次并重印有变化的文件、提取 PDF 中已保存的数据，以及按 SHA-256 交接清单或二维码验真。浏览器和命令行都在本机处理文件。
 
-[GitHub Pages 地址](https://otiapois.github.io/arabiform/)在发布工作流成功完成后可访问。
+打开 [GitHub Pages 工作台](https://otiapois.github.io/arabiform/)。
 
 ---
 
@@ -26,6 +26,7 @@
 - [创建入门模板（Create template）](#创建入门模板create-template)
 - [可视化设计字段（Design fields）](#可视化设计字段design-fields)
 - [批量填充 PDF（Fill PDFs）](#批量填充-pdffill-pdfs)
+  - [归档路径与文件名](#归档路径与文件名)
   - [关联查找表（Join a lookup table）](#关联查找表join-a-lookup-table)
   - [审批印章库（Approval seal library）](#审批印章库approval-seal-library)
   - [离线邮件草稿包（Offline email drafts）](#离线邮件草稿包offline-email-drafts)
@@ -73,7 +74,15 @@
 2. **字段映射与实时预检**：点击预览画布上的控件或用键盘 `Tab` 跳转即可联动右侧映射下拉框；可映射到表格列、本地计算虚拟列（原行号、四位补零序号 `0001`、公历/阿语数字日期），或设为 **Leave unchanged** 保留原样。预检阶段按实际阿语音符（harakat）与双向排版（BiDi）测量真实字形墨迹边界，发现超长、缺字形或非法选项会精准标红到具体页码和行号。
 3. **行内修正、批量清洗与局部导出**：支持按行号/文件名/内容筛选就绪行或报错行、双行并排对比（Compare two rows）、批量空格/阿语字符归一化清洗并一键撤销（Undo）、按字段设置数字制式（保留原样 / 东阿数字 `٠١٢٣` / 西方数字 `0123`）、行距和内边距，以及按勾选子集导出（Selected only）。
 4. **按列分文件夹与分组打印**：在 **Output settings** 选择 **Group files by column**，ZIP 会按分组创建安全子文件夹（空白值归入 `_Ungrouped`），也可下载按组拆分的合并打印 PDF 压缩包（含根目录 `batch-custody.json`）。
-5. **预设与本地草稿**：支持导出/导入映射预设 JSON（v1–v15 向下兼容）和绑定源文件 SHA-256 的本地批次草稿（Save/Load Draft `.json`），数据不写入浏览器缓存或云端。
+5. **预设与本地草稿**：支持导出/导入映射预设 JSON（支持 v1–v16）和绑定源文件 SHA-256 的本地批次草稿（Save/Load Draft `.json`），数据不写入浏览器缓存或云端。
+
+### 归档路径与文件名
+
+在 **Fill PDFs** 的 **Output settings** 中勾选 **Use custom archive paths**。相对目录模板可用 `{{Department}}/{{Date}}`，PDF 文件名模式可用 `{{ID}}_{{Name}}.pdf`，例如得到 `Riyadh/2026-11-29/00123_نور.pdf`。变量名称须与名单列名一致，目录最多四层。目录模板留空时，PDF 放在 ZIP 根目录。使用自定义路径时，将 **Group files by column** 设为 **None**。按组输出合并打印件时选按列分组。
+
+- **Preserve Arabic**（`preserve-arabic`）保留允许的阿语及其他 Unicode 字符，并应用 NFC 规范化。**ASCII-safe**（`ascii-safe`）把阿语转写成拉丁字符，路径各段只使用允许的 ASCII 字符。文本编号 `00123` 的前导零会保留。
+- 下载前检查前五条计划 ZIP 路径和路径调整数量。程序清理不合法的字符和系统保留名，忽略大小写后发生冲突时添加 `_02`、`_03` 等后缀。完整成员路径最多 180 个 UTF-16 代码单元，计入 `.pdf`。
+- v16 映射预设保存归档路径设置。v1–v15 导入后继续使用原有的命名和分组规则。启用归档路径时，预检 JSON 和交接清单记录 `plannedArchivePaths` 与 `pathSanitizations`。[路径规则与交接字段](docs/subsystems/pdf-engine.md#archive-path-planning)
 
 ### 关联查找表（Join a lookup table）
 
@@ -134,7 +143,7 @@
 
 当旧版 PDF 模板升级（例如 2026 版改版为 2027 版）时：
 
-1. 打开 **Compare templates**，选择旧版与新版 AcroForm PDF，并可选载入旧版映射预设（JSON v1–v14，也可点 **Try Synthetic 2026 → 2027 Upgrade** 体验）。
+1. 打开 **Compare templates**，选择旧版与新版 AcroForm PDF，并可选载入旧版映射预设（JSON v1–v16，也可点 **Try Synthetic 2026 → 2027 Upgrade** 体验）。
 2. 查看新增/删除字段、控件类型和选项变化、以 PDF 点为单位的宽高变化以及 `/MaxLen` 字符上限变化；对重命名字段手动指定兼容目标后，即可导出 CSV/JSON 迁移报告与迁移后的预设 JSON，并一键带入 **Fill PDFs** 用真实名单复检。
 
 ---
@@ -194,6 +203,8 @@ CLI 支持全部 8 种模式：`studio`、`preflight`、`fill`、`packet`、`dif
 
 ---
 
+`preflight`、`fill` 和 `packet` 均支持 `--folder-pattern '{{Department}}/{{Date}}'`，并可用 `--filename-mode preserve-arabic` 或 `--filename-mode ascii-safe` 指定命名模式。目录模板无效时，例如 `../{{Department}}`，退出码为 `2`，且不写出任何文件。[命令示例](docs/subsystems/cli-automation.md#archive-path-walkthrough--تجربة-مسارات-الأرشيف)
+
 ## 本地构建与验证
 
 CI 使用 Node.js 24、Python 3.13 和 `PyMuPDF==1.26.7`。从仓库根目录运行以下命令。Edge 测试使用本机安装的 Microsoft Edge，和 CI 的检查分开运行。
@@ -211,11 +222,11 @@ npm run verify:release
 npm run test:e2e
 ```
 
-本地开发用 `npm run dev`，生产构建用 `npm run preview` 预览。生成样本检查会逐字节核对仓库中的合成 PDF、CSV 和 Excel 样本。M31 要求至少 65,000 个可复现的种子用例，覆盖引导步骤、入门 CSV 读回和部署路径等，且用例均须运行，无崩溃。PyMuPDF 将样本输出放大到 4 倍核对像素。Windows 上将项目、依赖、临时目录和缓存放在 `D:`。正式批量打印前，用自己的模板、PDF 阅读器和打印机试打一份。 [样本说明](fixtures/README.md) · [M31 验收要求](docs/tasks/M31-zero-friction-ux-slimdown-and-pages.md)
+本地开发用 `npm run dev`，生产构建用 `npm run preview` 预览。生成样本检查会逐字节核对仓库中的合成 PDF、CSV 和 Excel 样本。M32 验收要求至少通过 68,000 个可复现的种子用例，零丢弃、零崩溃。PyMuPDF 将样本输出放大到 4 倍核对像素。Windows 上将项目、依赖、临时目录和缓存放在 `D:`。正式批量打印前，用自己的模板、PDF 阅读器和打印机试打一份。[样本说明](fixtures/README.md)
 
 ## 静态部署
 
-`npm run build` 将五条静态路由、站点地图、`robots.txt`、本地资源及许可文件写入 `dist/`。`SITE_URL` 填公开的 HTTPS 源，只包含协议和主机。`VITE_BASE` 填 `dist/` 的 URL 挂载路径，默认是 `/`。严格发布检查使用同一组值。各页面首次加载的 JavaScript 必须小于 258,000 字节，gzip 后必须小于 80,500 字节。
+`npm run build` 将五条静态路由、站点地图、`robots.txt`、本地资源及许可文件写入 `dist/`。`SITE_URL` 填公开的 HTTPS 源，只包含协议和主机。`VITE_BASE` 填 `dist/` 的 URL 挂载路径，默认是 `/`。严格发布检查使用同一组值。M32 要求入口 JavaScript 小于 268,000 原始字节、83,500 gzip 字节。发布校验对各条路由执行更严格的 258,000 原始字节和 80,500 gzip 字节上限。
 
 | 公开地址 | `SITE_URL` | `VITE_BASE` |
 | --- | --- | --- |

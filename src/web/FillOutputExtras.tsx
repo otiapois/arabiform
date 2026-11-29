@@ -50,8 +50,8 @@ export function PrintCertificateDownload({ desk, arabic }: { desk: Desk; arabic:
 export function CompletedCustody({ desk, arabic, label }: { desk: Desk; arabic: boolean; label: ReactNode }) {
   if (!desk.custody) return null;
   const emptySubset = desk.exportScope.exportScope === 'selected-subset' && !desk.exportCount;
-  return <CustodyPanel sources={desk.custody} outputs={desk.custodyOutputs} scope={desk.exportScope}
-    disabled={emptySubset || desk.exporting} label={label} arabic={arabic} />;
+  return <CustodyPanel sources={desk.custody} outputs={desk.custodyOutputs} archivePaths={desk.output.archivePaths} scope={desk.exportScope}
+    disabled={emptySubset || desk.exporting || desk.archivePathBlocked} label={label} arabic={arabic} />;
 }
 
 export { PrintLayout, SplitDownload };

@@ -1,4 +1,6 @@
 import type { FieldDiagnostic } from '../pdf';
+import type { ArchivePathReport, ArchivePathSanitization } from '../archive/path-contract';
+import type { ArchivePathSettings } from '../archive/path-settings';
 import type { FontBytes } from '../pdf/shaping';
 import type { ColorMode, MonochromeProof } from '../pdf/monochrome';
 import type { RosterWarning } from '../roster';
@@ -18,6 +20,7 @@ export interface PacketInput {
   fonts: FontBytes;
   groupByColumn?: string;
   filenamePattern?: string;
+  archivePathSettings?: ArchivePathSettings;
   localDate?: string;
   includeCover?: boolean;
   colorMode?: ColorMode;
@@ -42,6 +45,7 @@ export interface PacketRow {
   status: 'ready' | 'flagged';
   filename: string;
   path: string;
+  pathSanitizations?: ArchivePathSanitization[];
   issues: PacketIssue[];
   sourceWarnings: RosterWarning[];
 }
@@ -55,7 +59,7 @@ export interface PacketDocument {
   pageCount: number;
 }
 
-export interface PacketManifest extends Partial<MonochromeProof> {
+export interface PacketManifest extends Partial<MonochromeProof>, Partial<ArchivePathReport> {
   version: 1;
   kind: 'arabiform-packet-custody';
   sources: {
@@ -76,5 +80,5 @@ export interface PacketOutput {
 
 export type PacketPreflightResult =
   | { status: 'blocked'; issues: PacketIssue[]; lookupJoin?: LookupJoinAudit; lookupIssues?: LookupIssue[] }
-  | { status: 'checked'; rows: PacketRow[]; ready: number; flagged: number; lookupJoin?: LookupJoinAudit; lookupIssues?: LookupIssue[];
-    assemble: (options?: PacketRunOptions) => Promise<PacketOutput> };
+  | ({ status: 'checked'; rows: PacketRow[]; ready: number; flagged: number; lookupJoin?: LookupJoinAudit; lookupIssues?: LookupIssue[];
+    assemble: (options?: PacketRunOptions) => Promise<PacketOutput> } & Partial<ArchivePathReport>);

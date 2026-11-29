@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import type { ArchivePathPlan, ArchivePathSettings } from '../core/archive/path-planner';
 import type { BatchDraft } from '../core/draft/batch-draft';
 import type { AlignOverride } from '../core/pdf/alignment';
 import type { ApprovalSealSettings } from '../core/pdf/approval-seal-settings';
@@ -60,6 +61,8 @@ type ReviewSettings = {
 };
 
 type FieldSelection = { fieldName: string; widgetIndex?: number };
+type ArchivePlanner = typeof import('../core/archive/path-planner');
+export type ArchivePathProblem = 'loading' | 'unavailable' | 'invalid' | 'missing' | 'protected';
 
 export function useWorkbench(locale: MergeCoverSheet['locale']) {
   const [template, setTemplate] = useState<FillTemplate>();
@@ -90,6 +93,8 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
   const [flattenZip, setFlattenZip] = useState(false);
   const [colorMode, setColorMode] = useState<ColorMode>('color');
   const [groupByColumn, setGroupByColumn] = useState<string | null>(null);
+  const [archivePathSettings, setArchivePathSettings] = useState<ArchivePathSettings>();
+  const [archivePlanner, setArchivePlanner] = useState<ArchivePlanner | 'unavailable'>();
   const [includeCoverSheet, setIncludeCoverSheet] = useState(false);
   const [coverLanguage, setCoverLanguage] = useState<CoverLanguage>('auto');
   const [imposition, setImposition] = useState<Imposition>('1-up');
@@ -139,6 +144,7 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
   }, [review, mapping, virtualMappings]);
   const protectedColumns = useMemo(() => maskPolicies && review?.sourceColumns(maskPolicies,
     Object.entries(mapping), conditionalRules), [review, maskPolicies, mapping, conditionalRules]);
+  const archiveProtectedColumns = archivePathSettings ? protectedColumns : undefined;
   const rows = useMemo(() => sheet && roster ? roster.views.effectiveRows(sheet.rows, mapping, edits, conditionalRules, schemaRules,
     lookupInput?.primaryKeyColumn) : emptyRows, [sheet, roster, mapping, edits, conditionalRules, schemaRules, lookupInput]);
   const presetWarnings = useMemo(() => mappingSettings.fromPreset
@@ -153,7 +159,6 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
   const qrSettingsBlocked = !validQrStamp;
   const sealSettingsBlocked = !validApprovalSeal;
   const validSeal = validApprovalSeal ? approvalSeal : null;
-  const settingsSaveBlocked = watermarkBlocked || qrSettingsBlocked || sealSettingsBlocked;
 
   const virtualTemplateBlocked = Boolean(roster && Object.values(virtualMappings).some(({ column, template }) =>
     template && !roster.virtual.validateVirtualTemplate(column, template)));
@@ -165,15 +170,32 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
       ...(lookupInput && lookup?.status === 'loaded' && { lookup: lookupInput, lookupTableName: lookup.source.name }),
       rows, mapping, virtualMappings, localDate: roster.localDate,
       resolveVirtualMapping: roster.virtual.resolveVirtualMapping, alignOverrides, fieldTypography, maskPolicies, minFontSize, font,
+      archiveProtectedColumns: archiveProtectedColumns && [...archiveProtectedColumns],
       customFont: customFont?.status === 'ready' ? customFont.bytes : undefined,
       conditional: conditionalRules.length ? { rules: conditionalRules, columns: sheet!.headers } : undefined,
       schema: schemaRules.length ? { rules: schemaRules, columns: sheet!.headers } : undefined }
-    : null, [template, roster, lookup, lookupInput, rows, mapping, virtualMappings, alignOverrides, fieldTypography, maskPolicies, minFontSize, font, customFont, hasMapping, fontBlocked, virtualTemplateBlocked, conditionalRules, schemaRules, sheet]);
+    : null, [template, roster, lookup, lookupInput, rows, mapping, virtualMappings, alignOverrides, fieldTypography, maskPolicies, archiveProtectedColumns, minFontSize, font, customFont, hasMapping, fontBlocked, virtualTemplateBlocked, conditionalRules, schemaRules, sheet]);
   const reviewOutput = protectedColumns && review?.planOutput(protectedColumns, pattern, groupByColumn, qrStamp);
   const plannedPattern = reviewOutput?.pattern ?? pattern;
   const groupProtected = Boolean(reviewOutput?.groupProtected);
   const qrProtected = Boolean(reviewOutput?.qrProtected);
-  const filenamePlans = useMemo(() => roster?.engine.planFilenames(rows, plannedPattern, { localDate: roster.localDate }) ?? [], [roster, rows, plannedPattern]);
+  const archive = useMemo<{ plan?: ArchivePathPlan; problem?: ArchivePathProblem }>(() => {
+    if (!archivePathSettings) return {};
+    if (!archivePlanner || archivePlanner === 'unavailable') return { problem: archivePlanner ?? 'loading' };
+    try {
+      const columns = archivePlanner.archiveFolderColumns(archivePathSettings.folderPattern);
+      if (columns.some((column) => protectedColumns?.has(column))) return { problem: 'protected' };
+      if (sheet && columns.some((column) => !sheet.headers.includes(column))) return { problem: 'missing' };
+      return { plan: archivePlanner.planArchivePaths(rows, plannedPattern, archivePathSettings, roster && { localDate: roster.localDate }) };
+    } catch {
+      return { problem: 'invalid' };
+    }
+  }, [archivePathSettings, archivePlanner, protectedColumns, sheet, roster, rows, plannedPattern]);
+  const { plan: archivePaths, problem: archivePathProblem } = archive;
+  const archivePathBlocked = archivePathProblem !== undefined;
+  const settingsSaveBlocked = watermarkBlocked || qrSettingsBlocked || sealSettingsBlocked || archivePathBlocked;
+  const filenamePlans = useMemo(() => archivePaths?.rows ?? roster?.engine.planFilenames(rows, plannedPattern, { localDate: roster.localDate }) ?? [],
+    [archivePaths, roster, rows, plannedPattern]);
   const grouping = useMemo(() => roster && !groupProtected && groupByColumn !== null && sheet?.headers.includes(groupByColumn)
     ? roster.views.planGroupedOutput(rows, groupByColumn, plannedPattern, { localDate: roster.localDate })
     : undefined, [roster, sheet, rows, plannedPattern, groupByColumn, groupProtected]);
@@ -184,14 +206,14 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
   const printLayout = (imposition === '2-up' && compatibility?.twoUpUnavailableReason)
     || (imposition === '4-up' && compatibility?.fourUpUnavailableReason) ? '1-up' : imposition;
   const output = useMemo(() => ({
-    filenamePlans, flattenZip, colorMode, rowSelection, grouping, groupingBlocked,
+    filenamePlans, flattenZip, colorMode, rowSelection, grouping, groupingBlocked, archivePaths, archivePathBlocked,
     cover: includeCoverSheet && templateName ? { locale, templateName, includeCustody, coverLanguage: activeCoverLanguage } : undefined,
     watermark: watermark.kind !== 'none' && validWatermark ? watermark : undefined,
     qrStamp: qrStamp.placement !== 'none' && validQrStamp && !qrProtected ? qrStamp : undefined,
     approvalSeal: validSeal ?? undefined,
     imposition: printLayout,
     fourUp: printLayout === '4-up' ? fourUp : undefined,
-  }), [filenamePlans, flattenZip, colorMode, rowSelection, grouping, groupingBlocked, includeCoverSheet, templateName, locale, includeCustody, watermark, validWatermark, qrStamp, validQrStamp, qrProtected, validSeal, activeCoverLanguage, printLayout, fourUp]);
+  }), [filenamePlans, flattenZip, colorMode, rowSelection, grouping, groupingBlocked, archivePaths, archivePathBlocked, includeCoverSheet, templateName, locale, includeCustody, watermark, validWatermark, qrStamp, validQrStamp, qrProtected, validSeal, activeCoverLanguage, printLayout, fourUp]);
   const sealPreviewBlocked = sealSettingsBlocked || Boolean(approvalSeal && qrSettingsBlocked);
   const batchSession = batch || publication ? { batch, selected, output, sealPreviewBlocked, publish: publishBatch } : undefined;
   const { invalidate = noop, clearExportError = noop, download, cancel = noop, exportLocked = noop } = publication?.job ?? {};
@@ -330,6 +352,7 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
       setFlattenZip(false);
       setColorMode('color');
       setGroupByColumn(null);
+      setArchivePathSettings(undefined);
       setIncludeCoverSheet(false);
       setCoverLanguage('auto');
       setImposition('1-up');
@@ -538,6 +561,14 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
     };
   }
 
+  function applyArchivePathSettings(settings: ArchivePathSettings | undefined) {
+    setArchivePathSettings(settings);
+    if (settings && (!archivePlanner || archivePlanner === 'unavailable')) {
+      setArchivePlanner(undefined);
+      void import('../core/archive/path-planner').then(setArchivePlanner, () => setArchivePlanner('unavailable'));
+    }
+  }
+
   async function importPreset(file: File) {
     if (exportLocked()) return;
     request.current.draft++;
@@ -568,6 +599,7 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
     setFlattenZip(settings.flattenZip);
     setColorMode(settings.colorMode);
     setGroupByColumn(settings.group);
+    applyArchivePathSettings(settings.archivePathSettings);
     setIncludeCoverSheet(settings.includeCover);
     setIncludeCustody(false);
     setWatermark({ value: settings.watermark, valid: true });
@@ -582,7 +614,7 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
   function presetInputs() {
     const included = Object.fromEntries(fields.flatMap(({ name, kind }) =>
       !Object.hasOwn(virtualMappings, name) && (kind === 'text' || kind === 'checkbox' || mapping[name]) ? [[name, mapping[name]!]] : []));
-    return [included, pattern, minFontSize, font, flattenZip, includeCoverSheet, alignOverrides, watermark, virtualMappings, qrStamp, coverLanguage, imposition, groupByColumn, fieldTypography, validSeal ?? null, conditionalRules, fourUp, schemaRules, colorMode] as const;
+    return [included, pattern, minFontSize, font, flattenZip, includeCoverSheet, alignOverrides, watermark, virtualMappings, qrStamp, coverLanguage, imposition, groupByColumn, fieldTypography, validSeal ?? null, conditionalRules, fourUp, schemaRules, colorMode, archivePathSettings] as const;
   }
 
   async function exportPreset() {
@@ -635,7 +667,13 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
       setIncludeCoverSheet(enabled);
       if (!enabled) setIncludeCustody(false);
     }),
-    groupByColumn, grouping, groupingBlocked, changeGrouping: changeOutput(setGroupByColumn),
+    groupByColumn, grouping, groupingBlocked, changeGrouping: changeOutput((column: string | null) => {
+      if (!archivePathSettings) setGroupByColumn(column);
+    }),
+    archivePathSettings, archivePathProblem, archivePathBlocked,
+    changeArchivePathSettings: changeOutput((settings: ArchivePathSettings | undefined) => {
+      if (groupByColumn === null) applyArchivePathSettings(settings);
+    }),
     output,
     includeCustody, changeIncludeCustody: changeOutput(setIncludeCustody, false), coverLanguage, changeCoverLanguage: changeOutput(setCoverLanguage),
     printLayout, changeImposition: changeOutput(setImposition),
@@ -656,7 +694,7 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
     presetError, presetWarnings, exportPreset, importPreset,
     cancel: () => { retainPreviewPage(); cancel(); },
     download: (kind: Parameters<NonNullable<typeof download>>[0]) => {
-      if (!hasMapping && kind !== 'csv' && kind !== 'json') return;
+      if (archivePathBlocked || (!hasMapping && kind !== 'csv' && kind !== 'json')) return;
       const print = kind === 'merged' || kind === 'split' || kind === 'certificate' || (kind === 'zip' && flattenZip);
       if (print && printSettingsBlocked) return;
       return download?.(kind);

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import type { ArchivePathPlan } from '../core/archive/path-planner';
 import type { CustodyManifest, CustodySources } from '../core/audit/custody';
 import type { GroupingPlan } from '../core/export/grouping';
 import type { AlignOverride } from '../core/pdf/alignment';
@@ -26,13 +27,15 @@ import { useRecordPreview, type RenderRecord } from './useRecordPreview';
 export type BatchWorker = ReturnType<typeof createBatchWorker>;
 export type ExportKind = 'zip' | 'merged' | 'split' | 'certificate' | 'csv' | 'json';
 export type CustodyOutputs = Pick<CustodyManifest, 'entries' | 'mergedPdfSha256' | 'groupByColumn' | 'groups' | 'qrRecords'
-  | 'redactedFields' | 'monochromeProof' | 'colorSpace' | 'contrastRatios'>;
+  | 'redactedFields' | 'monochromeProof' | 'colorSpace' | 'contrastRatios' | 'plannedArchivePaths' | 'pathSanitizations'>;
 
 export type OutputSettings = {
   filenamePlans: readonly FilenamePlan[];
   rowSelection: RowSelection;
   grouping?: GroupingPlan;
   groupingBlocked: boolean;
+  archivePaths?: ArchivePathPlan;
+  archivePathBlocked?: boolean;
   flattenZip: boolean;
   colorMode?: ColorMode;
   cover?: Omit<MergeCoverSheet, 'filenames'>;
@@ -59,6 +62,7 @@ export type BatchSettings = {
   alignOverrides: Record<string, AlignOverride>;
   fieldTypography: FieldTypographyMap;
   maskPolicies?: Record<string, MaskPolicy>;
+  archiveProtectedColumns?: BatchInput['archiveProtectedColumns'];
   minFontSize: number;
   font: FontMode;
   customFont?: Uint8Array;
@@ -179,7 +183,7 @@ export function useBatch(batch: BatchSettings | null, selected: number, output: 
 
   async function download(kind: ExportKind) {
     const client = worker.current;
-    if (!batch || !client || !results || exportLock.current) return;
+    if (!batch || !client || !results || exportLock.current || output.archivePathBlocked) return;
     const pdf = kind !== 'csv' && kind !== 'json';
     if (!exportCount && (output.rowSelection !== 'all-ready' || pdf)) return;
     if ((output.groupingBlocked && kind !== 'merged' && kind !== 'certificate') || (kind === 'split' && !output.grouping)) return;

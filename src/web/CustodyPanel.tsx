@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { archivePathReport, type ArchivePathPlan } from '../core/archive/path-contract';
 import { createCustodyManifest, CUSTODY_PREFIX_LENGTH, type CustodySources } from '../core/audit/custody';
 import type { ExportScope } from '../core/worker/row-selection';
 import type { CustodyOutputs } from './useBatch';
@@ -7,6 +8,7 @@ import { saveDownload } from './resources';
 type CustodyPanelProps = {
   sources: CustodySources;
   outputs?: CustodyOutputs;
+  archivePaths?: ArchivePathPlan;
   scope: ExportScope;
   disabled: boolean;
   label: ReactNode;
@@ -45,7 +47,7 @@ const ar: typeof en = {
   redacted: 'يحدّد البيان ملفات PDF هذه على أنها نسخ محجوبة للمراجعة.',
 };
 
-export default function CustodyPanel({ sources, outputs, scope, disabled, label, arabic }: CustodyPanelProps) {
+export default function CustodyPanel({ sources, outputs, archivePaths, scope, disabled, label, arabic }: CustodyPanelProps) {
   const copy = arabic ? ar : en;
   const [copyStatus, setCopyStatus] = useState<'copied' | 'copyFailed'>();
   const fingerprints = [['template', sources.templateSha256], ['roster', sources.rosterSha256]] as const;
@@ -65,7 +67,11 @@ export default function CustodyPanel({ sources, outputs, scope, disabled, label,
   return (
     <>
       <button type="button" className="button secondary" data-testid="custody-download" disabled={disabled}
-        onClick={() => saveDownload(createCustodyManifest(sources, outputs, scope), 'arabiform-custody-manifest.json', 'application/json')}>{label}</button>
+        onClick={() => {
+          const receipt = archivePaths && !outputs?.plannedArchivePaths
+            ? { ...outputs, ...archivePathReport(archivePaths, scope.selectedRowNumbers) } : outputs;
+          saveDownload(createCustodyManifest(sources, receipt, scope), 'arabiform-custody-manifest.json', 'application/json');
+        }}>{label}</button>
       <p className="quiet" role="status" data-testid="custody-coverage">{coverage}{coverage && outputs?.groups && ' '}{outputs?.groups && copy.split}</p>
       {!!outputs?.qrRecords?.length && <p className="quiet" role="status">{copy.qr}</p>}
       {!!outputs?.redactedFields?.length && <p className="quiet" role="status" data-testid="custody-redacted">{copy.redacted}</p>}

@@ -1,4 +1,6 @@
 import Papa from 'papaparse';
+import { archivePathReport, planArchivePaths, type ArchivePathSettings } from '../archive/path-planner';
+import { archiveFolderColumns } from '../archive/path-settings';
 import { createCustodyManifest, MERGED_CUSTODY_FILENAME, type CustodyVariant } from '../audit/custody';
 import { DISPATCH_CSV_FILENAME, DISPATCH_JSON_FILENAME, DISPATCH_ZIP_FILENAME, unsafeDispatchFilenameRows } from '../dispatch/eml-pack';
 import { parseCustodyManifest, verifyCustodyPdf, verifyCustodyQr } from '../custody/verify';
@@ -49,7 +51,7 @@ export type CliJob =
   | { mode: 'diff-batch'; previous: Uint8Array; next: Uint8Array; fonts: FontBytes }
   | { mode: 'extract'; inputs: readonly ExtractInput[] }
   | { mode: 'verify'; manifestJson: string; source: { qrPayload: string } | {
-    inputs: readonly (ExtractInput & { parentFolder?: string })[];
+    inputs: readonly (ExtractInput & { parentFolder?: string; logicalPath?: string })[];
     variant?: CustodyVariant;
   } }
   | { mode: 'studio'; template: Extract<CliCommand, { mode: 'studio' }>['template']; fonts: FontBytes };
@@ -133,10 +135,10 @@ async function runPacket(input: PacketInput, mappingsJson?: string): Promise<Cli
   if (checked.status === 'blocked') {
     return { exitCode: 2, report: { ...checked, ready: 0, flagged: 0 }, artifacts: [], diagnostic: true };
   }
-  const { ready, flagged, rows, lookupJoin, lookupIssues } = checked;
+  const { ready, flagged, rows, lookupJoin, lookupIssues, plannedArchivePaths, pathSanitizations } = checked;
   const report = { status: flagged ? 'flagged' : 'clean', ready, flagged,
     ...((flagged > 0 || lookupJoin && rows.some(({ sourceWarnings }) => sourceWarnings.length)) && { rows }),
-    ...(lookupJoin && { lookupJoin, lookupIssues }) };
+    ...(lookupJoin && { lookupJoin, lookupIssues }), ...(plannedArchivePaths && { plannedArchivePaths, pathSanitizations }) };
   if (!ready) return { exitCode: 2, report, artifacts: [], diagnostic: true };
   const { zipBytes, manifestJson } = await checked.assemble();
   return { exitCode: flagged ? 2 : 0, report, artifacts: [
@@ -152,6 +154,11 @@ function blockedBatch(mode: BatchCommandLine['mode'], code: string, message: str
   ] : [] };
 }
 
+function blockedArchive(code: string, message: string): CliResult {
+  return { exitCode: 2, report: { status: 'blocked', ready: 0, flagged: 0, issues: [{ code, message }] },
+    diagnostic: true, artifacts: [] };
+}
+
 async function runBatch(command: BatchCommandLine, sources: BatchSources): Promise<CliResult> {
   const { mode, files } = command;
   const sealOption = mode === 'fill' ? command.sealPreset : undefined;
@@ -165,7 +172,20 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
     } catch {
       // Fall through to the same usage error for invalid JSON and invalid preset structure.
     }
-    if (!preset) return { exitCode: 1, report: { status: 'usage-error', message: 'Invalid mapping preset. Export a mapping preset (v1–v15) from ArabiForm.' }, artifacts: [], diagnostic: true };
+    if (!preset) return { exitCode: 1, report: { status: 'usage-error', message: 'Invalid mapping preset. Export a mapping preset (v1–v16) from ArabiForm.' }, artifacts: [], diagnostic: true };
+  }
+  const groupBy = files.groupBy ?? (preset && 'groupByColumn' in preset ? preset.groupByColumn : null);
+  const savedArchivePaths = preset?.version === 16 ? preset.archivePathSettings : undefined;
+  const archivePathSettings: ArchivePathSettings | undefined = savedArchivePaths || files.archivePathSettings
+    ? { folderPattern: '', filenameMode: 'preserve-arabic', ...savedArchivePaths, ...files.archivePathSettings } : undefined;
+  let folderColumns: string[] = [];
+  if (archivePathSettings) {
+    if (groupBy != null) return blockedArchive('archive-path-grouping-conflict', 'Choose archive path settings or a grouping column.');
+    try {
+      folderColumns = archiveFolderColumns(archivePathSettings.folderPattern);
+    } catch {
+      return blockedArchive('invalid-archive-folder-pattern', 'Use a relative archive folder pattern with at most four folders.');
+    }
   }
 
   let template: Awaited<ReturnType<typeof inspectTemplate>>;
@@ -244,7 +264,12 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
     return blockedBatch(mode, 'invalid-redaction-field', 'Redaction requires an exact mapped editable text field.');
   }
   const protectedColumns = reviewSourceColumns(maskPolicies ?? {}, actualMappings, conditionalRules);
-  const groupBy = files.groupBy ?? (preset && 'groupByColumn' in preset ? preset.groupByColumn : null);
+  if (folderColumns.some((column) => protectedColumns.has(column))) {
+    return blockedArchive('redaction-protected-archive-folder', 'Choose archive folder columns outside the redacted fields.');
+  }
+  if (folderColumns.some((column) => !headers.includes(column))) {
+    return blockedArchive('archive-unknown-folder-column', 'Use exact roster headers in the archive folder pattern.');
+  }
   if (groupBy != null && !headers.includes(groupBy)) return blockedBatch(mode, 'invalid-grouping-column', 'Choose an exact roster header for grouping: ' + groupBy);
   if (groupBy != null && protectedColumns.has(groupBy)) {
     return blockedBatch(mode, 'redaction-protected-group', 'Choose a grouping column outside the redacted fields.');
@@ -254,12 +279,15 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
   const localDate = files.date ?? sources.date;
   const filenamePattern = reviewFilenamePattern(preset?.filenamePattern, protectedColumns);
   const grouping = groupBy == null ? undefined : planGroupedOutput(rows, groupBy, filenamePattern, { localDate });
-  const filenamePlans = planFilenames(rows, filenamePattern, { localDate });
+  const archivePaths = archivePathSettings && planArchivePaths(rows, filenamePattern, archivePathSettings, { localDate });
+  const pathRows = archivePaths?.rows ?? grouping?.rows;
+  const filenamePlans = archivePaths?.rows ?? planFilenames(rows, filenamePattern, { localDate });
   const cells = rows.map(({ values }) => values);
   const run = createBatchProcessor();
   const checked = await run({ phase: 'preflight', input: {
     template: sources.template, roster: sources.roster, sheetName: xlsx && lookupProof ? sheet.name : files.sheet, localDate,
     ...(lookupProof && { lookup: lookupProof }),
+    ...(archivePaths && protectedColumns.size && { archiveProtectedColumns: [...protectedColumns] }),
     rows: rows.map(({ values }, index) => Object.fromEntries([
       ...actualMappings.map(([field, column]) => [field, values[column]!]),
       ...virtualMappings.map(([field, binding]) => [field, resolveVirtualMapping(binding, index + 1, localDate)]),
@@ -272,8 +300,9 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
   const ready = scope.selectedRowNumbers.length;
   const flagged = rows.length - ready;
   const reportedRows = checked.rows.map((result, index) => ({
-    ...result, rowNumber: index + 1, filename: (grouping?.rows[index] ?? filenamePlans[index]!).filename,
-    ...(grouping && { zipPath: grouping.rows[index]!.zipPath }),
+    ...result, rowNumber: index + 1, filename: (pathRows?.[index] ?? filenamePlans[index]!).filename,
+    ...(pathRows && { zipPath: pathRows[index]!.zipPath }),
+    ...(archivePaths && { pathSanitizations: archivePaths.rows[index]!.pathSanitizations }),
     sourceWarnings: rows[index]!.warnings,
     ...(schemaRules && { schemaDiagnostics: result.schemaDiagnostics ?? [] }),
   }));
@@ -281,6 +310,7 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
     status: flagged ? 'flagged' : 'clean', ready, flagged, ...(xlsx && { sheet: sheet.name }),
     ...(lookupJoin && { lookupJoin, lookupIssues }),
     ...(missingFilenameColumns.length && { warnings: [{ code: 'missing-filename-columns', columns: missingFilenameColumns }] }),
+    ...(archivePaths && archivePathReport(archivePaths)),
     ...(mode === 'preflight' || flagged > 0 || conditionalRules || schemaRules
       || lookupJoin && rows.some(({ warnings }) => warnings.length) ? { rows: reportedRows } : {}),
   };
@@ -334,22 +364,23 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
     let dispatch: BatchDispatchResult | undefined;
     let editable: BatchZipResult;
     if (command.dispatch) {
-      dispatch = await run({ phase: 'dispatch', filenames, grouping, rows: cells, settings: command.dispatch, includePdfZip: true, colorMode,
-        unsafeFilenameRows: unsafeDispatchFilenameRows(cells, preset?.filenamePattern, groupBy),
+      dispatch = await run({ phase: 'dispatch', filenames, grouping, archivePaths, rows: cells, settings: command.dispatch, includePdfZip: true, colorMode,
+        unsafeFilenameRows: unsafeDispatchFilenameRows(cells, preset?.filenamePattern, groupBy, archivePathSettings?.folderPattern),
         protectedColumns: [...protectedColumns] }, idle) as BatchDispatchResult;
       if (dispatch.status === 'blocked') {
         return { exitCode: 2, report: { status: 'blocked', issues: dispatch.issues }, artifacts: [], diagnostic: true };
       }
       editable = dispatch.pdfZip!;
     } else {
-      editable = await run({ phase: 'zip', filenames, grouping, colorMode }, idle) as BatchZipResult;
+      editable = await run({ phase: 'zip', filenames, grouping, archivePaths, colorMode }, idle) as BatchZipResult;
     }
-    const flattened = await run({ phase: 'zip', filenames, grouping, flattenZip: true, watermark, qrStamp, approvalSeal, colorMode }, idle) as BatchZipResult;
+    const flattened = await run({ phase: 'zip', filenames, grouping, archivePaths, flattenZip: true, watermark, qrStamp, approvalSeal, colorMode }, idle) as BatchZipResult;
     const merged = await run({ phase: 'merged', coverSheet, imposition, watermark, qrStamp, approvalSeal, fourUp, colorMode }, idle) as BatchMergedResult;
     const manifest = createCustodyManifest(checked.custody, {
       entries: editable.entries, flattenedEntries: flattened.entries, mergedPdfSha256: merged.mergedPdfSha256,
       groupByColumn: grouping?.groupByColumn, qrRecords: merged.qrRecords, redactedFields: editable.redactedFields,
       monochromeProof: merged.monochromeProof, colorSpace: merged.colorSpace, contrastRatios: merged.contrastRatios,
+      ...(archivePaths && { plannedArchivePaths: editable.plannedArchivePaths, pathSanitizations: editable.pathSanitizations }),
     }, scope);
     const artifacts: CliArtifact[] = [
       { name: 'arabiform-editable.zip', data: editable.bytes },
@@ -414,11 +445,14 @@ export async function dispatchCli(job: CliJob): Promise<CliResult> {
   if (source.variant && !receipt.outputs.some(({ variant }) => variant)) {
     return { exitCode: 1, report: { status: 'usage-error', message: '--variant requires a custody manifest that records the PDF variant.' }, artifacts: [], diagnostic: true };
   }
-  const folders = new Set(receipt.outputs.flatMap(({ variant, path }) => variant && path?.includes('/') ? [filenameKey(path.split('/')[0]!)] : []));
-  const verdicts = await Promise.all(source.inputs.map(({ bytes, filename, parentFolder }) => verifyCustodyPdf(receipt, {
-    bytes, variant: source.variant,
-    filename: parentFolder && folders.has(filenameKey(parentFolder)) ? parentFolder + '/' + filename : filename,
-  })));
+  const nestedFolders = [...new Set(receipt.outputs.flatMap(({ variant, path }) =>
+    (variant || receipt.plannedArchivePaths) && path?.includes('/') ? [path.slice(0, path.lastIndexOf('/'))] : []))]
+    .sort((left, right) => right.length - left.length);
+  const verdicts = await Promise.all(source.inputs.map(({ bytes, filename, parentFolder, logicalPath }) => {
+    const parent = logicalPath ? filenameKey(logicalPath.slice(0, logicalPath.lastIndexOf('/'))) : parentFolder && filenameKey(parentFolder);
+    const folder = parent && nestedFolders.find((name) => parent === filenameKey(name) || parent.endsWith('/' + filenameKey(name)));
+    return verifyCustodyPdf(receipt, { bytes, variant: source.variant, filename: folder ? folder + '/' + filename : filename });
+  }));
   const exitCode = verdicts.every(({ status }) => status === 'VERIFIED_EXACT_MATCH') ? 0 : 2;
   return { exitCode, report: { status: verdicts.length === 1 ? verdicts[0]!.status : exitCode ? 'flagged' : 'clean', verdicts }, artifacts: [] };
 }

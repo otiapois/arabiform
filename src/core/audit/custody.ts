@@ -1,4 +1,5 @@
 import type { ExportScope } from '../worker/row-selection';
+import type { ArchivePathReport } from '../archive/path-contract';
 import type { MonochromeProof } from '../pdf/monochrome';
 import type { CustodyQrRecord } from '../custody/records';
 import { lookupJoinAudit, type LookupJoinAudit, type LookupJoinOptions } from '../roster/lookup-join';
@@ -34,7 +35,7 @@ export interface GroupedCustodyEntry extends CustodyEntry {
 
 export type CustodyVariant = 'editable' | 'flattened' | 'merged';
 
-interface CustodyOutputs extends Partial<MonochromeProof> {
+interface CustodyOutputs extends Partial<MonochromeProof>, Partial<ArchivePathReport> {
   entries?: readonly CustodyEntry[];
   flattenedEntries?: readonly CustodyEntry[];
   mergedPdfSha256?: string;
@@ -71,7 +72,7 @@ export async function hashCustodySources(template: Uint8Array | ArrayBuffer, ros
 export function createCustodyManifest(
   { templateSha256, rosterSha256, sheetName, lookupTableSha256, lookupSheetName, lookupJoin }: CustodySources,
   { entries, flattenedEntries, mergedPdfSha256, groupByColumn, groups, qrRecords, redactedFields, attachmentVariant,
-    monochromeProof, colorSpace, contrastRatios }: CustodyOutputs = {},
+    monochromeProof, colorSpace, contrastRatios, plannedArchivePaths, pathSanitizations }: CustodyOutputs = {},
   scope?: ExportScope,
 ): string {
   const manifest: CustodyManifest = {
@@ -90,6 +91,7 @@ export function createCustodyManifest(
     ...(groups && { groups: groups.map(({ groupValue, folder, rowNumbers, filename, zipPath, sha256, bytes }) =>
       ({ groupValue, folder, rowNumbers, filename, zipPath, sha256, bytes })) }),
     ...(qrRecords?.length && { qrRecords: qrRecords.map(({ rowNumber, payload }) => ({ rowNumber, payload })) }),
+    ...(plannedArchivePaths && { plannedArchivePaths, pathSanitizations }),
   };
   return `${JSON.stringify(manifest, null, 2)}\n`;
 }

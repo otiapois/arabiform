@@ -4,7 +4,7 @@
 
 ArabiForm creates reusable AcroForm templates, fills interactive PDFs from CSV or Excel (`.xlsx`), and combines multiple forms into a printable PDF for each person. It also compares batch exports for selective reprinting, extracts saved field values, and checks delivered PDFs or QR text against supported custody manifests. The browser workbench and the local CLI process files on your device.
 
-The project’s [GitHub Pages address](https://otiapois.github.io/arabiform/) serves the app after the Pages workflow deploys successfully.
+Open the workbench on [GitHub Pages](https://otiapois.github.io/arabiform/).
 
 ## Fill your first PDF
 
@@ -61,7 +61,7 @@ Earlier batch manifests still support byte checks when they include output hashe
 
 ## Compare templates
 
-1. On `/` or `/ar/pdf-mail-merge`, open **Compare templates**. Choose the old and new fillable AcroForm PDFs. Optionally add the old mapping preset (JSON versions 1–15), or select **Try Synthetic 2026 → 2027 Upgrade** to practice with fictional files.
+1. On `/` or `/ar/pdf-mail-merge`, open **Compare templates**. Choose the old and new fillable AcroForm PDFs. Optionally add the old mapping preset (JSON versions 1–16), or select **Try Synthetic 2026 → 2027 Upgrade** to practice with fictional files.
 2. Review added and removed fields, type and choice changes, widget widths and heights in PDF points, and changes to `/MaxLen`. A smaller widget or a lower character limit can affect the values you can fill. For preset fields that need remapping, explicitly choose a compatible replacement. Resolve missing or conflicting targets and obsolete options in conditional rules before migrating.
 3. Download the **Migration Report** as CSV or JSON to keep the changes, migration diagnostics, and both original PDF fingerprints. When the preset's references pass validation, use **Download Migrated Preset (.json)** to save a copy. Choose **Open New Template & Migrated Preset in Fill PDFs** to check the revised form with the current roster, if one is loaded.
 
@@ -155,6 +155,14 @@ The workbench displays mixed-script filenames such as `00001-ليلى حسن.pdf
 On `/arabic-pdf-form-filler` and `/ar/pdf-mail-merge`, compare a clipped baseline with placement based on the visible boundaries of the letters and marks in the synthetic specimen `بَنِي يَمَن / سَلْمَى بِنْت يَاسِين`. Check your own text in the PDF preview.
 
 See the workbench with synthetic data on [desktop](docs/reports/screenshots/m3/desktop-m3-mixed-widgets.png) and [mobile](docs/reports/screenshots/m3/mobile-m3-mixed.png), the [custom-font controls](docs/reports/screenshots/m3/desktop-m3-custom-font.png), and the [synthetic demo walkthrough](docs/launch/demo-walkthrough.md).
+
+### Archive paths and filenames
+
+In **Fill PDFs**, enable **Use custom archive paths** under **Output settings**. Add column tokens to a relative folder template such as `{{Department}}/{{Date}}` and use a PDF filename pattern such as `{{ID}}_{{Name}}.pdf`. This can yield `Riyadh/2026-11-29/00123_نور.pdf`. Use exact roster column names and up to four folder levels. Leave the folder pattern blank for the ZIP root. Set **Group files by column** to **None** when using custom paths. Use column grouping to download split merged print PDFs.
+
+- **Preserve Arabic** (`preserve-arabic`) retains Arabic and other permitted Unicode in NFC form. **ASCII-safe** (`ascii-safe`) transliterates Arabic and restricts each path component to safe ASCII. Text IDs such as `00123` keep their leading zeros.
+- Review the first five planned ZIP paths and the count of adjusted paths before exporting. Unsafe characters and reserved names are cleaned up, and case-insensitive collisions add `_02`, `_03`, and so on. Each full member path fits within 180 UTF-16 code units, including `.pdf`.
+- Version 16 mapping presets save the new settings. Versions 1–15 still load with their original naming and grouping rules. Preflight JSON and the custody manifest record `plannedArchivePaths` and `pathSanitizations` when the studio is active. [Path rules and receipt fields](docs/subsystems/pdf-engine.md#archive-path-planning)
 
 ### Join a lookup table
 
@@ -255,6 +263,8 @@ Use `--mode diff-batch --previous <old.zip> --next <new.zip> --out-dir <dir>` to
 
 In `preflight`, `fill`, or `packet`, pass `--lookup-table <csv-or-xlsx>` with `--join-primary-key <header>` and `--join-lookup-key <header>`. Use `--lookup-sheet <name>` to select the exact visible lookup worksheet and `--allow-unmatched-lookup` to leave unmatched lookup values blank and count them in the audit. A join blocked by duplicate or unmatched keys exits `2` before any PDFs or ZIPs are written. [Commands and receipt fields](docs/subsystems/cli-automation.md#lookup-table-walkthrough--تجربة-ربط-جدول-البحث)
 
+In `preflight`, `fill`, or `packet`, use `--folder-pattern '{{Department}}/{{Date}}'` and `--filename-mode preserve-arabic` or `--filename-mode ascii-safe`. An invalid template such as `../{{Department}}` exits `2` and writes zero files. [Archive path commands](docs/subsystems/cli-automation.md#archive-path-walkthrough--تجربة-مسارات-الأرشيف)
+
 ## Run and verify locally
 
 CI uses Node.js 24, Python 3.13, and `PyMuPDF==1.26.7`. From the repository root, install dependencies and run the CI checks.
@@ -275,7 +285,7 @@ The committed synthetic PDFs, CSV, and workbook support offline testing after in
 
 For a local run, use `npm run dev`. Use `npm run preview` after a build to serve the production headers at `http://127.0.0.1:4173`. Run `npm run test:e2e` with Microsoft Edge installed. The Edge suite is separate from the CI checks above and uses the installed browser.
 
-The seeded fuzz tests cover roster parsing, worksheet selection, field design, form filling and extraction, mixed-direction text, filenames, fonts, print layout, stamps, custody hashes, and CLI input and failure paths. M31 requires at least 65,000 deterministic cases with zero discards or crashes, including guide states, starter CSV round trips, and base path normalization. The 4× PyMuPDF checks compare rendered fixture output. Inspect a test export with your own templates, PDF viewer and printer before printing a batch. [M31 acceptance criteria](docs/tasks/M31-zero-friction-ux-slimdown-and-pages.md)
+The seeded fuzz tests cover roster parsing, worksheet selection, field design, form filling and extraction, mixed-direction text, archive paths, fonts, print layout, stamps, custody hashes, and CLI input and failure paths. M32 acceptance requires at least 68,000 accepted deterministic cases with zero discards or crashes. The 4× PyMuPDF checks compare rendered fixture output. Inspect a test export with your own templates, PDF viewer and printer before printing a batch.
 
 For Windows development, keep the checkout, worktrees, dependencies, and Python environment on `D:`. Direct npm and pip caches to `D:\cache\arabiform\npm` and `D:\cache\arabiform\pip` with their `--cache` and `--cache-dir` flags. Point the local session’s `TEMP` and `TMP` to an existing `D:` directory. If you need a Playwright browser cache, set `PLAYWRIGHT_BROWSERS_PATH=D:\cache\ms-playwright`.
 
@@ -289,7 +299,7 @@ For Windows development, keep the checkout, worktrees, dependencies, and Python 
 - `/preserve-leading-zeros-pdf`
 - `/privacy-and-proof`
 
-Set `SITE_URL` to the public HTTPS origin (scheme and host only) and `VITE_BASE` to the path where `dist/` will be served. The default base is `/`. Run the strict release check with the same origin and base. The gate rejects mismatched metadata or an `https://arabiform.example` fallback. Each route's entry JavaScript must be under 258,000 raw bytes and under 80,500 gzip bytes.
+Set `SITE_URL` to the public HTTPS origin (scheme and host only) and `VITE_BASE` to the path where `dist/` will be served. The default base is `/`. Run the strict release check with the same origin and base. The gate rejects mismatched metadata or an `https://arabiform.example` fallback. M32 acceptance requires entry JavaScript below 268,000 raw bytes and 83,500 gzip bytes. The release verifier enforces the stricter limits of 258,000 raw bytes and 80,500 gzip bytes per route.
 
 | Public URL | `SITE_URL` | `VITE_BASE` |
 | --- | --- | --- |
@@ -313,7 +323,7 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 
 تنشئ أداة ArabiForm قوالب AcroForm قابلة لإعادة الاستخدام، وتملأ النماذج التفاعلية من جدول CSV أو Excel (`.xlsx`)، وتجمع عدة نماذج في ملف PDF قابل للطباعة لكل شخص. ويمكنك مقارنة دفعات التصدير لطباعة الملفات المتغيّرة، واستخراج قيم الحقول المحفوظة، والتحقّق من ملفات PDF المستلمة أو نص رمز QR بالرجوع إلى بيانات الحيازة المدعومة. تُعالَج الملفات على جهازك سواء استخدمت واجهة المتصفح أو الطرفية.
 
-يُتاح التطبيق عبر [عنوانه على GitHub Pages](https://otiapois.github.io/arabiform/) بعد نجاح عملية النشر.
+افتح واجهة العمل على [GitHub Pages](https://otiapois.github.io/arabiform/).
 
 ### تعبئة أول ملف PDF
 
@@ -370,7 +380,7 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 
 ### مقارنة القوالب
 
-1. من `/` أو `/ar/pdf-mail-merge`، افتح «مقارنة القوالب». اختر قالبَي AcroForm القابلَين للتعبئة، القديم والجديد. يمكنك إضافة ملف إعدادات الربط القديم بصيغة JSON من الإصدار 1 إلى 15، أو اختيار «جرّب تحديث القالب الاصطناعي (2026 → 2027)» للتجربة بملفات خيالية.
+1. من `/` أو `/ar/pdf-mail-merge`، افتح «مقارنة القوالب». اختر قالبَي AcroForm القابلَين للتعبئة، القديم والجديد. يمكنك إضافة ملف إعدادات الربط القديم بصيغة JSON من الإصدار 1 إلى 16، أو اختيار «جرّب تحديث القالب الاصطناعي (2026 → 2027)» للتجربة بملفات خيالية.
 2. راجع الحقول المضافة والمحذوفة، وتغيّرات الأنواع والخيارات وعرض كل عنصر وارتفاعه بالنقاط، وتغيّرات الحدّ الأقصى لعدد المحارف (`/MaxLen`). قد يحدّ صغر مساحة الحقل أو انخفاض حدّ المحارف من القيم التي يمكن تعبئتها. حدّد بديلًا متوافقًا لكل حقل يتطلّب إعادة الربط. قبل الترحيل، عالج الحقول البديلة المفقودة أو المتعارضة والخيارات التي لم تعد متاحة للقواعد الشرطية.
 3. نزّل «تقرير الترحيل» بصيغة CSV أو JSON لحفظ التغييرات ونتائج فحص الترحيل وبصمتَي القالبين الأصليين. بعد التحقّق من مراجع الإعدادات، اختر «نزّل الإعداد المسبق المُرحّل» لحفظ نسخة منه. اختر «افتح القالب الجديد والإعداد المُرحّل في وضع تعبئة ملفات PDF» لفحص القالب الجديد مع جدول البيانات الحالي إذا سبق تحميله.
 
@@ -464,6 +474,14 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 في دليلَي تعبئة PDF على `/ar/pdf-mail-merge` و`/arabic-pdf-form-filler` يمكنك التبديل بين عرض تُقصّ فيه أجزاء من الحروف وعرض يضبط موضعها بحسب حدود الحروف وعلامات التشكيل في المثال الاصطناعي `بَنِي يَمَن / سَلْمَى بِنْت يَاسِين`. تحقّق من نصّك في معاينة PDF.
 
 راجع [واجهة العمل بالعربية مع عينة اصطناعية](docs/reports/screenshots/m3/desktop-m3-ar-rtl-filenames.png) و[سيناريو العرض بالعربية والإنجليزية](docs/launch/demo-walkthrough.md).
+
+#### مسارات الأرشيف وأسماء الملفات
+
+في «تعبئة ملفات PDF»، فعّل «استخدم مسارات مخصّصة للأرشيف» ضمن إعدادات الإخراج. استخدم نمط مجلدات نسبيًا مثل `{{Department}}/{{Date}}` ونمط اسم ملف مثل `{{ID}}_{{Name}}.pdf` للحصول على مسار مثل `Riyadh/2026-11-29/00123_نور.pdf`. اكتب عناوين الأعمدة كما تظهر في الجدول، واستخدم أربعة مستويات من المجلدات على الأكثر. اترك نمط المجلدات فارغًا لحفظ الملفات في جذر الأرشيف. اختر «بلا تجميع» لاستخدام المسارات المخصّصة. لتنزيل ملفات طباعة مدمجة منفصلة لكل مجموعة، استخدم التجميع حسب عمود.
+
+- يحافظ وضع «احتفظ بالأحرف العربية» (`preserve-arabic`) على العربية ومحارف Unicode المسموح بها بعد تطبيعها بصيغة NFC. يحوّل وضع «استخدم أحرف ASCII فقط» (`ascii-safe`) الحروف العربية إلى مقابلات لاتينية ويحصر الأسماء في محارف ASCII المسموح بها. تبقى الأصفار البادئة في المعرّفات النصية مثل `00123`.
+- راجع أول خمسة مسارات مقرّرة داخل ZIP وعدد المسارات التي عُدّلت قبل التصدير. تُنقَّح المحارف غير الصالحة والأسماء المحجوزة. عند تطابق المسارات بعد تجاهل حالة الحروف، تضاف لاحقات مثل `_02` و`_03`. لا يتجاوز المسار الكامل 180 وحدة ترميز UTF-16، بما فيها الامتداد `.pdf`.
+- يحفظ الإصدار 16 من إعدادات الربط خيارات المسارات، وتظلّ قواعد التسمية والتجميع الأصلية سارية عند تحميل الإصدارات 1 إلى 15. عند تفعيل الأداة، يسجّل تقرير الفحص بصيغة JSON وبيان الحيازة الحقلين `plannedArchivePaths` و`pathSanitizations`. [قواعد المسارات وحقول البيان](docs/subsystems/pdf-engine.md#archive-path-planning)
 
 #### ربط جدول بحث
 
@@ -564,9 +582,11 @@ npm run arabiform-cli -- --mode studio --template certificate-bilingual --out-di
 
 في `preflight` أو `fill` أو `packet`، استخدم `--lookup-table <csv-or-xlsx>` مع `--join-primary-key <header>` و`--join-lookup-key <header>`. استخدم `--lookup-sheet <name>` لاختيار ورقة البحث الظاهرة باسمها الحرفي. يسمح `--allow-unmatched-lookup` بإبقاء قيم البحث المفقودة فارغة مع تسجيل عددها في التقرير. عند منع الربط بسبب مفاتيح مكرّرة أو غير مطابقة، تخرج الأداة بالرمز `2` قبل كتابة ملفات PDF أو ZIP. [الأوامر وحقول بيان الحيازة](docs/subsystems/cli-automation.md#lookup-table-walkthrough--تجربة-ربط-جدول-البحث)
 
+في `preflight` أو `fill` أو `packet`، استخدم `--folder-pattern '{{Department}}/{{Date}}'` و`--filename-mode preserve-arabic` أو `--filename-mode ascii-safe`. يؤدي نمط غير صالح مثل `../{{Department}}` إلى الخروج بالرمز `2` دون كتابة أي ملف. [أوامر مسارات الأرشيف](docs/subsystems/cli-automation.md#archive-path-walkthrough--تجربة-مسارات-الأرشيف)
+
 ### التحقق محليًا
 
-بعد تثبيت الحزم، يمكن تنفيذ الاختبارات بالملفات الاصطناعية المرفقة دون اتصال بالإنترنت. يشغّل `npm run test:fuzz` حالات مولّدة يمكن تكرارها، تشمل قراءة الجداول وتصميم الحقول وتعبئة النماذج والاستخراج منها، إلى جانب اتجاه النص والخطوط وتخطيط الطباعة والأختام وبصمات الملفات وحالات الإدخال والإخفاق في الطرفية. يتطلّب قبول M31 اجتياز 65,000 حالة على الأقل دون استبعاد حالات أو توقّف الاختبار، بما فيها حالات دليل التعبئة وإعادة قراءة نموذج CSV وضبط مسار النشر. يقارن PyMuPDF مخرجات العينات بتكبير 4 أضعاف. افحص ملفًا تجريبيًا بقوالبك وبرنامج عرض PDF والطابعة قبل طباعة الدفعة. [شروط قبول M31](docs/tasks/M31-zero-friction-ux-slimdown-and-pages.md)
+بعد تثبيت الحزم، يمكن تنفيذ الاختبارات بالملفات الاصطناعية المرفقة دون اتصال بالإنترنت. يشغّل `npm run test:fuzz` حالات قابلة للتكرار لقراءة الجداول وتعبئة النماذج واستخراج قيمها، وفحص مسارات الأرشيف والخطوط وتخطيط الطباعة والأختام وبصمات الملفات والطرفية. يتطلّب قبول M32 اجتياز 68,000 حالة على الأقل دون استبعاد أي حالة أو انهيار الاختبار. يقارن PyMuPDF مخرجات العينات بتكبير 4 أضعاف. افحص ملفًا تجريبيًا بقوالبك وبرنامج عرض PDF والطابعة قبل طباعة الدفعة.
 
 استخدم [أوامر التحقق المحلية](#run-and-verify-locally) مع Node.js 24 وPython 3.13. يتطلب `npm run test:e2e` تثبيت Microsoft Edge. على Windows، احتفظ بملفات العمل والملفات المؤقتة وذاكرات التخزين المؤقت على القرص `D:`.
 
@@ -584,4 +604,4 @@ npm run build && npm run verify:release -- --strict-origin "$SITE_URL"
 
 في مستودع `otiapois/arabiform`، اختر **GitHub Actions** ضمن **Settings → Pages → Source**. يبني سير العمل الموقع ويفحصه عند الدفع إلى `main` أو التشغيل اليدوي من `main`، ثم ينشر `dist/` عبر بيئة `github-pages`. مسار واجهة العمل العربية هو `/arabiform/ar/pdf-mail-merge/`. [إعداد GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
 
-أبقِ `VITE_BASE` مضبوطًا عند تشغيل `npm run preview` لعرض النسخة المبنية على مسارها. تتضمّن صفحات المسار الفرعي سياسة أمان المحتوى في HTML. تطبّق Cloudflare Pages والمعاينة المحلية ترويسات HTTP الإضافية من `_headers`. يمكنك ضبط ترويسات مكافئة على أي استضافة أخرى تدعمها. يجب أن يقلّ حجم JavaScript الذي تحمّله كل صفحة عند فتحها عن 258,000 بايت قبل الضغط وعن 80,500 بايت بعد ضغط gzip. [أوامر بناء الإصدار في PowerShell وPOSIX](docs/launch/cloudflare-pages-7day-launch.md#strict-origin-build)
+أبقِ `VITE_BASE` مضبوطًا عند تشغيل `npm run preview` لعرض النسخة المبنية على مسارها. تتضمّن صفحات المسار الفرعي سياسة أمان المحتوى في HTML. تطبّق Cloudflare Pages والمعاينة المحلية ترويسات HTTP الإضافية من `_headers`. يمكنك ضبط ترويسات مكافئة على أي استضافة أخرى تدعمها. يتطلّب قبول M32 أن يقلّ حجم JavaScript الأوّلي عن 268,000 بايت قبل الضغط و83,500 بايت بعد ضغط gzip. يطبّق فحص الإصدار حدَّين أشدّ لكل صفحة، هما 258,000 بايت و80,500 بايت على التوالي. [أوامر بناء الإصدار في PowerShell وPOSIX](docs/launch/cloudflare-pages-7day-launch.md#strict-origin-build)
