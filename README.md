@@ -4,7 +4,16 @@
 
 ArabiForm creates reusable AcroForm templates, fills interactive PDFs from CSV or Excel (`.xlsx`), and combines multiple forms into a printable PDF for each person. It also compares batch exports for selective reprinting, extracts saved field values, checks delivered PDFs or QR text against supported custody manifests, and consolidates batch custody ledgers. The browser workbench and the local CLI process files on your device.
 
-This manual covers the local v3.5.0 source checkout. Open the published workbench in your browser. [GitHub Pages](https://otiapois.github.io/arabiform/)
+This manual covers the local v3.6.0 source checkout. [Open the hosted demo on GitHub Pages](https://otiapois.github.io/arabiform/)
+
+Use these landing page links after v3.6.0 is published.
+
+| | English | العربية |
+| --- | --- | --- |
+| Batch PDF filling | [Arabic PDF Form Filler](https://otiapois.github.io/arabiform/arabic-pdf-form-filler/) | [تعبئة نماذج PDF بالعربية](https://otiapois.github.io/arabiform/ar/pdf-mail-merge/) |
+| Mixed-direction text and print checks | [Arabic PDF BiDi Preflight](https://otiapois.github.io/arabiform/arabic-pdf-bidi-preflight/) | [فحص النص العربي والطباعة](https://otiapois.github.io/arabiform/ar/arabic-pdf-bidi-preflight/) |
+
+Free provides the local workbench. The commercial configuration leads with the One-Time Batch Pack among the paid options and defines optional Pro and a custom bilingual Arabic PDF template service. Checkout and contact destinations are unset by default. [Commercial and SEO contract](docs/subsystems/commercial-and-seo.md#commercial-configuration)
 
 ## Fill your first PDF
 
@@ -241,6 +250,8 @@ If the bundled fonts cannot draw a filename, the printed page shows a placeholde
 
 Green means the current checks found no issues, Yellow flags review items, and Red flags serious findings to resolve before handoff. These lights guide review. Fill separately enforces PDF intake and row readiness. Confirm the required trim and bleed with your print shop and proof the finished file there, including artwork coverage past the trim line and color settings.
 
+The v3.6.0 headless helper can prepare a shareable before-and-after BiDi and print summary as offline HTML or JSON. Use the workbench steps above for the existing Pre-Flight Audit downloads. [Diagnostic summary contract](docs/subsystems/commercial-and-seo.md#diagnostic-summary-exports)
+
 [Print and text checks](docs/subsystems/pdf-engine.md#dual-preflight-inspector) · [Offline command and audit](docs/subsystems/cli-automation.md#dual-preflight-walkthrough)
 
 ### Data validation
@@ -318,21 +329,23 @@ The committed synthetic PDFs, CSV, and workbook support offline testing after in
 
 For a local run, use `npm run dev`. Use `npm run preview` after a build to serve the production headers at `http://127.0.0.1:4173`. Run `npm run test:e2e` with Microsoft Edge installed. The Edge suite is separate from the CI checks above and uses the installed browser.
 
-The seeded fuzz tests cover roster parsing, worksheet selection, field design, form filling and extraction, mixed-direction text, archive paths, fonts, print layout, stamps, custody hashes and consolidation, CLI input and failure paths, and statement grouping, money and pagination. M35 acceptance requires at least 75,000 accepted deterministic cases with zero discards or crashes. The 4× PyMuPDF checks compare rendered fixture output. Inspect a test export with your own data, PDF viewer and printer before printing a batch.
+The seeded fuzz tests cover roster parsing, worksheet selection, field design, form filling and extraction, mixed-direction text, archive paths, fonts, print layout, stamps, custody hashes and consolidation, CLI input and failure paths, and statement grouping, money and pagination. A2 acceptance requires at least 75,000 accepted deterministic cases with zero discards or crashes. The 4× PyMuPDF checks compare rendered fixture output. Inspect a test export with your own data, PDF viewer and printer before printing a batch.
 
 For Windows development, keep the checkout, worktrees, dependencies, and Python environment on `D:`. Direct npm and pip caches to `D:\cache\arabiform\npm` and `D:\cache\arabiform\pip` with their `--cache` and `--cache-dir` flags. Point the local session’s `TEMP` and `TMP` to an existing `D:` directory. If you need a Playwright browser cache, set `PLAYWRIGHT_BROWSERS_PATH=D:\cache\ms-playwright`.
 
 ## Static build
 
-`npm run build` writes five static routes to `dist/` along with local assets, a sitemap, `robots.txt`, Cloudflare Pages `_headers` and `_redirects`, and license notices. Cloudflare Pages and local production preview redirect `/ar` and `/ar/` to `/ar/pdf-mail-merge`.
+`npm run build` writes seven static routes to `dist/` along with local assets, a sitemap, `robots.txt`, Cloudflare Pages `_headers` and `_redirects`, and license notices. Cloudflare Pages and local production preview redirect `/ar` and `/ar/` to `/ar/pdf-mail-merge`.
 
 - `/`
 - `/arabic-pdf-form-filler`
 - `/ar/pdf-mail-merge`
+- `/arabic-pdf-bidi-preflight`
+- `/ar/arabic-pdf-bidi-preflight`
 - `/preserve-leading-zeros-pdf`
 - `/privacy-and-proof`
 
-Set `SITE_URL` to the public HTTPS origin (scheme and host only) and `VITE_BASE` to the path where `dist/` will be served. The default base is `/`. Run the strict release check with the same origin and base. The gate rejects mismatched metadata or an `https://arabiform.example` fallback. The release verifier requires entry JavaScript below 258,000 raw bytes and 80,500 gzip bytes per route.
+Set `SITE_URL` to the public HTTPS origin (scheme and host only) and `VITE_BASE` to the path where `dist/` will be served. The default base is `/`. Run the strict release check with the same origin and base. The gate rejects mismatched metadata or an `https://arabiform.example` fallback. Each route's entry JavaScript must stay below 248,000 raw bytes and below 78,000 gzip bytes for each build base. PDF, HarfBuzz, and QR JavaScript load locally when an action needs them. Each page has its own canonical. Both landing pairs link back to each other as `en` and `ar`, with English as `x-default`. [Commercial and SEO contract](docs/subsystems/commercial-and-seo.md)
 
 | Public URL | `SITE_URL` | `VITE_BASE` |
 | --- | --- | --- |
@@ -348,7 +361,7 @@ In the `otiapois/arabiform` repository, set **Settings → Pages → Source** to
 
 Keep `VITE_BASE` set for `npm run preview` to serve the bundle at its configured mount. Subpath pages declare a content security policy in their HTML. Cloudflare Pages and local preview apply the additional HTTP response-header protections from `_headers`. Configure equivalent response headers on any other host that supports them. [PowerShell and POSIX release commands](docs/launch/cloudflare-pages-7day-launch.md#strict-origin-build)
 
-See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md), [bilingual changelog](CHANGELOG.md), [project instructions](AGENTS.md), [subsystems](docs/subsystems/README.md), [code standards](docs/code-standards.md), [lessons](LESSONS.md), [v3.5.0 milestone brief](docs/tasks/M35-cross-batch-signed-archive-ledger-exporter.md), and [earlier milestone briefs](docs/tasks/). [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md), [bilingual changelog](CHANGELOG.md), [project instructions](AGENTS.md), [subsystems](docs/subsystems/README.md), [code standards](docs/code-standards.md), [lessons](LESSONS.md), [v3.6.0 A2 brief](docs/tasks/A2-arabiform-seo-slimdown-monetization.md), and [earlier milestone briefs](docs/tasks/). [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## العربية
 
@@ -356,7 +369,16 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 
 تنشئ أداة ArabiForm قوالب AcroForm قابلة لإعادة الاستخدام، وتملأ النماذج التفاعلية من جدول CSV أو Excel (`.xlsx`)، وتجمع عدة نماذج في ملف PDF قابل للطباعة لكل شخص. ويمكنك مقارنة دفعات التصدير لطباعة الملفات المتغيّرة، واستخراج قيم الحقول المحفوظة، والتحقّق من ملفات PDF المستلمة أو نص رمز QR بالرجوع إلى بيانات الحيازة المدعومة، ودمج بيانات حيازة عدّة دفعات. تُعالَج الملفات على جهازك سواء استخدمت واجهة المتصفح أو الطرفية.
 
-يشرح هذا الدليل النسخة المحلية من الشفرة المصدرية بالإصدار v3.5.0. يمكنك فتح واجهة العمل المنشورة من متصفّحك. [GitHub Pages](https://otiapois.github.io/arabiform/)
+يشرح هذا الدليل الشفرة المصدرية المحلية للإصدار v3.6.0. [افتح النسخة التجريبية المستضافة على GitHub Pages](https://otiapois.github.io/arabiform/)
+
+يمكن فتح الروابط التالية عند نشر الإصدار v3.6.0.
+
+| | العربية | English |
+| --- | --- | --- |
+| تعبئة النماذج على دفعات | [تعبئة نماذج PDF بالعربية](https://otiapois.github.io/arabiform/ar/pdf-mail-merge/) | [Arabic PDF Form Filler](https://otiapois.github.io/arabiform/arabic-pdf-form-filler/) |
+| فحص اتجاه النص والطباعة | [فحص النص العربي والطباعة](https://otiapois.github.io/arabiform/ar/arabic-pdf-bidi-preflight/) | [Arabic PDF BiDi Preflight](https://otiapois.github.io/arabiform/arabic-pdf-bidi-preflight/) |
+
+تتيح الخطة المجانية استخدام واجهة العمل محليًا. تتصدّر حزمة الدفعة لمرة واحدة (One-Time Batch Pack) الخيارات المدفوعة، إلى جانب Pro الاختيارية وخدمة إعداد قالب PDF عربي ثنائي اللغة حسب الطلب. روابط الدفع والتواصل وبياناته غير معيّنة في الإعدادات الافتراضية. [تفاصيل الإعدادات التجارية](docs/subsystems/commercial-and-seo.md#commercial-configuration)
 
 ### تعبئة أول ملف PDF
 
@@ -593,6 +615,8 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 
 يشير الأخضر إلى أن الفحص الحالي لم يجد مشكلات، والأصفر إلى ملاحظات تستدعي المراجعة، والأحمر إلى مشكلات مهمة تُعالَج قبل التسليم. ترشدك الألوان في المراجعة، وتظلّ شروط قبول PDF وجاهزية الصفوف جزءًا من عملية التعبئة. اتفق مع المطبعة على مقاس القص وامتداد الطباعة. افحص الألوان وتغطية التصميم خارج خط القص في نسخة مطبوعة من الملف النهائي.
 
+تتيح دالة مستقلة عن الواجهة في الإصدار v3.6.0 إعداد ملخّص قابل للمشاركة لفحص اتجاه النص والطباعة قبل التعديل وبعده بصيغة HTML تعمل دون اتصال أو بصيغة JSON. لتنزيل تقرير الفحص من واجهة العمل، اتّبع الخطوات أعلاه. [عقد تصدير الملخّص](docs/subsystems/commercial-and-seo.md#diagnostic-summary-exports)
+
 [تفاصيل فحص الطباعة والنص](docs/subsystems/pdf-engine.md#dual-preflight-inspector) · [أمر الفحص دون اتصال والتقرير](docs/subsystems/cli-automation.md#dual-preflight-walkthrough)
 
 #### التحقق من بيانات الجدول
@@ -652,13 +676,13 @@ npm run arabiform-cli -- --mode studio --template certificate-bilingual --out-di
 
 ### التحقق محليًا
 
-بعد تثبيت الحزم، يمكن تنفيذ الاختبارات بالملفات الاصطناعية المرفقة دون اتصال بالإنترنت. يشغّل `npm run test:fuzz` حالات قابلة للتكرار تشمل قراءة الجداول وتعبئة النماذج واستخراج قيمها، وفحص مسارات الأرشيف والخطوط والطباعة والأختام وبصمات الملفات والطرفية، ودمج بيانات الحيازة، وتجميع بنود الكشوف وحساب المبالغ وتوزيع البنود على الصفحات. يتطلّب قبول M35 اجتياز 75,000 حالة على الأقل دون استبعاد أي حالة أو انهيار الاختبار. يقارن PyMuPDF مخرجات العينات بتكبير 4 أضعاف. افحص ملفًا تجريبيًا ببياناتك وبرنامج عرض PDF والطابعة قبل طباعة الدفعة.
+بعد تثبيت الحزم، يمكن تنفيذ الاختبارات بالملفات الاصطناعية المرفقة دون اتصال بالإنترنت. يشغّل `npm run test:fuzz` حالات قابلة للتكرار تشمل قراءة الجداول وتعبئة النماذج واستخراج قيمها، وفحص مسارات الأرشيف والخطوط والطباعة والأختام وبصمات الملفات والطرفية، ودمج بيانات الحيازة، وتجميع بنود الكشوف وحساب المبالغ وتوزيع البنود على الصفحات. يتطلّب قبول A2 اجتياز 75,000 حالة على الأقل دون استبعاد أي حالة أو انهيار الاختبار. يقارن PyMuPDF مخرجات العينات بتكبير 4 أضعاف. افحص ملفًا تجريبيًا ببياناتك وبرنامج عرض PDF والطابعة قبل طباعة الدفعة.
 
 استخدم [أوامر التحقق المحلية](#run-and-verify-locally) مع Node.js 24 وPython 3.13. يتطلب `npm run test:e2e` تثبيت Microsoft Edge. على Windows، احتفظ بملفات العمل والملفات المؤقتة وذاكرات التخزين المؤقت على القرص `D:`.
 
 ### بناء الموقع ونشره
 
-تُحفَظ صفحات الموقع الثابتة الخمس وأصولها وخريطة الموقع وتراخيص الحزم في `dist/`. اضبط `SITE_URL` على عنوان HTTPS للموقع (البروتوكول واسم المضيف فقط)، و`VITE_BASE` على المسار الذي ستنشر فيه محتويات `dist/`. المسار الافتراضي هو `/`. شغّل فحص الإصدار الصارم بالعنوان والمسار نفسيهما.
+تُحفَظ صفحات الموقع الثابتة السبع وأصولها وخريطة الموقع وتراخيص الحزم في `dist/`. لكل صفحة رابط أساسي خاص بها. تربط صفحتا تعبئة النماذج وصفحتا فحص النص والطباعة بين النسختين العربية والإنجليزية في كل زوج، وتُستخدَم الإنجليزية للإحالة `x-default`. اضبط `SITE_URL` على عنوان HTTPS للموقع (البروتوكول واسم المضيف فقط)، و`VITE_BASE` على المسار الذي ستنشر فيه محتويات `dist/`. المسار الافتراضي هو `/`. شغّل فحص الإصدار الصارم بالعنوان والمسار نفسيهما.
 
 - للنشر على GitHub Pages، اضبط `SITE_URL=https://otiapois.github.io` و`VITE_BASE=/arabiform/`.
 - للنشر على `https://www.smartbiocreator.top/tools/arabiform/`، اضبط `SITE_URL=https://www.smartbiocreator.top` و`VITE_BASE=/tools/arabiform/`.
@@ -670,4 +694,4 @@ npm run build && npm run verify:release -- --strict-origin "$SITE_URL"
 
 في مستودع `otiapois/arabiform`، اختر **GitHub Actions** ضمن **Settings → Pages → Source**. يبني سير العمل الموقع ويفحصه عند الدفع إلى `main` أو التشغيل اليدوي من `main`، ثم ينشر `dist/` عبر بيئة `github-pages`. مسار واجهة العمل العربية هو `/arabiform/ar/pdf-mail-merge/`. [إعداد GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
 
-أبقِ `VITE_BASE` مضبوطًا عند تشغيل `npm run preview` لعرض النسخة المبنية على مسارها. تتضمّن صفحات المسار الفرعي سياسة أمان المحتوى في HTML. تطبّق Cloudflare Pages والمعاينة المحلية ترويسات HTTP الإضافية من `_headers`. يمكنك ضبط ترويسات مكافئة على أي استضافة أخرى تدعمها. يشترط فحص الإصدار أن يقلّ حجم JavaScript الأوّلي لكل صفحة عن 258,000 بايت قبل الضغط و80,500 بايت بعد ضغط gzip. [أوامر بناء الإصدار في PowerShell وPOSIX](docs/launch/cloudflare-pages-7day-launch.md#strict-origin-build)
+أبقِ `VITE_BASE` مضبوطًا عند تشغيل `npm run preview` لعرض النسخة المبنية على مسارها. تتضمّن صفحات المسار الفرعي سياسة أمان المحتوى في HTML. تطبّق Cloudflare Pages والمعاينة المحلية ترويسات HTTP الإضافية من `_headers`. يمكنك ضبط ترويسات مكافئة على أي استضافة أخرى تدعمها. يشترط فحص الإصدار أن يقلّ حجم JavaScript الأوّلي لكل صفحة ولكل مسار نشر عن 248,000 بايت قبل الضغط وعن 78,000 بايت بعد ضغط gzip. تُحمَّل شفرات PDF وHarfBuzz ورموز QR محليًا عند الحاجة إليها. [أوامر بناء الإصدار في PowerShell وPOSIX](docs/launch/cloudflare-pages-7day-launch.md#strict-origin-build) · [عقد الإعدادات التجارية وتهيئة محركات البحث](docs/subsystems/commercial-and-seo.md)

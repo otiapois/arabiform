@@ -4,7 +4,16 @@
 
 **ArabiForm** 是一款阿拉伯语及多语言 PDF 表单批处理工作台，也可通过离线命令行使用。你可以在本机创建可复用的 AcroForm 模板、用 CSV 或 Excel（`.xlsx`）批量填写 PDF、把多份表单合并成每人一份可打印文档、对比批次并重印有变化的文件、提取 PDF 中已保存的数据、核对交接清单中的 PDF 字节或二维码记录，以及合并多批交接清单。浏览器和命令行都在本机处理文件。
 
-本手册对应本地 v3.5.0 源码。已发布的工作台可从 GitHub Pages 打开。 [GitHub Pages 工作台](https://otiapois.github.io/arabiform/)
+本手册对应本地 v3.6.0 源码。[打开 GitHub Pages 托管演示](https://otiapois.github.io/arabiform/)
+
+v3.6.0 发布后可使用下列页面链接。
+
+| | English | العربية |
+| --- | --- | --- |
+| 批量填充 PDF | [Arabic PDF Form Filler](https://otiapois.github.io/arabiform/arabic-pdf-form-filler/) | [تعبئة نماذج PDF بالعربية](https://otiapois.github.io/arabiform/ar/pdf-mail-merge/) |
+| 混排与印前检查 | [Arabic PDF BiDi Preflight](https://otiapois.github.io/arabiform/arabic-pdf-bidi-preflight/) | [فحص النص العربي والطباعة](https://otiapois.github.io/arabiform/ar/arabic-pdf-bidi-preflight/) |
+
+Free 提供本地工作台。商业配置将一次性批处理包（One-Time Batch Pack）放在付费选项首位，另设可选 Pro 和定制英阿双语 PDF 模板服务。默认未配置付款和联系方式。[商业配置说明](docs/subsystems/commercial-and-seo.md#commercial-configuration)
 
 ---
 
@@ -135,6 +144,8 @@
 4. 查看发现项时，数据保持原样。选择 **Fix All Safe Issues** 才会应用支持的方向修复，并显示改动的单元格数量。原有数字、金额、前导零和 SKU 字符照原样保留。复核剩余问题后，可选 **Download Pre-Flight Audit (.json)** 或 **Download Pre-Flight Audit (.csv)** 下载报告。JSON 在安全清理后仍记录原始输入的 SHA-256。
 
 绿色表示本次检查未发现问题，黄色建议人工复核，红色表示有需要在交付前解决的严重问题。这些颜色用于辅助复核。是否能填充和导出，仍由 PDF 接收条件和行就绪检查决定。裁切和出血要求以印厂规格为准，请用最终文件打样，并核对版面是否铺满出血区及实际色彩。[印前与混排检查](docs/subsystems/pdf-engine.md#dual-preflight-inspector) · [离线命令与报告](docs/subsystems/cli-automation.md#dual-preflight-walkthrough)
+
+v3.6.0 提供独立于界面的导出函数，将混排与印前检查的处理前后摘要生成可分享的离线 HTML 或 JSON。工作台内的印前审计仍按上面的步骤下载。[摘要导出合同](docs/subsystems/commercial-and-seo.md#diagnostic-summary-exports)
 
 ### 表格数据校验与条件规则（Data validation & Conditional rules）
 
@@ -268,11 +279,11 @@ npm run verify:release
 npm run test:e2e
 ```
 
-本地开发用 `npm run dev`，生产构建用 `npm run preview` 预览。生成样本检查会逐字节核对仓库中的合成 PDF、CSV 和 Excel 样本。M35 验收要求至少通过 75,000 个可复现的种子用例，零丢弃、零崩溃。PyMuPDF 将样本输出放大到 4 倍核对像素。Windows 上将项目、依赖、临时目录和缓存放在 `D:`。正式批量打印前，用自己的数据、PDF 阅读器和打印机试打一份。 [样本说明](fixtures/README.md)
+本地开发用 `npm run dev`，生产构建用 `npm run preview` 预览。生成样本检查会逐字节核对仓库中的合成 PDF、CSV 和 Excel 样本。A2 验收要求至少通过 75,000 个可复现的种子用例，零丢弃、零崩溃。PyMuPDF 将样本输出放大到 4 倍核对像素。Windows 上将项目、依赖、临时目录和缓存放在 `D:`。正式批量打印前，用自己的数据、PDF 阅读器和打印机试打一份。 [样本说明](fixtures/README.md)
 
 ## 静态部署
 
-`npm run build` 将五条静态路由、站点地图、`robots.txt`、本地资源及许可文件写入 `dist/`。`SITE_URL` 填公开的 HTTPS 源，只包含协议和主机。`VITE_BASE` 填 `dist/` 的 URL 挂载路径，默认是 `/`。严格发布检查使用同一组值。发布校验要求各路由的入口 JavaScript 小于 258,000 原始字节和 80,500 gzip 字节。
+`npm run build` 将七条静态路由、站点地图、`robots.txt`、本地资源及许可文件写入 `dist/`。每条路由都有自己的 canonical。表单填充与混排印前两组页面各有英阿互相指向的 `hreflang`，`x-default` 指向各自的英文页。`SITE_URL` 填公开的 HTTPS 源，只包含协议和主机。`VITE_BASE` 填 `dist/` 的 URL 挂载路径，默认是 `/`。严格发布检查使用同一组值。每种挂载路径下，各路由的入口 JavaScript 必须小于 248,000 原始字节和 78,000 gzip 字节。PDF、HarfBuzz 和 QR 相关 JavaScript 在操作需要时从本地加载。[七条路由与发布校验](docs/subsystems/commercial-and-seo.md#static-routes-and-metadata)
 
 | 公开地址 | `SITE_URL` | `VITE_BASE` |
 | --- | --- | --- |

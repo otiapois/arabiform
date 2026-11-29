@@ -1,11 +1,11 @@
-# ArabiForm v1.0.0 Cloudflare Pages release and seven-day validation
+# ArabiForm Cloudflare Pages release and seven-day validation
 
 Record the release commit and the preview and production origins when they are available. This checklist starts with the synthetic sample and uses manual feedback to assess whether people can finish a batch.
 
 ## Before deployment
 
-- [ ] Use Node 24 and Python 3.13. Run typecheck, unit tests, fixture byte checks, the 4× PyMuPDF sweep and at least 20,000 seeded fuzz cases with zero discards and zero crashes on the release commit. Run the full desktop and mobile Microsoft Edge suite, including selected downloads and keyboard navigation on the five routes. [Local verification commands](../../README.md#run-and-verify-locally)
-- [ ] Build with the intended public HTTPS origin and run the strict-origin check below. It verifies exactly five static HTML routes, unique titles and descriptions, canonical URLs and JSON-LD, sitemap and robots metadata, the Arabic `lang="ar" dir="rtl"`, and the absence of named forms. Record the largest initial JavaScript size. Each route's entry must stay below 258,000 raw bytes and below 80,500 gzip bytes.
+- [ ] Use Node 24 and Python 3.13. Run typecheck, unit tests, fixture byte checks, the 4× PyMuPDF sweep and at least 75,000 seeded fuzz cases with zero discards and zero crashes on the release commit. Run the full desktop and mobile Microsoft Edge suite, including selected downloads, keyboard navigation, and the English and Arabic preflight sample links. [Local verification commands](../../README.md#run-and-verify-locally)
+- [ ] Build with the intended public HTTPS origin and mount, and run the strict-origin check below. It verifies exactly seven static routes, unique titles and descriptions, self-canonicals, the two reciprocal `hreflang` pairs, JSON-LD, sitemap and robots metadata, Arabic root `lang="ar" dir="rtl"`, and zero named forms. Record the largest initial JavaScript size for that mount. Each route's entry must stay below 248,000 raw bytes and below 78,000 gzip bytes. Check that idle routes request zero PDF, HarfBuzz, and QR JavaScript. [Release contract](../subsystems/commercial-and-seo.md#static-routes-and-metadata)
 - [ ] Check the `/*` rule in `dist/_headers` for `Content-Security-Policy` with `connect-src 'none'`, `worker-src 'self'` and `form-action 'none'`, plus `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`. Confirm local font assets, the PDF.js worker, the batch worker, synthetic assets and license notices are in the build. [Cloudflare Pages headers](https://developers.cloudflare.com/pages/configuration/headers/)
 
 ## Strict-origin build
@@ -48,16 +48,16 @@ Keep the site as static Pages assets. `_headers` applies to static responses, so
 
 ## Hosted acceptance
 
-1. Fetch all five routes by their direct URLs on the preview and again on the production origin after an authorized release. Follow any redirect and check that the final `200` response has the correct page title and expected CSP. Check the final path and canonical separately. Pages can serve the root page for a missing route, so status alone is insufficient. Check the headers on worker scripts as well. [Cloudflare Pages route matching](https://developers.cloudflare.com/pages/configuration/serving-pages/)
+1. Fetch all seven routes by their direct URLs on the preview and again on the production origin after an authorized release. Follow any redirect and check that the final `200` response has the correct page title and expected CSP. Check the final path and canonical separately. Pages can serve the root page for a missing route, so status alone is insufficient. Check the headers on worker scripts as well. [Cloudflare Pages route matching](https://developers.cloudflare.com/pages/configuration/serving-pages/)
 
    ```sh
-   origin='https://forms.example.org' # Replace with the deployed origin.
-   for route in / /arabic-pdf-form-filler /ar/pdf-mail-merge /preserve-leading-zeros-pdf /privacy-and-proof
+   site='https://forms.example.org' # Use the deployed URL with any mount and trim its final slash.
+   for route in / /arabic-pdf-form-filler /ar/pdf-mail-merge /arabic-pdf-bidi-preflight /ar/arabic-pdf-bidi-preflight /preserve-leading-zeros-pdf /privacy-and-proof
    do
-     curl -fsSL -D - -o /dev/null -w 'Final URL: %{url_effective}\n' "$origin$route" || exit 1
+     curl -fsSL -D - -o /dev/null -w 'Final URL: %{url_effective}\n' "$site$route" || exit 1
    done
-   curl -fsS "$origin/sitemap.xml"
-   curl -fsS "$origin/robots.txt"
+   curl -fsS "$site/sitemap.xml"
+   curl -fsS "$site/robots.txt"
    ```
 
 2. Confirm sitemap entries and the `robots.txt` sitemap link point to `SITE_URL` and that the sitemap lists only those routes. For Preview, check `X-Robots-Tag: noindex`; for public Production, check that this preview directive is absent. [Preview indexing behavior](https://developers.cloudflare.com/pages/configuration/preview-deployments/)
@@ -65,7 +65,7 @@ Keep the site as static Pages assets. `_headers` applies to static responses, so
 4. Use the two-page M4 synthetic form and a fictitious roster. Map text, checkbox, dropdown and radio fields. Try the exact Arabic dropdown label and an export value where it differs. Enter an invalid dropdown value on a second-page field, select the flagged row, and confirm the preview opens that page and highlights the field. Use the **Page N** button and choose a valid alternative in the inline editor. Confirm the row is Ready and the selected value appears in the preview.
 5. Export the corrected batch three ways. The default ZIP should contain one editable PDF per ready row, with mapped selections and the original values and appearances of unmapped controls. Switch on **Flatten individual PDFs in ZIP (lock fields for print/mobile sharing)** to check that the separate files preserve the visible selections and contain zero interactive form widgets. Check page order in the merged printable PDF. Export and import a local JSON preset with flattening enabled, then import a legacy version 1 preset and confirm that ZIP is editable again. [Export and preset instructions](../../README.md)
 6. Use a roster with at least two ready rows and one flagged row. Select two ready rows with known original roster numbers. Check **Selected only (2)**, then download the ZIP, merged PDF with a cover, CSV and JSON audits, and custody manifest. Compare the ZIP members, cover index and page ranges, audit row numbers, and receipt row numbers with the selected rows. Recompute SHA-256 from the extracted PDFs and the merged file and compare their full hashes to the receipt. Clear the selection and confirm the download controls are disabled. Select **Use all ready** and confirm that the audit includes the flagged row again. [Export instructions](../../README.md)
-7. From each of the five routes, open **Shortcuts (?)** by button and by keyboard. Tab through the dialog, close it with `Escape`, and check focus returns to its source. Check visible focus, localized control labels and status announcements. Confirm that `/` focuses the search when a queue is present, and that the up and down arrows navigate matching queue rows. Repeat the desktop and mobile checks in the release browser.
+7. From each BiDi preflight landing page, follow the synthetic stress sample link and check that the corresponding language workbench opens the pre-export check and loads the sample. On the five workbench routes, open **Shortcuts (?)** by button and by keyboard. Tab through the dialog, close it with `Escape`, and check focus returns to its source. Check visible focus, localized control labels and status announcements. Confirm that `/` focuses the search when a queue is present, and that the up and down arrows navigate matching queue rows. Repeat the desktop and mobile checks in the release browser.
 8. Test one custom font that covers the sample and one that lacks required glyphs. Open the flattened copy in the viewer or sharing app recipients will use and print one test page on the intended print path. Record device, app, version and result for any iOS, macOS Preview, WhatsApp or print check. `Print-locked` describes the removal of interactive form controls. The resulting file remains an ordinary PDF that can be modified with PDF-editing tools. Report results only for combinations tested. If a required check fails, hold the release or roll back to the previous accepted production deployment if available. Retest before releasing the fix. [Cloudflare Pages rollbacks](https://developers.cloudflare.com/pages/configuration/rollbacks/)
 
 9. With a single-page template and fictitious source data, map the same `00123` to two text fields. Set **Digits** to **٠١٢٣** in one and **0123** in the other. Check both field values in the editable ZIP and check the rendered text using new line height and padding settings. Add a bilingual approval seal, inspect it in the live preview and in print outputs including 2-up, then choose an overlapping corner and check the print export is blocked. Save the v10 preset and reopen it in the workbench, then run a local `fill --preset` with the same inputs. [Text formatting and seal instructions](../../README.md#fill-pdfs) · [Local CLI guide](../subsystems/cli-automation.md)
@@ -84,4 +84,4 @@ Start when an approved URL is available. The suggested target is three completed
 | 6 | Ask prior testers whether they have a specific upcoming batch and what they currently do to prepare it. Record concrete requests, a repeat attempt if observed, and any differences between intended and actual use. |
 | 7 | Review attempted and completed sessions, workflow coverage, repeat intent, and open blockers. Continue a small trial once the hosted and correctness checks pass and the session target is met. Extend testing when evidence is thin. Pause on a reproducible privacy leak, wrong PDF value or incorrect print output until verified fixed. |
 
-Use counts from observed sessions and descriptions of the tested configurations in any public updates. Keep validation outside the runtime and keep the existing five routes during the trial.
+Use counts from observed sessions and descriptions of the tested configurations in any public updates. Keep validation outside the runtime and use the seven A2 routes during the trial.
