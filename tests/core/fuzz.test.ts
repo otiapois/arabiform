@@ -1946,7 +1946,7 @@ describe('seeded filename plans and mixed-direction choices', () => {
       font: fc.constantFrom('bundled', 'naskh-with-digits', 'naskh-with-latin', 'sans-with-arabic'),
     });
     const checkedFonts = new Set<string>();
-    await verify(fc.asyncProperty(variants, async ({ arabic, id, leftToRightFirst, useLabel, padding, font }) => {
+    const checkVariant = async ({ arabic, id, leftToRightFirst, useLabel, padding, font }: ReturnType<typeof variants.generate>['value']) => {
       const digits = String(id).padStart(5, '0');
       const leftToRight = font === 'naskh-with-digits' ? digits : `Clinic (#${digits})`;
       const display = leftToRightFirst ? `${leftToRight} ${arabic}` : `${arabic} ${leftToRight}`;
@@ -1985,11 +1985,17 @@ describe('seeded filename plans and mixed-direction choices', () => {
       expect(keys.map(String)).toEqual([expect.stringMatching(/^\/ArabiFormCustom-/)]);
       const descriptor = faces.lookup(keys[0]!, PDFDict).lookup(key('DescendantFonts'), PDFArray)
         .lookup(0, PDFDict).lookup(key('FontDescriptor'), PDFDict);
-      const subset = descriptor.lookup(key('FontFile2'));
-      if (!(subset instanceof PDFRawStream)) throw new Error('Missing embedded custom TrueType subset');
-      expect(decodePDFRawStream(subset).decode().length).toBeLessThan(customFont.length);
-    }), 240);
+      const embedded = descriptor.lookup(key('FontFile2'));
+      if (!(embedded instanceof PDFRawStream)) throw new Error('Missing embedded custom TrueType font');
+      const program = decodePDFRawStream(embedded).decode();
+      // Fontkit's subset cannot replay this Noto face's marked runs in
+      // HarfBuzz. The fallback must embed the exact original program.
+      if (/[\u064b-\u065f]/u.test(display)) expect(Buffer.compare(program, customFont)).toBe(0);
+      else expect(program.length).toBeLessThan(customFont.length);
+    };
+    await verify(fc.asyncProperty(variants, checkVariant), 240);
     expect(checkedFonts).toEqual(new Set(['bundled', 'naskh-with-digits', 'naskh-with-latin', 'sans-with-arabic']));
+    await checkVariant({ arabic: 'عيادة', id: 123, leftToRightFirst: false, useLabel: false, padding: '', font: 'naskh-with-digits' });
   }, 180_000);
 });
 
