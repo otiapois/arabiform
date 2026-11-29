@@ -266,3 +266,7 @@ M20 的碰撞提示隐藏了带章画布，缓存中仍有上一帧的章。M25 
 ### 在手机首屏实测已填 PDF 的可见范围（M31）
 
 第一次在 390 × 844 的 Edge 视口测量时，英文预览标题的底边位于 970 px，阿语标题位于 898 px，两者都需要下滚。调整布局后，先在未滚动的空白工作台量六个目标和选文件控件，再载入真实示例，回到 `scrollY = 0`，取已渲染画布、预览容器和视口三者的交集。这样能分别回答「新用户能否找到入口」和「填完后能看见多少页面」。**Seen: 1**（M31 的两种语言计一次）。[原始坐标](test-results/m31-evidence/worker-web/mobile-initial-geometry.log) · [浏览器测量](tests/e2e/m31-guided.spec.ts) · [冻结版首屏与截图](docs/reports/M31-verification.md)
+
+### 用实际解压文件核对归档路径与原始行（M32）
+
+M2 写 ZIP 时曾接受 Windows 保留名，三条冲突记录改从实际下载包核对最终名称。M16 中另一个分组的首份文件在队列中被误标为重名，复验时把队列中的文件名与 ZIP 内的完整路径逐行对照。M32 同一批名单在保留阿语和 ASCII 模式下各导出可编辑、压平与组包 ZIP。逐个检查 24 份实际解压文件后，确认同一目录的第二份 `00123` 带 `_02`，另一组大小写相近的目录也独立编号。每份文件的长度与 SHA-256 都与相应清单一致。**Seen: 3**（M2、M16、M32 各计一次）。[M2 导出回归](docs/reports/M2-verification.md) · [M16 分组回归](tests/e2e/m16-grouped-designer.spec.ts) · [M32 命令行实物核对](test-results/m32-evidence/qa-main/cli-native/receipt.json)
