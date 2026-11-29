@@ -10,6 +10,7 @@ import type { useWorkbench } from './useWorkbench';
 import { DEFAULT_FILENAME, sampleWorkflows } from './workbench-defaults';
 import type { DesignSession, UtilityMode } from './UtilityModes';
 
+const ArchivePathStudio = lazy(() => import('./ArchivePathStudio'));
 const DeferredFillView = lazy(() => import('./DeferredFillView'));
 const LocalCliCommand = lazy(() => import('./LocalCliCommand'));
 const LookupJoinDrawer = lazy(() => import('./LookupJoinDrawer'));
@@ -61,6 +62,7 @@ export function App({ language, heading, summary, details }: AppProps) {
   const [shortcutTrigger, setShortcutTrigger] = useState<HTMLElement>();
   const [characterKeys, setCharacterKeys] = useState(true);
   const [cliOpen, setCliOpen] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [lookupOpen, setLookupOpen] = useState(false);
   const [validationOpen, setValidationOpen] = useState(false);
@@ -133,7 +135,7 @@ export function App({ language, heading, summary, details }: AppProps) {
   const subset = desk?.exportScope.exportScope === 'selected-subset';
   const exportCount = desk?.exportCount ?? 0;
   const emptySubset = subset && exportCount === 0;
-  const zipEligible = Boolean(desk && exportCount && !desk.groupingBlocked && !(desk.flattenZip && desk.printSettingsBlocked));
+  const zipEligible = Boolean(desk && exportCount && !desk.groupingBlocked && !desk.archivePathBlocked && !(desk.flattenZip && desk.printSettingsBlocked));
   const pdfEligible = Boolean(desk && exportCount && !desk.printSettingsBlocked);
   const custodyLabel = arabic
     ? <>نزّل بيان سلسلة الحيازة <bdi dir="ltr">(.json)</bdi></>
@@ -383,6 +385,16 @@ export function App({ language, heading, summary, details }: AppProps) {
                         <LocalCliCommand desk={desk} arabic={arabic} />
                       </Suspense>}
                     </details>
+                    <details className="print-options" data-testid="archive-path-studio" onToggle={(event) => {
+                      const open = event.currentTarget.open;
+                      setArchiveOpen(open);
+                      if (open) setStarted(true);
+                    }}>
+                      <summary>{arabic ? 'معاينة مسارات الأرشيف وأسماء الملفات' : 'Archive Path & Filename Preview'}</summary>
+                      {archiveOpen && <Suspense fallback={<p className="quiet" role="status">{labels.loading}</p>}>
+                        {desk ? <ArchivePathStudio desk={desk} arabic={arabic} /> : <p className="quiet" role="status">{labels.loading}</p>}
+                      </Suspense>}
+                    </details>
                   </div>
                 </section>
               </div>
@@ -419,6 +431,9 @@ export function App({ language, heading, summary, details }: AppProps) {
                   : <p data-testid="export-counts">{labels.exportWait}</p>}
               </header>
               <div className="panel-body export-actions">
+                {desk?.archivePathBlocked && desk.archivePathProblem !== 'loading' && <p className="alert" role="status">
+                  {arabic ? 'يُستأنف التنزيل بعد تصحيح إعدادات مسار الأرشيف.' : 'Check the archive path settings to enable downloads.'}
+                </p>}
                 {!subset && <p role="status" className="tag tag-pass" data-testid="export-scope">{fillLabel(labels.exportAll, { count: exportCount })}</p>}
                 {desk && (subset || desk.checkedWorker || (desk.grouping && desk.results)) &&
                   <Suspense><DeferredFillView view="ExportDetails" desk={desk} language={language} /></Suspense>}
@@ -431,9 +446,9 @@ export function App({ language, heading, summary, details }: AppProps) {
                   {desk?.grouping && <Suspense><DeferredFillView view="SplitDownload" desk={desk} arabic={arabic} /></Suspense>}
                 </div>
                 <div className="actions audit-actions" role="group" aria-label={labels.audit}>
-                  <button type="button" className="button secondary" disabled={!desk?.results || emptySubset || desk.exporting || desk.groupingBlocked}
+                  <button type="button" className="button secondary" disabled={!desk?.results || emptySubset || desk.exporting || desk.groupingBlocked || desk.archivePathBlocked}
                     onClick={() => desk?.download('csv')}>{arabic ? <span>{labels.auditCsv} <bdi dir="ltr">(CSV)</bdi></span> : labels.auditCsv}</button>
-                  <button type="button" className="button secondary" disabled={!desk?.results || emptySubset || desk.exporting || desk.groupingBlocked}
+                  <button type="button" className="button secondary" disabled={!desk?.results || emptySubset || desk.exporting || desk.groupingBlocked || desk.archivePathBlocked}
                     onClick={() => desk?.download('json')}>{arabic ? <span>{labels.auditJson} <bdi dir="ltr">(JSON)</bdi></span> : labels.auditJson}</button>
                 </div>
                 <div className="custody-controls">

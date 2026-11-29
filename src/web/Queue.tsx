@@ -153,8 +153,10 @@ export default function Queue({ desk, language, characterKeys }: QueueProps) {
   const batchSize = useMemo(() => desk.results && suggestBatchFontSize(
     desk.results.filter(({ schemaDiagnostics }) => !schemaDiagnostics?.length), desk.minFontSize),
     [desk.results, desk.minFontSize]);
+  const archivePaths = desk.output.archivePaths;
   const searchIndex = useMemo(() => desk.rows.map(({ values }, i) =>
-    searchable([desk.filenamePlans[i]!.filename, ...Object.values(values)].join('\0'))), [desk.rows, desk.filenamePlans]);
+    searchable([archivePaths?.rows[i]?.zipPath ?? desk.filenamePlans[i]!.filename, ...Object.values(values)].join('\0'))),
+  [desk.rows, desk.filenamePlans, archivePaths]);
   const matches = useMemo(() => {
     const query = searchable(search.trim());
     const rowNumber = Number(query.match(/^(?:(?:row|الصف)\s+|#)?([0-9]+)$/u)?.[1]);
@@ -286,7 +288,7 @@ export default function Queue({ desk, language, characterKeys }: QueueProps) {
                     </div>
                   </th>
                   <td>
-                    <Filename name={filenamePlan.filename} />
+                    <Filename name={archivePaths?.rows[index]?.zipPath ?? filenamePlan.filename} />
                     {adjustmentReason && (
                       <details className="filename-adjustment">
                         <summary className="tag" data-testid="filename-adjusted" title={adjustmentReason}>{copy.filenameAdjusted}</summary>
@@ -340,7 +342,7 @@ export default function Queue({ desk, language, characterKeys }: QueueProps) {
           <div className="row-editor-head">
             <div className="row-summary">
               <h3>{fillLabel(fieldLabels.selected, { row: desk.selected + 1 })}</h3>
-              <Filename name={desk.filenamePlans[desk.selected]!.filename} />
+              <Filename name={archivePaths?.rows[desk.selected]?.zipPath ?? desk.filenamePlans[desk.selected]!.filename} />
               {result?.status === 'pass' && desk.hasMapping && <p>{copy.cleanRow}</p>}
               {desk.checking && <p>{copy.unresolved}</p>}
             </div>

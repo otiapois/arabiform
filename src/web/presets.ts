@@ -1,4 +1,5 @@
 import { validateMappingPreset, type FontMode, type MappingPreset } from '../core/draft/mapping-preset';
+import type { ArchivePathSettings } from '../core/archive/path-planner';
 import type { AlignOverride } from '../core/pdf/alignment';
 import type { ApprovalSealSettings } from '../core/pdf/approval-seal-settings';
 import type { Imposition } from '../core/pdf/exports';
@@ -36,7 +37,8 @@ export function restorePresetSettings(preset: MappingPreset) {
     minFontSize: preset.minFontSize,
     font: preset.font,
     flattenZip: preset.version !== 1 && preset.flattenZip,
-    colorMode: preset.version === 15 ? preset.colorMode : 'color' as const,
+    colorMode: 'colorMode' in preset ? preset.colorMode : 'color' as const,
+    archivePathSettings: 'archivePathSettings' in preset ? preset.archivePathSettings : undefined,
     group: 'groupByColumn' in preset ? preset.groupByColumn : null,
     includeCover: 'includeCoverSheet' in preset && preset.includeCoverSheet,
     watermark: 'watermark' in preset ? preset.watermark : DEFAULT_WATERMARK,
@@ -61,13 +63,18 @@ export function makeDraftSettings(
   fourUp?: FourUpOptions,
   schemaRules: RosterSchemaRule[] = [],
   colorMode: ColorMode = 'color',
+  archivePathSettings?: ArchivePathSettings,
 ): Exclude<MappingPreset, { version: 1 | 2 | 3 }> {
   const settings = { mapping, filenamePattern, minFontSize, font, flattenZip, includeCoverSheet, alignOverrides };
   const print = { ...settings, watermark: watermark ?? { kind: 'none' as const }, virtualMappings, qrStamp, coverLanguage, imposition,
     groupByColumn, fieldTypography };
   const reusableSeal = approvalSeal && 'version' in approvalSeal;
-  if (colorMode === 'monochrome-print' || reusableSeal || imposition === '4-up' || fourUp || schemaRules.length) {
+  if (archivePathSettings || colorMode === 'monochrome-print' || reusableSeal || imposition === '4-up' || fourUp || schemaRules.length) {
     const grid = { conditionalRules, fourUpOrder: 'sequential' as const, centerCutGuides: false, ...fourUp };
+    if (archivePathSettings) {
+      if (groupByColumn !== null) throw new Error('archive-path-grouping-conflict');
+      return { version: 16, ...print, ...grid, groupByColumn: null, approvalSeal, schemaRules, colorMode, archivePathSettings };
+    }
     if (colorMode === 'monochrome-print') return { version: 15, ...print, ...grid, approvalSeal, schemaRules, colorMode };
     if (reusableSeal) return { version: 14, ...print, ...grid, approvalSeal, schemaRules };
     return schemaRules.length ? { version: 13, ...print, ...grid, approvalSeal, schemaRules }
@@ -100,13 +107,14 @@ export function makeMappingPreset(
   fourUp?: FourUpOptions,
   schemaRules: RosterSchemaRule[] = [],
   colorMode: ColorMode = 'color',
+  archivePathSettings?: ArchivePathSettings,
 ): MappingPreset {
   if ((watermark && watermark.kind !== 'none') || Object.keys(alignOverrides).length
     || Object.keys(virtualMappings).length || hasVirtualFilenameToken(filenamePattern) || qrStamp.placement !== 'none'
     || coverLanguage !== 'auto' || imposition !== '1-up' || fourUp || groupByColumn !== null || approvalSeal || Object.keys(fieldTypography).length || conditionalRules.length || schemaRules.length
-    || colorMode === 'monochrome-print') {
+    || colorMode === 'monochrome-print' || archivePathSettings) {
     return makeDraftSettings(mapping, filenamePattern, minFontSize, font, flattenZip, includeCoverSheet, alignOverrides,
-      watermark, virtualMappings, qrStamp, coverLanguage, imposition, groupByColumn, fieldTypography, approvalSeal, conditionalRules, fourUp, schemaRules, colorMode);
+      watermark, virtualMappings, qrStamp, coverLanguage, imposition, groupByColumn, fieldTypography, approvalSeal, conditionalRules, fourUp, schemaRules, colorMode, archivePathSettings);
   }
   const settings = { mapping, filenamePattern, minFontSize, font };
   if (includeCoverSheet) return { version: 3, ...settings, flattenZip, includeCoverSheet };

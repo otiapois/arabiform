@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { archivePathReport, planArchivePaths } from '../../src/core/archive/path-planner';
 import { planGroupedOutput } from '../../src/core/export/grouping';
 import { buildDownload, type MergedPrintCache } from '../../src/web/batch-exports';
 import type { OutputSettings } from '../../src/web/useBatch';
@@ -27,6 +28,21 @@ function worker() {
 }
 
 describe('preparing browser-local print downloads', () => {
+  it('forwards the authoritative archive plan and retains the worker receipt for the original selected rows', async () => {
+    const client = worker();
+    const archivePaths = planArchivePaths(source.rows, 'Record-{{ID}}.pdf', {
+      folderPattern: 'deliveries/[[@TODAY_ISO]]', filenameMode: 'preserve-arabic',
+    }, source);
+    const scope = { exportScope: 'selected-subset' as const, selectedRowNumbers: [2, 3] };
+    const receipt = archivePathReport(archivePaths, scope.selectedRowNumbers);
+    client.zip.mockResolvedValue({ bytes: new Uint8Array(), entries: [], ...receipt });
+    const settings: OutputSettings = { ...output, filenamePlans: archivePaths.rows, archivePaths, flattenZip: false };
+    const download = await buildDownload('zip', client, onProgress, source, [], settings, scope, isCurrent);
+    expect(client.zip).toHaveBeenCalledExactlyOnceWith(archivePaths.rows.map(({ filename }) => filename), onProgress,
+      false, undefined, [2, 3], undefined, undefined, undefined, undefined, archivePaths);
+    expect(download?.digests).toMatchObject(receipt);
+  });
+
   it('resolves selected effective values at their original row positions for both print paths', async () => {
     const client = worker();
     const subset = { exportScope: 'selected-subset' as const, selectedRowNumbers: [2, 3] };

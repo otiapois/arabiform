@@ -6,6 +6,7 @@ const en = {
   setup: 'Run this from your local ArabiForm checkout with the npm bundled with Node.js. Replace the example PDF, roster, and output paths.',
   preset: 'Choose the PDF and roster and use Export mapping preset. Update the JSON path if needed and export a fresh preset after changing settings.',
   blocked: 'Resolve the current worksheet, grouping, mapping, or print settings before using this command.',
+  archiveBlocked: 'Resolve the archive path settings before exporting a preset for this command.',
   scope: 'The command checks the entire source roster and writes PDFs only if all rows pass. Apply any browser edits to your source roster first.',
   tabOnly: 'Custom fonts and source fingerprints on the cover are tab settings. The mapping preset does not carry them to the CLI.',
   date: 'For a future run, update or remove the date to control date-based values.',
@@ -22,6 +23,7 @@ const ar: typeof en = {
   setup: 'شغّل الأمر من مجلد مشروع ArabiForm على جهازك باستخدام npm المرفق مع Node.js، واستبدل مسارات القالب والجدول ومجلد النتائج.',
   preset: 'اختر ملف PDF والجدول ثم اضغط «صدّر إعدادات الربط». عدّل مسار ملف JSON عند الحاجة، وصدّر ملف إعدادات جديدًا بعد كل تغيير.',
   blocked: 'صحّح ورقة العمل أو التجميع أو ربط الحقول أو إعدادات الطباعة قبل تشغيل هذا الأمر.',
+  archiveBlocked: 'صحّح إعدادات مسار الأرشيف قبل تصدير إعدادات الربط لهذا الأمر.',
   scope: 'يفحص الأمر جميع صفوف الجدول الأصلي، ويُنشئ ملفات PDF فقط إذا اجتازت جميع الصفوف الفحص. طبّق تعديلات المتصفح على الجدول الأصلي أولًا.',
   tabOnly: 'تبقى الخطوط المخصصة وبصمات ملفات المصدر على الغلاف ضمن إعدادات علامة التبويب، ولا ينقلها ملف إعدادات الربط إلى سطر الأوامر.',
   date: 'في الدفعات المقبلة، غيّر التاريخ أو احذفه لتحديد كيفية حساب القيم المعتمدة على التاريخ.',
@@ -83,7 +85,7 @@ export default function LocalCliCommand({ desk, arabic }: { desk?: ReturnType<ty
         يستخدم الأمر الإنجليزية للغلاف عند اختيار «لغة واجهة التطبيق». اختر «العربية» أو «ثنائي اللغة» قبل تصدير إعدادات الربط.
       </p>}
       {(desk?.roster?.sheetError || desk?.groupingBlocked || desk?.printSettingsBlocked || desk?.virtualTemplateBlocked || desk?.conditionalSaveBlocked) && (
-        <p className="alert" role="status">{labels.blocked}</p>
+        <p className="alert" role="status">{desk.archivePathBlocked ? labels.archiveBlocked : labels.blocked}</p>
       )}
       {(sheetName || groupBy) && <p className="quiet">
         {sheetName && <span>{labels.sheet}{' '}<bdi dir="auto">{sheetName}</bdi></span>}

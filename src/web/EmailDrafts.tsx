@@ -73,15 +73,16 @@ export default function EmailDrafts({ desk, arabic }: { desk: ReturnType<typeof 
   const [column, setColumn] = useState('');
   const [subjectTemplate, setSubject] = useState('');
   const [bodyTemplate, setBody] = useState('');
-  const { checkedWorker, sheet, output, rows, roster, pattern, protectedColumns, exportScope: { selectedRowNumbers } } = desk;
+  const { checkedWorker, sheet, output, rows, roster, pattern, archivePathSettings, protectedColumns, exportScope: { selectedRowNumbers } } = desk;
   const recipientColumn = sheet?.headers.includes(column) ? column : '';
   const settings = useMemo<DispatchSettings>(() => ({ recipientColumn, subjectTemplate, bodyTemplate }),
     [recipientColumn, subjectTemplate, bodyTemplate]);
-  const outputBlocked = desk.groupingBlocked || (output.flattenZip && desk.printSettingsBlocked);
+  const outputBlocked = desk.groupingBlocked || desk.archivePathBlocked || (output.flattenZip && desk.printSettingsBlocked);
+  const folderPattern = archivePathSettings?.folderPattern;
   const job = useMemo(() => checkedWorker && roster && recipientColumn && selectedRowNumbers.length && !outputBlocked
     ? { worker: checkedWorker, rows, localDate: roster.localDate, output, settings, protectedColumns,
-      rowNumbers: selectedRowNumbers, pattern }
-    : undefined, [checkedWorker, roster, recipientColumn, selectedRowNumbers, outputBlocked, rows, output, settings, protectedColumns, pattern]);
+      rowNumbers: selectedRowNumbers, pattern, folderPattern }
+    : undefined, [checkedWorker, roster, recipientColumn, selectedRowNumbers, outputBlocked, rows, output, settings, protectedColumns, pattern, folderPattern]);
   const [done, setDone] = useState<{ job: NonNullable<typeof job>; outcome: Outcome }>();
   const current = useRef<typeof job>(undefined);
   const operation = useRef<symbol | undefined>(undefined);
@@ -104,17 +105,19 @@ export default function EmailDrafts({ desk, arabic }: { desk: ReturnType<typeof 
     setDone({ job, outcome: { status: 'building' } });
     try {
       const { worker, rows, output, localDate, protectedColumns } = job;
-      const { flattenZip, filenamePlans, watermark, rowSelection, qrStamp, grouping, approvalSeal, colorMode } = output;
+      const { flattenZip, filenamePlans, watermark, rowSelection, qrStamp, grouping, approvalSeal, colorMode, archivePaths } = output;
       const qr = flattenZip ? await makeQrPrintRequest({ rows, localDate }, qrStamp, job.rowNumbers, isCurrent) : undefined;
       if (!isCurrent()) return;
       const values = rows.map((row) => row.values);
       const result = await worker.dispatch({
         settings: job.settings, rows: values, filenames: filenamePlans.map(({ filename }) => filename),
-        unsafeFilenameRows: unsafeDispatchFilenameRows(values, job.pattern, grouping?.groupByColumn),
+        unsafeFilenameRows: archivePaths ? unsafeDispatchFilenameRows(values, job.pattern, grouping?.groupByColumn, job.folderPattern)
+          : unsafeDispatchFilenameRows(values, job.pattern, grouping?.groupByColumn),
         protectedColumns: protectedColumns ? [...protectedColumns] : undefined,
         flattenZip, watermark: flattenZip ? watermark : undefined, rowSelection, qrStamp: qr, grouping,
         approvalSeal: flattenZip ? approvalSeal : undefined,
         ...(colorMode === 'monochrome-print' && { colorMode }),
+        ...(archivePaths && { archivePaths }),
       });
       if (!isCurrent()) return;
       if (result.status === 'blocked') setDone({ job, outcome: { status: 'blocked', issues: result.issues } });

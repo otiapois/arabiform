@@ -38,7 +38,7 @@ export async function buildDownload(
   onProgress: (progress: BatchProgress) => void,
   roster: Pick<BatchSettings, 'rows' | 'localDate' | 'schema'>,
   results: BatchRowResult[],
-  { filenamePlans, flattenZip, cover, watermark, rowSelection, qrStamp, approvalSeal, imposition, fourUp, grouping, colorMode }: OutputSettings,
+  { filenamePlans, flattenZip, cover, watermark, rowSelection, qrStamp, approvalSeal, imposition, fourUp, grouping, colorMode, archivePaths }: OutputSettings,
   scope: ExportScope,
   isCurrent: () => boolean,
   mergedCache?: MergedPrintCache,
@@ -51,6 +51,7 @@ export async function buildDownload(
       rowNumber: index + 1,
       filename: (grouping?.rows[index] ?? filenamePlans[index]!).filename,
       ...(grouping && { zipPath: grouping.rows[index]!.zipPath }),
+      ...(archivePaths && { zipPath: archivePaths.rows[index]!.zipPath, pathSanitizations: archivePaths.rows[index]!.pathSanitizations }),
       status: result.status,
       diagnostics: result.diagnostics,
       fontSizes: result.fontSizes,
@@ -80,7 +81,8 @@ export async function buildDownload(
     const filenames = filenamePlans.map(({ filename }) => filename);
     const zipArgs = [filenames, onProgress, flattenZip, flattenZip ? watermark : undefined, rowSelection, qrRequest] as const;
     const seal = flattenZip ? approvalSeal : undefined;
-    const { bytes, ...digests } = await (colorMode === 'monochrome-print' ? client.zip(...zipArgs, grouping, seal, colorMode)
+    const { bytes, ...digests } = await (archivePaths ? client.zip(...zipArgs, grouping, seal, colorMode === 'monochrome-print' ? colorMode : undefined, archivePaths)
+      : colorMode === 'monochrome-print' ? client.zip(...zipArgs, grouping, seal, colorMode)
       : seal ? client.zip(...zipArgs, grouping, seal) : grouping ? client.zip(...zipArgs, grouping) : client.zip(...zipArgs));
     return { data: bytes, filename: 'arabiform-clean.zip', mime: 'application/zip', digests };
   }

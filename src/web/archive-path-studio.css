@@ -1,0 +1,15 @@
+.archive-path-controls, .archive-path-preview { display: grid; gap: .48rem; min-inline-size: 0; }
+.archive-path-controls { margin-block-start: .55rem; }
+.archive-path-controls input[type="text"] { font-family: var(--mono); }
+.archive-token-chips .button { min-inline-size: 0; min-block-size: 2.25rem; font-family: var(--mono); overflow-wrap: anywhere; }
+.archive-path-preview {
+  padding: .55rem;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: .38rem;
+}
+.archive-path-warning { color: var(--amber); font-size: .83rem; font-weight: 650; }
+.archive-path-list { list-style: none; margin: 0; padding: 0; min-inline-size: 0; }
+.archive-path-list li { padding-block: .31rem; border-block-start: 1px solid var(--line); }
+.archive-path-list .filename-stem { text-align: left; }
