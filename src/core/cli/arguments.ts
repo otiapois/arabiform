@@ -1,4 +1,5 @@
 import { isImposition, type Imposition } from '../pdf/imposition-settings';
+import { isArchiveFilenameMode, type ArchivePathSettings } from '../archive/path-settings';
 import { STUDIO_TEMPLATE_IDS, type StudioTemplateId } from '../studio/templates';
 import { DEFAULT_WATERMARK_ANGLE, DEFAULT_WATERMARK_OPACITY, validateWatermarkSettings } from '../pdf/watermark-settings';
 import type { CustodyVariant } from '../audit/custody';
@@ -8,7 +9,8 @@ import { SEAL_PRESET_IDS, type SealPresetId } from '../pdf/seal-presets';
 import type { LookupJoinOptions, LookupRosterInput } from '../roster/lookup-join';
 
 type LookupFile = Omit<LookupRosterInput, 'bytes'> & LookupJoinOptions;
-type BatchFiles = { template: string; roster: string; outDir: string; preset?: string; sheet?: string; groupBy?: string; date?: string; lookup?: LookupFile };
+type BatchFiles = { template: string; roster: string; outDir: string; preset?: string; sheet?: string; groupBy?: string; date?: string; lookup?: LookupFile;
+  archivePathSettings?: Partial<ArchivePathSettings> };
 export type BatchCommandLine = { files: BatchFiles; maskPolicies?: Readonly<Record<string, MaskPolicy>> } & (
   | { mode: 'preflight' }
   | { mode: 'fill'; strict: boolean; imposition?: Imposition; cover: boolean; watermark?: string; qr: boolean;
@@ -16,7 +18,8 @@ export type BatchCommandLine = { files: BatchFiles; maskPolicies?: Readonly<Reco
 export type CliCommand =
   | { mode: 'help' }
   | BatchCommandLine
-  | { mode: 'packet'; templates: string[]; roster: string; outDir: string; mappings?: string; sheet?: string; groupBy?: string; cover: boolean; monochromePrint?: true; lookup?: LookupFile }
+  | { mode: 'packet'; templates: string[]; roster: string; outDir: string; mappings?: string; sheet?: string; groupBy?: string; cover: boolean;
+    monochromePrint?: true; lookup?: LookupFile; archivePathSettings?: ArchivePathSettings }
   | { mode: 'extract'; outDir: string; source: { inDir: string } | { paths: string[] } }
   | { mode: 'verify'; manifest: string; source: { qrPayload: string } | { paths: string[]; variant?: CustodyVariant } }
   | { mode: 'studio'; template: StudioTemplateId; outDir: string }
@@ -34,6 +37,7 @@ export const CLI_USAGE = [
   '  --sheet-base64url and --group-by-base64url accept unpadded UTF-8 base64url instead of the literal name.',
   'npm run arabiform-cli -- --mode packet --template <pdf> --template <pdf> [--template <pdf> ...] --roster <csv|xlsx> --out-dir <dir>',
   '  [--mappings <json>] [--sheet <name>] [--group-by <header>] [--cover]',
+  '  preflight, fill and packet: [--folder-pattern <relative template>] [--filename-mode preserve-arabic|ascii-safe]',
   '  Packet mappings are an ordered JSON array of field-to-header objects or null for auto-mapping.',
   '  preflight, fill and packet: [--lookup-table <csv|xlsx> --join-primary-key <header> --join-lookup-key <header> [--lookup-sheet <name>] [--allow-unmatched-lookup]]',
   'npm run arabiform-cli -- --mode studio --template <id> --out-dir <dir>',
@@ -65,12 +69,13 @@ export function isSafeLocalPath(path: string): boolean {
 }
 
 const lookupFlags = ['lookup-table', 'lookup-sheet', 'join-primary-key', 'join-lookup-key', 'allow-unmatched-lookup'];
-const batchFlags = ['template', 'roster', 'out-dir', 'preset', 'sheet', 'sheet-base64url', 'group-by', 'group-by-base64url', 'date', 'redact-field', ...lookupFlags];
+const archiveFlags = ['folder-pattern', 'filename-mode'];
+const batchFlags = ['template', 'roster', 'out-dir', 'preset', 'sheet', 'sheet-base64url', 'group-by', 'group-by-base64url', 'date', 'redact-field', ...archiveFlags, ...lookupFlags];
 const flagsByMode = {
   preflight: batchFlags,
   fill: [...batchFlags, 'strict', 'imposition', 'cover', 'watermark', 'qr', 'print-certificate', 'seal-preset', 'monochrome-print',
     'dispatch-eml', 'dispatch-cc', 'dispatch-subject', 'dispatch-body'],
-  packet: ['template', 'roster', 'out-dir', 'mappings', 'sheet', 'sheet-base64url', 'group-by', 'group-by-base64url', 'cover', 'monochrome-print', ...lookupFlags],
+  packet: ['template', 'roster', 'out-dir', 'mappings', 'sheet', 'sheet-base64url', 'group-by', 'group-by-base64url', 'cover', 'monochrome-print', ...archiveFlags, ...lookupFlags],
   extract: ['in-dir', 'out-dir'],
   verify: ['manifest', 'qr-payload', 'variant'],
   studio: ['template', 'out-dir'],
@@ -121,7 +126,7 @@ export function parseCliArgs(args: readonly string[]): CliCommand {
         values.set(flag, '');
       } else {
         const value = args[++index];
-        const emptyTemplate = value === '' && (flag === 'dispatch-subject' || flag === 'dispatch-body');
+        const emptyTemplate = value === '' && (flag === 'dispatch-subject' || flag === 'dispatch-body' || flag === 'folder-pattern');
         if (value === undefined || !emptyTemplate && (!value || value.startsWith('--'))) throw new CliUsageError('Missing value for ' + arg + '.');
         if (flag === 'template') templates.push(value);
         if (flag === 'redact-field') {
@@ -209,6 +214,14 @@ export function parseCliArgs(args: readonly string[]): CliCommand {
   const sheet = nameOption(values.get('sheet'), values.get('sheet-base64url'), 'sheet');
   if (sheet !== undefined && !/\.xlsx$/i.test(roster)) throw new CliUsageError('--sheet applies only to .xlsx rosters.');
   const groupBy = nameOption(values.get('group-by'), values.get('group-by-base64url'), 'group-by');
+  const folderPattern = values.get('folder-pattern');
+  const filenameMode = values.get('filename-mode');
+  if (filenameMode !== undefined && !isArchiveFilenameMode(filenameMode)) {
+    throw new CliUsageError('Expected preserve-arabic or ascii-safe for --filename-mode.');
+  }
+  const archivePathSettings = folderPattern !== undefined || filenameMode !== undefined ? {
+    ...(folderPattern !== undefined && { folderPattern }), ...(filenameMode !== undefined && { filenameMode }),
+  } : undefined;
   let lookup: LookupFile | undefined;
   if (lookupFlags.some((flag) => values.has(flag))) {
     const name = pathValue(required('lookup-table'), '--lookup-table', /\.(?:csv|xlsx)$/i);
@@ -223,6 +236,7 @@ export function parseCliArgs(args: readonly string[]): CliCommand {
     if (templates.length < 2 || templates.length > 4) throw new CliUsageError('Supply 2 to 4 ordered --template paths.');
     return { mode, templates: templates.map((path) => pathValue(path, '--template', /\.pdf$/i)),
       roster, outDir, mappings: optionalPath('mappings', /\.json$/i), sheet, groupBy, cover: values.has('cover'),
+      ...(archivePathSettings && { archivePathSettings: { folderPattern: folderPattern ?? '', filenameMode: filenameMode ?? 'preserve-arabic' } }),
       ...(values.has('monochrome-print') && { monochromePrint: true }), ...(lookup && { lookup }) };
   }
   const date = values.get('date');
@@ -233,7 +247,7 @@ export function parseCliArgs(args: readonly string[]): CliCommand {
     }
   }
   const files = { template: pathValue(template!, '--template', /\.pdf$/i), roster, outDir, preset: optionalPath('preset', /\.json$/i), sheet, groupBy, date,
-    ...(lookup && { lookup }) };
+    ...(lookup && { lookup }), ...(archivePathSettings && { archivePathSettings }) };
   const redaction = masks.size ? { maskPolicies: Object.fromEntries(masks) } : {};
   if (mode === 'preflight') return { mode, files, ...redaction };
   const imposition = values.get('imposition');

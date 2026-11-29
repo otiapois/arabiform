@@ -1,4 +1,6 @@
 import { PDFDocument } from 'pdf-lib';
+import { archivePathReport } from '../archive/path-contract';
+import { archiveFolderColumns } from '../archive/path-settings';
 import { sha256 } from '../audit/custody';
 import { planGroupedOutput, validateGroupingPlan } from '../export/grouping';
 import { PdfIntakeError, preflightRow, preparePacketFormPreflight } from '../pdf';
@@ -43,9 +45,22 @@ function planDocuments(sources: PacketManifest['sources']['templates'], cover: b
 }
 
 export async function preflightPacket(input: PacketInput, options: PacketRunOptions = {}): Promise<PacketPreflightResult> {
-  const { templates, groupByColumn, includeCover = false, fonts, colorMode, localDate = localVirtualDate(new Date()) } = input;
+  const { templates, groupByColumn, archivePathSettings, includeCover = false, fonts, colorMode, localDate = localVirtualDate(new Date()) } = input;
   const { signal, onProgress } = options;
   signal?.throwIfAborted();
+  let folderColumns: string[] = [];
+  if (archivePathSettings) {
+    if (groupByColumn !== undefined) return { status: 'blocked', issues: [
+      { code: 'archive-path-grouping-conflict', message: 'Choose archive path settings or a grouping column.' },
+    ] };
+    try {
+      folderColumns = archiveFolderColumns(archivePathSettings.folderPattern);
+    } catch {
+      return { status: 'blocked', issues: [
+        { code: 'invalid-archive-folder-pattern', message: 'Use a relative archive folder pattern with at most four folders.' },
+      ] };
+    }
+  }
   if (templates.length < 2 || templates.length > 4) {
     return { status: 'blocked', issues: [{ code: 'packet-template-count', message: 'Supply 2 to 4 ordered AcroForm templates.' }] };
   }
@@ -120,6 +135,9 @@ export async function preflightPacket(input: PacketInput, options: PacketRunOpti
   for (const columnName of new Set(physicalFilenameColumns(pattern))) {
     if (!headerSet.has(columnName)) setupIssues.push({ code: 'invalid-filename-column', columnName, message: 'Use an exact roster header in the filename pattern.' });
   }
+  if (folderColumns.some((column) => !headerSet.has(column))) setupIssues.push({
+    code: 'archive-unknown-folder-column', message: 'Use exact roster headers in the archive folder pattern.',
+  });
   const prepared = forms.map(({ mapping, form, ...entry }) => {
     const editableFields = new Set(form.fields.filter((field) => !field.readOnly &&
       (field.kind === 'text' || field.kind === 'checkbox' || field.choices?.length)).map(({ name }) => name));
@@ -148,7 +166,9 @@ export async function preflightPacket(input: PacketInput, options: PacketRunOpti
   }
   const grouping = groupByColumn === undefined ? undefined : planGroupedOutput(rows, groupByColumn, pattern, { localDate });
   if (grouping) validateGroupingPlan(grouping, rows.length);
-  const filenames = grouping?.rows ?? planFilenames(rows, pattern, { localDate });
+  const archivePaths = archivePathSettings && (await import('../archive/path-planner')).planArchivePaths(rows, pattern, archivePathSettings, { localDate });
+  const pathRows = archivePaths?.rows ?? grouping?.rows;
+  const filenames = pathRows ?? planFilenames(rows, pattern, { localDate });
   const checked: PacketRow[] = [];
   const readyRows: { row: RosterRow; rowNumber: number; filename: string; path: string }[] = [];
   const total = rows.length * prepared.length;
@@ -167,10 +187,11 @@ export async function preflightPacket(input: PacketInput, options: PacketRunOpti
       completed++;
     }
     const filename = filenames[index]!.filename;
-    const path = grouping?.rows[index]!.zipPath ?? filename;
+    const path = pathRows?.[index]!.zipPath ?? filename;
     const rowNumber = index + 1;
     if (!issues.length) readyRows.push({ row, rowNumber, filename, path });
-    checked.push({ rowNumber, filename, path, status: issues.length ? 'flagged' : 'ready', issues, sourceWarnings: row.warnings });
+    checked.push({ rowNumber, filename, path, status: issues.length ? 'flagged' : 'ready', issues, sourceWarnings: row.warnings,
+      ...(archivePaths && { pathSanitizations: archivePaths.rows[index]!.pathSanitizations }) });
     if (index === 0 || rowNumber % 25 === 0 || completed === total) {
       onProgress?.({ phase: 'preflight', completed, total });
       if (completed < total && (onProgress || signal)) await yieldToHost();
@@ -186,6 +207,7 @@ export async function preflightPacket(input: PacketInput, options: PacketRunOpti
   return {
     status: 'checked', rows: checked, ready: readyRows.length, flagged: checked.length - readyRows.length,
     ...(lookupJoin && { lookupJoin, lookupIssues }),
+    ...(archivePaths && archivePathReport(archivePaths)),
     async assemble({ onProgress, signal }: PacketRunOptions = {}) {
       signal?.throwIfAborted();
       if (!readyRows.length) throw new Error('empty-export');
@@ -206,7 +228,8 @@ export async function preflightPacket(input: PacketInput, options: PacketRunOpti
           }
           return packet.save({ updateFieldAppearances: false });
         },
-      })), progress, false, undefined, undefined, grouping && readyRows.map(({ path }) => path));
+      })), progress, false, undefined, undefined, pathRows && readyRows.map(({ path }) => path),
+        undefined, undefined, archivePaths ? 'archive' : undefined);
       signal?.throwIfAborted();
       const manifest: PacketManifest = {
         version: 1, kind: 'arabiform-packet-custody',
@@ -214,6 +237,7 @@ export async function preflightPacket(input: PacketInput, options: PacketRunOpti
         sources: { templates: forms.map(({ source }) => ({ ...source })), roster: { ...rosterSource }, ...(lookupTable && { lookupTable }) },
         ...(lookupJoin && { lookupJoin }),
         ...(groupByColumn !== undefined && { groupByColumn }),
+        ...(archivePaths && archivePathReport(archivePaths, readyRows.map(({ rowNumber }) => rowNumber))),
         outputs: zip.entries.map(({ bytes, sha256 }, index) => {
           const { rowNumber, filename, path } = readyRows[index]!;
           return { rowNumber, filename, path, bytes, sha256, pageCount, documents: documents.map((document) => ({ ...document })) };

@@ -23,13 +23,36 @@ export function filenameKey(filename: string): string {
   return filename.normalize('NFKC').toUpperCase().normalize('NFKC');
 }
 
-function reservedStem(stem: string) {
+export function reservedStem(stem: string) {
   return reserved.test(filenameKey(stem).split('.')[0]!.trimEnd());
+}
+
+export function isIllegalPathCharacter(character: string): boolean {
+  return illegal.test(character) || illegal.test(character.normalize('NFKC'));
+}
+
+export function filenameTokenMatches(pattern: string) {
+  return pattern.matchAll(allTokens);
+}
+
+export function filenameRowValues(row: Record<string, string> | RosterRow): Record<string, string> {
+  return Array.isArray(row.warnings) ? (row as RosterRow).values : row as Record<string, string>;
+}
+
+export function resolveFilenamePattern(pattern: string, values: Record<string, string>, rowNumber: number, context?: { localDate: string }): string {
+  return pattern.replace(allTokens, (token: string, physical: string | undefined, virtual: VirtualColumnId | undefined) => {
+    if (virtual) return context ? resolveVirtualColumn(virtual, rowNumber, context.localDate) : token;
+    return physical !== undefined && Object.hasOwn(values, physical) ? values[physical] ?? '' : '';
+  });
 }
 
 export function isSafePdfFilename(filename: string): boolean {
   if (!/\.pdf$/i.test(filename) || encoder.encode(filename).length > 255 || illegal.test(filename)) return false;
-  const stem = filename.slice(0, -4);
+  return isSafePathStem(filename.slice(0, -4));
+}
+
+export function isSafePathStem(stem: string): boolean {
+  if (illegal.test(stem)) return false;
   const comparable = filenameKey(stem);
   return !!comparable && !illegal.test(comparable) && !/^[.\s]|[.\s]$/u.test(comparable) && !reservedStem(comparable);
 }
@@ -45,14 +68,10 @@ export function planFilenames(
 ): FilenamePlan[] {
   const seen = new Set<string>();
   return rows.map((row, index) => {
-    const values = Array.isArray(row.warnings) ? (row as RosterRow).values : row as Record<string, string>;
-    const requested = pattern.replace(allTokens, (token: string, physical: string | undefined, virtual: VirtualColumnId | undefined) => {
-      if (virtual) return context ? resolveVirtualColumn(virtual, index + 1, context.localDate) : token;
-      return physical !== undefined && Object.hasOwn(values, physical) ? values[physical] ?? '' : '';
-    });
+    const requested = resolveFilenamePattern(pattern, filenameRowValues(row), index + 1, context);
     const trimmed = requested.trimEnd();
     const raw = trimmed.replace(/\.pdf$/i, '');
-    const characters = Array.from(raw, (character) => illegal.test(character) || illegal.test(character.normalize('NFKC')) ? '' : character);
+    const characters = Array.from(raw, (character) => isIllegalPathCharacter(character) ? '' : character);
     const stem = characters.join('').normalize('NFC').replace(/^[.\s-]+|[.\s-]+$/gu, '');
     let base = '';
     let length = 0;

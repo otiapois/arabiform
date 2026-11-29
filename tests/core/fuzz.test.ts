@@ -65,6 +65,7 @@ import { prepareRosterSchema } from '../../src/core/validation/roster-schema';
 import { proveQrMatrix } from './qr-proof';
 import { chromaticOperator, monochromeFixture, pageOperators, pdfOperators, textWidgetStream } from './m29-proof';
 import { lookupCsv, lookupWorkbook } from './m30-lookup-proof';
+import { archivePathProperty } from './m32-path-fuzz';
 
 const seed = 0x4a216d32;
 const encoder = new TextEncoder();
@@ -215,7 +216,13 @@ async function verify<T extends unknown[]>(property: IAsyncProperty<T>, numRuns:
 afterAll(() => {
   console.info(`fast-check seed ${seed}: ${acceptedCases} total accepted cases, ${discardedCases} discarded, ${failedProperties} failed properties.`);
   expect(discardedCases).toBe(0);
-  expect(acceptedCases).toBeGreaterThanOrEqual(65_796);
+  expect(acceptedCases).toBeGreaterThanOrEqual(68_296);
+});
+
+describe('seeded M32 archive filename and folder safety', () => {
+  it('checks 2,500 bilingual duplicate batches against the received-ZIP reader and independent path invariants', async () => {
+    await verify(archivePathProperty, 2_500);
+  }, 180_000);
 });
 
 describe('seeded M31 guided workflow, starter CSV and safe base paths', () => {

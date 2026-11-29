@@ -65,7 +65,8 @@ async function readPdfFiles(paths: readonly string[]) {
   const inputs = [];
   for (const path of paths) {
     const logicalPath = nativePath(path);
-    inputs.push({ filename: basename(logicalPath), parentFolder: basename(dirname(logicalPath)), bytes: await readLocal(path) });
+    inputs.push({ filename: basename(logicalPath), parentFolder: basename(dirname(logicalPath)),
+      logicalPath: logicalPath.split(sep).join('/'), bytes: await readLocal(path) });
   }
   return inputs;
 }
@@ -98,7 +99,7 @@ async function loadJob(command: Exclude<CliCommand, { mode: 'help' }>, date: str
       renameMapJson: renameMapBytes ? utf8.decode(renameMapBytes) : undefined } };
   }
   if (command.mode === 'packet') {
-    const { outDir, templates, roster, mappings, sheet, groupBy, cover, monochromePrint, lookup } = command;
+    const { outDir, templates, roster, mappings, sheet, groupBy, cover, monochromePrint, lookup, archivePathSettings } = command;
     nativePath(outDir);
     const [templateFiles, rosterBytes, fonts, mappingsBytes, lookupBytes] = await Promise.all([
       readPdfFiles(templates), readLocal(roster), loadFonts(), mappings && readLocal(mappings), lookup && readLocal(lookup.name),
@@ -108,6 +109,7 @@ async function loadJob(command: Exclude<CliCommand, { mode: 'help' }>, date: str
         roster: { name: basename(roster), bytes: rosterBytes, sheetName: sheet },
         ...(lookup && lookupBytes && { lookup: { ...lookup, name: basename(lookup.name), bytes: lookupBytes } }),
         fonts, groupByColumn: groupBy, includeCover: cover, localDate: date,
+        ...(archivePathSettings && { archivePathSettings }),
         ...(monochromePrint && { colorMode: 'monochrome-print' }) },
       mappingsJson: mappingsBytes ? new TextDecoder('utf-8', { fatal: true }).decode(mappingsBytes) : undefined,
     } };

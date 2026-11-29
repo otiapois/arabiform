@@ -1,4 +1,5 @@
 import { createCustodyManifest, hashCustodySources, sha256, type CustodySources } from '../audit/custody';
+import { archivePathReport, validateArchivePathPlan } from '../archive/path-contract';
 import { createCustodyQrRecords } from '../custody/records';
 import { validateGroupingPlan } from '../export/grouping';
 import type { preparePrintJobEstimator } from '../export/print-estimator';
@@ -84,6 +85,7 @@ export function createBatchProcessor() {
       const custody = await hashCustodySources(input.template, roster, sheetName, lookup);
       const checked = { ...preflight, custody, ...(custody.lookupJoin && { lookupJoin: custody.lookupJoin }) };
       retained = { input: { template: input.template, options: input.options, rows: renderRows,
+        archiveProtectedColumns: input.archiveProtectedColumns,
         localDate: input.localDate ?? localVirtualDate(new Date()) }, checked };
       return checked;
     }
@@ -127,6 +129,10 @@ export function createBatchProcessor() {
       throw new Error(individualZip ? 'batch-filename-count-mismatch' : 'cover-sheet-invalid-metadata');
     }
     const grouping = phase === 'merged' ? undefined : command.grouping;
+    const archivePaths = individualZip ? command.archivePaths : undefined;
+    if (archivePaths && grouping) throw new Error('archive-path-grouping-conflict');
+    if (archivePaths) validateArchivePathPlan(archivePaths, results.length);
+    const pathRows = archivePaths?.rows ?? grouping?.rows;
     const scope = resolveRowSelection(results, command.rowSelection);
     const { selectedRowNumbers } = scope;
     if (!selectedRowNumbers.length) throw new Error('empty-export');
@@ -137,34 +143,42 @@ export function createBatchProcessor() {
     if (phase === 'dispatch' && dispatch) {
       if (command.rows.length !== results.length) throw new Error('dispatch-row-count-mismatch');
       const unsafe = new Set(command.unsafeFilenameRows);
-      const protectedColumns = new Set(command.protectedColumns);
-      if (grouping && protectedColumns.has(grouping.groupByColumn)) return { status: 'blocked',
+      const protectedColumns = new Set([...(input.archiveProtectedColumns ?? []), ...(command.protectedColumns ?? [])]);
+      if (grouping && protectedColumns.has(grouping.groupByColumn)
+        || archivePaths?.folderColumns.some((column) => protectedColumns.has(column))) return { status: 'blocked',
         issues: selectedRowNumbers.map((rowNumber) => ({ rowNumber, code: 'protected-column', field: 'attachment' })) };
       prepared = dispatch.prepareDispatchRows(command.settings, selectedRowNumbers.map((rowNumber) => ({
         rowNumber, values: command.rows[rowNumber - 1]!,
-        filename: grouping?.rows[rowNumber - 1]?.filename ?? command.filenames[rowNumber - 1]!,
-        zipPath: grouping?.rows[rowNumber - 1]?.zipPath, unsafeFilename: unsafe.has(rowNumber),
+        filename: pathRows?.[rowNumber - 1]?.filename ?? command.filenames[rowNumber - 1]!,
+        zipPath: pathRows?.[rowNumber - 1]?.zipPath, unsafeFilename: unsafe.has(rowNumber),
+        archivePath: archivePaths !== undefined,
       })), protectedColumns);
       if (prepared.status === 'blocked') return prepared;
     }
     if (grouping) validateGroupingPlan(grouping, results.length);
+    if (archivePaths?.folderColumns.some((column) => input.archiveProtectedColumns?.includes(column))) {
+      throw new Error('redaction-protected-archive-folder');
+    }
     const outputRows = (rowNumbers: readonly number[], names: readonly string[]) =>
       rowNumbers.map((number, index) => ({ filename: names[index]!, getPdfBytes: () => getPdfBytes(number - 1) }));
     const { qrStamp, qrRecords } = await selectPrintQr(!individualZip || command.flattenZip ? command.qrStamp : undefined,
       results.length, custody, selectedRowNumbers);
     if (individualZip) {
-      const paths = grouping && selectedRowNumbers.map((number) => grouping.rows[number - 1]!.zipPath);
+      const paths = pathRows && selectedRowNumbers.map((number) => pathRows[number - 1]!.zipPath);
       const ready = outputRows(selectedRowNumbers,
-        selectedRowNumbers.map((number) => grouping?.rows[number - 1]?.filename ?? command.filenames[number - 1] ?? ''));
-      const zip = await createGeneratedZip(ready, progress, command.flattenZip, watermark, qrStamp, paths, approvalSeal, colorMode);
+        selectedRowNumbers.map((number) => pathRows?.[number - 1]?.filename ?? command.filenames[number - 1] ?? ''));
+      const archiveReport = archivePaths && archivePathReport(archivePaths, selectedRowNumbers);
+      const zip = await createGeneratedZip(ready, progress, command.flattenZip, watermark, qrStamp, paths, approvalSeal, colorMode,
+        archivePaths ? 'archive' : undefined);
       const pdfZip = { ...zip, ...(grouping && { groupByColumn: grouping.groupByColumn }), ...(qrRecords && { qrRecords }),
-        ...(redactedFields && { redactedFields }) };
+        ...(redactedFields && { redactedFields }), ...archiveReport };
       if (phase !== 'dispatch' || !dispatch || !prepared) return pdfZip;
       const custodyManifest = createCustodyManifest(custody, {
         ...(command.flattenZip ? { attachmentVariant: 'flattened', flattenedEntries: zip.entries }
           : { attachmentVariant: 'editable', entries: zip.entries }),
         groupByColumn: grouping?.groupByColumn, qrRecords, redactedFields,
         monochromeProof: zip.monochromeProof, colorSpace: zip.colorSpace, contrastRatios: zip.contrastRatios,
+        ...archiveReport,
       }, scope);
       const pack = await dispatch.createDispatchPack(prepared, zip, { redactedFields, custodyManifest });
       return pack.status === 'ready' && command.includePdfZip ? { ...pack, pdfZip } : pack;

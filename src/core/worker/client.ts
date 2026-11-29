@@ -1,4 +1,5 @@
 import type { FourUpOptions, Imposition } from '../pdf';
+import type { ArchivePathPlan } from '../archive/path-contract';
 import type { GroupingPlan } from '../export/grouping';
 import type { PrintEstimateRequest, PrintJobEstimate } from '../export/print-estimator';
 import { ApprovalSealError, type ApprovalSealSettings } from '../pdf/approval-seal-settings';
@@ -62,8 +63,9 @@ export function createBatchWorker() {
     preflight: (input: BatchInput, onProgress?: ProgressListener) => send({ phase: 'preflight', input }, onProgress) as Promise<BatchPreflightResult>,
     preview: (rowIndex: number, options?: PreviewPrintOptions) => send({ phase: 'preview', rowIndex, ...options }) as Promise<Uint8Array | undefined>,
     estimate: (request: PrintEstimateRequest) => send({ phase: 'estimate', ...request }) as Promise<PrintJobEstimate>,
-    zip: (filenames: readonly string[], onProgress?: ProgressListener, flattenZip = false, watermark?: WatermarkSettings, rowSelection?: RowSelection, qrStamp?: BatchQrPrintRequest, grouping?: GroupingPlan, approvalSeal?: ApprovalSealSettings, colorMode?: ColorMode) =>
-      send({ phase: 'zip', filenames, flattenZip, watermark, rowSelection, qrStamp, grouping, approvalSeal, ...(colorMode && { colorMode }) }, onProgress) as Promise<BatchZipResult>,
+    zip: (filenames: readonly string[], onProgress?: ProgressListener, flattenZip = false, watermark?: WatermarkSettings, rowSelection?: RowSelection, qrStamp?: BatchQrPrintRequest, grouping?: GroupingPlan, approvalSeal?: ApprovalSealSettings, colorMode?: ColorMode, archivePaths?: ArchivePathPlan) =>
+      send({ phase: 'zip', filenames, flattenZip, watermark, rowSelection, qrStamp, grouping, approvalSeal,
+        ...(colorMode && { colorMode }), ...(archivePaths && { archivePaths }) }, onProgress) as Promise<BatchZipResult>,
     dispatch: (request: DispatchRequest, onProgress?: ProgressListener) =>
       send({ ...request, phase: 'dispatch' }, onProgress) as Promise<BatchDispatchResult>,
     merged: (onProgress?: ProgressListener, coverSheet?: MergeCoverSheet, watermark?: WatermarkSettings, rowSelection?: RowSelection, qrStamp?: BatchQrPrintRequest, imposition?: Imposition, approvalSeal?: ApprovalSealSettings, fourUp?: FourUpOptions, colorMode?: ColorMode) =>

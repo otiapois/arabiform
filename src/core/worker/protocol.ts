@@ -1,4 +1,5 @@
 import type { CustodyEntry, CustodyLookupInput, CustodySources, GroupedCustodyEntry } from '../audit/custody';
+import type { ArchivePathPlan, ArchivePathReport } from '../archive/path-contract';
 import type { CustodyQrRecord } from '../custody/records';
 import type { DispatchPackResult, DispatchSettings } from '../dispatch/eml-pack';
 import type { GroupingPlan } from '../export/grouping';
@@ -21,6 +22,7 @@ export interface BatchInput {
   sheetName?: string;
   lookup?: CustodyLookupInput;
   localDate?: string;
+  archiveProtectedColumns?: readonly string[];
   rows: readonly Record<string, string>[];
   conditional?: { rules: readonly ConditionalFieldRule[]; columns: readonly string[]; rows: readonly Record<string, string>[] };
   schema?: { rules: readonly RosterSchemaRule[]; columns: readonly string[]; rows: readonly Record<string, string>[] };
@@ -42,7 +44,7 @@ export type MergeCoverSheet = {
 export type PreviewPrintOptions = { approvalSeal?: ApprovalSealSettings; qrStamp?: BatchQrPrintRequest; watermark?: WatermarkSettings; colorMode?: ColorMode };
 
 type IndividualZipRequest = { filenames: readonly string[]; flattenZip?: boolean;
-  rowSelection?: RowSelection; grouping?: GroupingPlan } & PreviewPrintOptions;
+  rowSelection?: RowSelection; grouping?: GroupingPlan; archivePaths?: ArchivePathPlan } & PreviewPrintOptions;
 
 export type DispatchRequest = IndividualZipRequest & {
   settings: DispatchSettings;
@@ -64,7 +66,7 @@ export type BatchCommand =
 
 export type BatchRequest = BatchCommand & { id: number };
 export interface BatchPreflightResult { rows: BatchRowResult[]; custody: CustodySources; spotlight: BoundaryRowSpotlight; lookupJoin?: LookupJoinAudit }
-export interface BatchZipResult extends Partial<MonochromeProof> { bytes: Uint8Array; entries: CustodyEntry[]; groupByColumn?: string; qrRecords?: CustodyQrRecord[]; redactedFields?: string[] }
+export interface BatchZipResult extends Partial<MonochromeProof>, Partial<ArchivePathReport> { bytes: Uint8Array; entries: CustodyEntry[]; groupByColumn?: string; qrRecords?: CustodyQrRecord[]; redactedFields?: string[] }
 export interface BatchMergedResult extends Partial<MonochromeProof> { bytes: Uint8Array; mergedPdfSha256: string; qrRecords?: CustodyQrRecord[]; redactedFields?: string[] }
 export interface BatchSplitResult extends Partial<MonochromeProof> { bytes: Uint8Array; groupByColumn: string; groups: GroupedCustodyEntry[]; qrRecords?: readonly CustodyQrRecord[]; redactedFields?: string[] }
 export type BatchDispatchResult = DispatchPackResult & { pdfZip?: BatchZipResult };
