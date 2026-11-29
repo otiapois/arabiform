@@ -1,3 +1,6 @@
+import copy from './guided-copy.json';
+export { generateQuickStarterCsv } from './quick-starter';
+
 type Bilingual = Readonly<{ en: string; ar: string }>;
 
 type QuickStartGoal = Readonly<{
@@ -7,39 +10,7 @@ type QuickStartGoal = Readonly<{
   description: Bilingual;
 }>;
 
-export const QUICK_START_GOALS: readonly QuickStartGoal[] = [
-  {
-    mode: 'fill',
-    title: { en: 'Fill a form from CSV/Excel', ar: 'تعبئة نموذج من جدول بيانات' },
-    description: { en: 'Make one filled copy of your form for each row in your list.', ar: 'أنشئ نسخة معبّأة من نموذجك لكل صف في قائمتك.' },
-  },
-  {
-    mode: 'create',
-    title: { en: 'Create a new bilingual form', ar: 'إنشاء نموذج جديد ثنائي اللغة' },
-    description: { en: 'Start with a ready-to-edit form in Arabic and English.', ar: 'ابدأ بنموذج جاهز للتعديل بالعربية والإنجليزية.' },
-  },
-  {
-    mode: 'design',
-    title: { en: 'Add fields to a flat PDF', ar: 'إضافة حقول إلى ملف غير قابل للتعبئة' },
-    description: { en: 'Add spaces to type or tick boxes on a PDF that has none.', ar: 'أضف أماكن للكتابة أو مربعات للاختيار إلى ملف لا يحتوي عليها.' },
-  },
-  {
-    mode: 'packet',
-    title: { en: 'Combine multi-form packets', ar: 'جمع عدة نماذج في ملف واحد' },
-    description: { en: 'Fill several forms and combine them into one file per person.', ar: 'عبّئ عدة نماذج واجمعها في ملف واحد لكل شخص.' },
-  },
-  {
-    mode: 'compare-batches',
-    title: { en: 'Reprint only changed PDFs', ar: 'إعادة طباعة الملفات التي تغيّرت فقط' },
-    description: { en: 'Compare two batches and print just the new or changed files.', ar: 'قارن دفعتين واطبع الملفات الجديدة أو التي تغيّرت فقط.' },
-  },
-  {
-    mode: 'extract',
-    alternateMode: 'verify',
-    title: { en: 'Extract data or check a receipt', ar: 'استخراج البيانات أو التحقق من إيصال' },
-    description: { en: 'Copy answers into a spreadsheet or check that files match a receipt.', ar: 'انسخ الإجابات إلى جدول بيانات أو تحقّق من مطابقة الملفات للإيصال.' },
-  },
-];
+export const QUICK_START_GOALS = copy.quickGoals as readonly QuickStartGoal[];
 
 export type GuidedFlowInput = Readonly<{
   hasTemplate: boolean;
@@ -61,10 +32,7 @@ type GuidedStep = Readonly<(
 ) & { nextAction: Bilingual }>;
 
 const messages = {
-  idle: { step: 1, status: 'idle', nextAction: {
-    en: 'Add a fillable PDF and a CSV or Excel list, or try the sample.',
-    ar: 'أضف نموذجًا قابلًا للتعبئة وقائمة بصيغة CSV أو Excel، أو جرّب المثال.',
-  } },
+  idle: { step: 1, status: 'idle', nextAction: copy.idleAction },
   roster: { step: 1, status: 'needs-roster', nextAction: {
     en: 'Add a CSV or Excel list with one row for each filled copy.',
     ar: 'أضف قائمة بصيغة CSV أو Excel، بحيث يكون لكل نسخة صفّ واحد.',
@@ -135,11 +103,4 @@ export function deriveGuidedStepState(input: GuidedFlowInput): GuidedStep {
   if (input.canDownloadZip) return input.redacted ? messages.maskedZip : messages.zip;
   if (input.canDownloadPdf) return input.redacted ? messages.maskedPdf : messages.pdf;
   return messages.blocked;
-}
-
-export function generateQuickStarterCsv(): Uint8Array<ArrayBuffer> {
-  // Fixed, synthetic RFC 4180 records keep the production roster parser out of the initial client bundle.
-  return new TextEncoder().encode('\uFEFFName,ID,Title,Notes\r\n'
-    + 'مُحَمَّد سَالِم,00123,Participant,"Synthetic Sample, workshop ""A"""\r\n'
-    + 'لَيْلَى حَسَن,00007,Participant,Synthetic Sample\r\n');
 }

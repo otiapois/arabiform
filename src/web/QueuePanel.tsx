@@ -4,15 +4,15 @@ import type { useWorkbench } from './useWorkbench';
 
 const ActiveQueue = lazy(() => import('./ActiveQueue'));
 
-export function QueuePanel({ desk, language, characterKeys }: {
+export function QueuePanelContent({ desk, language, characterKeys = true }: {
   desk?: ReturnType<typeof useWorkbench>;
   language: ReturnType<typeof translator>;
-  characterKeys: boolean;
+  characterKeys?: boolean;
 }) {
   const { labels } = language;
 
   return (
-    <section className="panel queue" aria-labelledby="queue-heading">
+    <>
       <header className="wide-heading">
         <div>
           <h2 id="queue-heading">{labels.queue}</h2>
@@ -30,6 +30,6 @@ export function QueuePanel({ desk, language, characterKeys }: {
           <ActiveQueue key={desk.sourceRevision} desk={desk} language={language} characterKeys={characterKeys} />
         </Suspense>
       ) : <p className="quiet empty-queue">{desk?.sheet ? labels.emptySheet : labels.noRows}</p>}
-    </section>
+    </>
   );
 }

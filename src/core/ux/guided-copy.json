@@ -1,0 +1,75 @@
+{
+  "quickGoals": [
+    {
+      "mode": "fill",
+      "title": {
+        "en": "Fill a form from CSV/Excel",
+        "ar": "تعبئة نموذج من جدول بيانات"
+      },
+      "description": {
+        "en": "Make one filled copy of your form for each row in your list.",
+        "ar": "أنشئ نسخة معبّأة من نموذجك لكل صف في قائمتك."
+      }
+    },
+    {
+      "mode": "create",
+      "title": {
+        "en": "Create a new bilingual form",
+        "ar": "إنشاء نموذج جديد ثنائي اللغة"
+      },
+      "description": {
+        "en": "Start with a ready-to-edit form in Arabic and English.",
+        "ar": "ابدأ بنموذج جاهز للتعديل بالعربية والإنجليزية."
+      }
+    },
+    {
+      "mode": "design",
+      "title": {
+        "en": "Add fields to a flat PDF",
+        "ar": "إضافة حقول إلى ملف غير قابل للتعبئة"
+      },
+      "description": {
+        "en": "Add spaces to type or tick boxes on a PDF that has none.",
+        "ar": "أضف أماكن للكتابة أو مربعات للاختيار إلى ملف لا يحتوي عليها."
+      }
+    },
+    {
+      "mode": "packet",
+      "title": {
+        "en": "Combine multi-form packets",
+        "ar": "جمع عدة نماذج في ملف واحد"
+      },
+      "description": {
+        "en": "Fill several forms and combine them into one file per person.",
+        "ar": "عبّئ عدة نماذج واجمعها في ملف واحد لكل شخص."
+      }
+    },
+    {
+      "mode": "compare-batches",
+      "title": {
+        "en": "Reprint only changed PDFs",
+        "ar": "إعادة طباعة الملفات التي تغيّرت فقط"
+      },
+      "description": {
+        "en": "Compare two batches and print just the new or changed files.",
+        "ar": "قارن دفعتين واطبع الملفات الجديدة أو التي تغيّرت فقط."
+      }
+    },
+    {
+      "mode": "extract",
+      "alternateMode": "verify",
+      "title": {
+        "en": "Extract data or check a receipt",
+        "ar": "استخراج البيانات أو التحقق من إيصال"
+      },
+      "description": {
+        "en": "Copy answers into a spreadsheet or check that files match a receipt.",
+        "ar": "انسخ الإجابات إلى جدول بيانات أو تحقّق من مطابقة الملفات للإيصال."
+      }
+    }
+  ],
+  "idleAction": {
+    "en": "Add a fillable PDF and a CSV or Excel list, or try the sample.",
+    "ar": "أضف نموذجًا قابلًا للتعبئة وقائمة بصيغة CSV أو Excel، أو جرّب المثال."
+  }
+}

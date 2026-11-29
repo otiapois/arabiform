@@ -1,22 +1,25 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { flushSync } from 'react-dom';
+import { MoreToolsMenuSlot } from './components/MoreToolsMenuSlot';
 import FilePicker, { chooseLocalFile } from './FilePicker';
 import { GuidedProgress, QuickStart, SourceHelp } from './GuidedStart';
-import { fillLabel, type translator } from './labels';
-import { QueuePanel } from './QueuePanel';
-import { saveDownload } from './resources';
+import type { translator } from './labels';
 import type { PrepressAudit } from '../core/prepress/inspector';
 import type { FlatSource, MigratedTemplate } from './fill-template-source';
 import type { useWorkbench } from './useWorkbench';
 import { DEFAULT_FILENAME, sampleWorkflows } from './workbench-defaults';
 import type { DesignSession, UtilityMode } from './UtilityModes';
 
+const ActiveExports = lazy(() => import('./ActiveExports'));
+const ExportPanelContent = lazy(() => import('./ExportPanel').then(({ ExportPanelContent }) => ({ default: ExportPanelContent })));
+const ActiveGuidedProgress = lazy(() => import('./ActiveGuidedProgress'));
 const ArchivePathStudio = lazy(() => import('./ArchivePathStudio'));
 const DeferredFillView = lazy(() => import('./DeferredFillView'));
 const LocalCliCommand = lazy(() => import('./LocalCliCommand'));
 const LookupJoinDrawer = lazy(() => import('./LookupJoinDrawer'));
 const PdfExtractor = lazy(() => import('./PdfExtractor'));
 const PrepressCheck = lazy(() => import('./PrepressCheck'));
+const QueuePanelContent = lazy(() => import('./QueuePanel').then(({ QueuePanelContent }) => ({ default: QueuePanelContent })));
 const ShortcutsDialog = lazy(() => import('./ShortcutsDialog'));
 const UtilityModes = lazy(() => import('./UtilityModes'));
 const WorkbenchRuntime = lazy(() => import('./WorkbenchRuntime'));
@@ -33,12 +36,14 @@ type AppProps = {
   heading?: string;
   summary?: string;
   details?: { __html: string };
+  initialPrepressDemo?: boolean;
+  idlePanels?: { queue: string; exports: string };
 };
 
-export function App({ language, heading, summary, details }: AppProps) {
+export function App({ language, heading, summary, details, initialPrepressDemo = false, idlePanels }: AppProps) {
   const { arabic, labels } = language;
   const [desk, setDesk] = useState<Desk>();
-  const [started, setStarted] = useState(false);
+  const [started, setStarted] = useState(initialPrepressDemo);
   const [coldPattern, setColdPattern] = useState(DEFAULT_FILENAME);
   const pending = useRef<((current: Desk) => void)[]>([]);
   const publishDesk = useCallback((current: Desk) => {
@@ -65,7 +70,7 @@ export function App({ language, heading, summary, details }: AppProps) {
   const [characterKeys, setCharacterKeys] = useState(true);
   const [cliOpen, setCliOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
-  const [prepressOpen, setPrepressOpen] = useState<boolean>();
+  const [prepressOpen, setPrepressOpen] = useState<boolean | undefined>(initialPrepressDemo || undefined);
   const [prepressAudit, setPrepressAudit] = useState<PrepressAudit>();
   const [rulesOpen, setRulesOpen] = useState(false);
   const [lookupOpen, setLookupOpen] = useState(false);
@@ -77,13 +82,13 @@ export function App({ language, heading, summary, details }: AppProps) {
   const modeLabels = {
     fill: arabic ? <>تعبئة ملفات <bdi dir="ltr">PDF</bdi></> : 'Fill PDFs',
     extract: arabic ? <>استخراج بيانات <bdi dir="ltr">PDF</bdi> إلى <bdi dir="ltr">CSV / .xlsx</bdi></> : 'Extract PDFs → CSV / .xlsx',
-    design: arabic ? 'تصميم الحقول' : 'Design fields',
-    create: arabic ? 'إنشاء قالب' : 'Create template',
-    verify: arabic ? 'التحقق من بيان الحيازة' : 'Verify receipt',
+    design: labels.shell.design,
+    create: labels.shell.create,
+    verify: labels.shell.verify,
     packet: labels.packetMode,
-    compare: arabic ? 'مقارنة القوالب' : 'Compare templates',
-    'compare-batches': arabic ? 'مقارنة الدفعات' : 'Compare batches',
-    statement: arabic ? 'حزمة كشوف مفصّلة' : 'Itemized Statement Pack',
+    compare: labels.shell.compare,
+    'compare-batches': labels.shell.compareBatches,
+    statement: labels.shell.statement,
   };
 
   function openMode(next: Mode, source?: FlatSource) {
@@ -140,12 +145,19 @@ export function App({ language, heading, summary, details }: AppProps) {
   const subset = desk?.exportScope.exportScope === 'selected-subset';
   const exportCount = desk?.exportCount ?? 0;
   const emptySubset = subset && exportCount === 0;
+  const hasExportState = Boolean(desk && (desk.template || desk.roster || subset || desk.archivePathBlocked || desk.exportError));
   const zipEligible = Boolean(desk && exportCount && !desk.groupingBlocked && !desk.archivePathBlocked && !(desk.flattenZip && desk.printSettingsBlocked));
   const pdfEligible = Boolean(desk && exportCount && !desk.printSettingsBlocked);
-  const custodyLabel = arabic
-    ? <>نزّل بيان سلسلة الحيازة <bdi dir="ltr">(.json)</bdi></>
-    : 'Download Custody Manifest (.json)';
-  const custodyPending = <button type="button" className="button secondary" data-testid="custody-download" disabled>{custodyLabel}</button>;
+  const idleProgress = <GuidedProgress language={language} step={1} status="idle" nextAction={labels.guided.idleAction} />;
+  const loadingStatus = <p className="quiet" role="status">{labels.loading}</p>;
+
+  function startOnToggle(setOpen: (open: boolean) => void) {
+    return (event: SyntheticEvent<HTMLDetailsElement>) => {
+      const open = event.currentTarget.open;
+      setOpen(open);
+      if (open) setStarted(true);
+    };
+  }
 
   return (
     <>
@@ -183,34 +195,26 @@ export function App({ language, heading, summary, details }: AppProps) {
             </button>
             <button type="button" id="check-before-export" className="button secondary prepress-trigger" hidden={!fillMode}
               aria-haspopup="dialog" aria-expanded={prepressOpen === true} data-severity={prepressAudit?.severity}
-              aria-description={prepressAudit && (prepressAudit.severity === 'RED' ? (arabic ? 'تحتاج إلى إصلاح' : 'Needs attention')
-                : prepressAudit.severity === 'YELLOW' ? (arabic ? 'تحتاج إلى مراجعة' : 'Review') : arabic ? 'سليمة' : 'Looks good')}
+              aria-description={prepressAudit && (prepressAudit.severity === 'RED' ? (labels.shell.needsAttention)
+                : prepressAudit.severity === 'YELLOW' ? (labels.shell.review) : labels.shell.looksGood)}
               onClick={() => { setStarted(true); setPrepressOpen(true); }}>
               <span aria-hidden="true" className="prepress-light" />
-              {arabic ? 'افحص قبل التصدير' : 'Check Before Export'}
+              {labels.shell.prepress}
             </button>
           </div>
         </section>
         {prepressOpen !== undefined && <Suspense>
-          <PrepressCheck desk={desk} language={language} open={prepressOpen} publish={setPrepressAudit}
+          <PrepressCheck {...(initialPrepressDemo && { initialDemo: true })}
+            desk={desk} language={language} open={prepressOpen} publish={setPrepressAudit}
             onClose={() => { setPrepressOpen(false); document.getElementById('check-before-export')?.focus(); }} />
         </Suspense>}
 
         <div id="workbench" tabIndex={-1}>
           <QuickStart language={language} mode={mode} open={openGoal} />
           <div className="workbench" hidden={!fillMode}>
-            <GuidedProgress language={language} input={{
-              hasTemplate: Boolean(desk?.template),
-              hasRoster: Boolean(desk?.roster),
-              checking: desk?.checking,
-              processingBlocked: Boolean(desk && (desk.preflightError || desk.paused || desk.fontBlocked || desk.virtualTemplateBlocked || !desk.rows.length || !desk.hasMapping)),
-              lookupHeld: Boolean(desk?.lookup && desk.lookupResult?.status !== 'ready'),
-              flaggedRows: desk?.flagged,
-              emptySubset,
-              canDownloadZip: zipEligible,
-              canDownloadPdf: pdfEligible,
-              redacted: Boolean(desk?.maskPolicies),
-            }} />
+            {desk && (desk.template || desk.roster) ? <Suspense fallback={idleProgress}>
+              <ActiveGuidedProgress desk={desk} language={language} emptySubset={emptySubset} zipEligible={zipEligible} pdfEligible={pdfEligible} />
+            </Suspense> : idleProgress}
             <div className="workbench-grid">
               <section className="panel source-panel" aria-labelledby="files-heading">
                 <header className="wide-heading">
@@ -255,15 +259,11 @@ export function App({ language, heading, summary, details }: AppProps) {
                     </div>
                   </div>
                   <SourceHelp language={language} />
-                  <details className="conditional-rules source-lookup" onToggle={(event) => {
-                      const open = event.currentTarget.open;
-                      setLookupOpen(open);
-                      if (open) setStarted(true);
-                    }}>
+                  <details className="conditional-rules source-lookup" onToggle={startOnToggle(setLookupOpen)}>
                     <summary data-testid="lookup-join-toggle">
                       {arabic ? <>إرفاق جدول البحث <bdi dir="ltr">(CSV/XLSX)</bdi></> : 'Attach lookup table (CSV/XLSX)'}
                     </summary>
-                    {lookupOpen && desk && <Suspense fallback={<p className="quiet" role="status">{labels.loading}</p>}>
+                    {lookupOpen && desk && <Suspense fallback={loadingStatus}>
                       <LookupJoinDrawer desk={desk} arabic={arabic} loading={labels.loading} />
                     </Suspense>}
                   </details>
@@ -313,25 +313,17 @@ export function App({ language, heading, summary, details }: AppProps) {
                   </header>
                   <div className="panel-body">
                     {desk && desk.templateFields.length > 0
-                      ? <Suspense fallback={<p className="quiet" role="status">{labels.loading}</p>}><DeferredFillView view="MappingRows" desk={desk} language={language} /></Suspense>
+                      ? <Suspense fallback={loadingStatus}><DeferredFillView view="MappingRows" desk={desk} language={language} /></Suspense>
                       : <p className="quiet">{labels.mappingWait}</p>}
-                    <details className="conditional-rules" onToggle={(event) => {
-                        const open = event.currentTarget.open;
-                        setRulesOpen(open);
-                        if (open) setStarted(true);
-                      }}>
-                      <summary data-testid="conditional-rules-toggle">{arabic ? 'قواعد التعبئة الشرطية' : 'Conditional rules'}</summary>
-                      {rulesOpen && desk && <Suspense fallback={<p className="quiet" role="status">{labels.loading}</p>}>
+                    <details className="conditional-rules" onToggle={startOnToggle(setRulesOpen)}>
+                      <summary data-testid="conditional-rules-toggle">{labels.shell.rules}</summary>
+                      {rulesOpen && desk && <Suspense fallback={loadingStatus}>
                         <DeferredFillView view="ConditionalRules" desk={desk} arabic={arabic} />
                       </Suspense>}
                     </details>
-                    <details className="conditional-rules" onToggle={(event) => {
-                        const open = event.currentTarget.open;
-                        setValidationOpen(open);
-                        if (open) setStarted(true);
-                      }}>
-                      <summary data-testid="data-validation-toggle">{arabic ? 'التحقق من بيانات الجدول' : 'Data validation'}</summary>
-                      {validationOpen && desk && <Suspense fallback={<p className="quiet" role="status">{labels.loading}</p>}>
+                    <details className="conditional-rules" onToggle={startOnToggle(setValidationOpen)}>
+                      <summary data-testid="data-validation-toggle">{labels.shell.validation}</summary>
+                      {validationOpen && desk && <Suspense fallback={loadingStatus}>
                         <DeferredFillView view="DataValidation" desk={desk} arabic={arabic} />
                       </Suspense>}
                     </details>
@@ -355,24 +347,20 @@ export function App({ language, heading, summary, details }: AppProps) {
                       if (open !== showSettings) setSettingsOpen(open);
                       if (open) setStarted(true);
                     }}>
-                      <summary>{arabic ? 'الخطوط وخيارات الطباعة' : 'Fonts and print options'}</summary>
+                      <summary>{labels.shell.printOptions}</summary>
                       {showSettings && desk && <div className="settings-fields">
-                        <Suspense fallback={<p className="quiet" role="status">{labels.loading}</p>}>
+                        <Suspense fallback={loadingStatus}>
                           <WorkbenchSettings desk={desk} language={language} />
                         </Suspense>
                       </div>}
                     </details>
                     <div>
                       <details className="approval-seal" open={showSealOptions}
-                        onToggle={(event) => {
-                          const open = event.currentTarget.open;
-                          setSealOpen(open);
-                          if (open) setStarted(true);
-                        }}>
+                        onToggle={startOnToggle(setSealOpen)}>
                         <summary id="approval-seal-heading" data-testid="approval-seal-toggle">
-                          {arabic ? 'ختم الاعتماد الرسمي (اختياري)' : 'Official approval seal (optional)'}
+                          {labels.shell.seal}
                         </summary>
-                        {showSealOptions && desk && <Suspense fallback={<p className="quiet" role="status">{labels.loading}</p>}>
+                        {showSealOptions && desk && <Suspense fallback={loadingStatus}>
                           <DeferredFillView view="ApprovalSealControl" desk={desk} arabic={arabic} />
                         </Suspense>}
                       </details>
@@ -397,19 +385,15 @@ export function App({ language, heading, summary, details }: AppProps) {
                       )}
                     </div>
                     <details className="cli-command" data-testid="cli-command-helper" onToggle={(event) => setCliOpen(event.currentTarget.open)}>
-                      <summary>{arabic ? 'أمر التشغيل المحلي' : 'Local CLI command'}</summary>
-                      {cliOpen && <Suspense fallback={<p className="quiet" role="status">{labels.loading}</p>}>
+                      <summary>{labels.shell.cli}</summary>
+                      {cliOpen && <Suspense fallback={loadingStatus}>
                         <LocalCliCommand desk={desk} arabic={arabic} />
                       </Suspense>}
                     </details>
-                    <details className="print-options" data-testid="archive-path-studio" onToggle={(event) => {
-                      const open = event.currentTarget.open;
-                      setArchiveOpen(open);
-                      if (open) setStarted(true);
-                    }}>
-                      <summary>{arabic ? 'معاينة مسارات الأرشيف وأسماء الملفات' : 'Archive Path & Filename Preview'}</summary>
-                      {archiveOpen && <Suspense fallback={<p className="quiet" role="status">{labels.loading}</p>}>
-                        {desk ? <ArchivePathStudio desk={desk} arabic={arabic} /> : <p className="quiet" role="status">{labels.loading}</p>}
+                    <details className="print-options" data-testid="archive-path-studio" onToggle={startOnToggle(setArchiveOpen)}>
+                      <summary>{labels.shell.archive}</summary>
+                      {archiveOpen && <Suspense fallback={loadingStatus}>
+                        {desk ? <ArchivePathStudio desk={desk} arabic={arabic} /> : loadingStatus}
                       </Suspense>}
                     </details>
                   </div>
@@ -438,62 +422,39 @@ export function App({ language, heading, summary, details }: AppProps) {
                 <DeferredFillView view="Hygiene" key={desk.sourceRevision} desk={desk} arabic={arabic} />
               </Suspense>
             )}
-            <QueuePanel desk={desk} language={language} characterKeys={characterKeys} />
+            <section className="panel queue" aria-labelledby="queue-heading" {...(
+              idlePanels && !desk?.template && !desk?.roster
+                ? { dangerouslySetInnerHTML: { __html: idlePanels.queue } }
+                : { children: <Suspense><QueuePanelContent desk={desk} language={language} characterKeys={characterKeys} /></Suspense> }
+            )} />
 
-            <section id="exports" tabIndex={-1} className="panel exports" aria-labelledby="export-heading">
-              <header>
-                <h2 id="export-heading">{labels.export}</h2>
-                {desk?.results
-                  ? <Suspense><DeferredFillView view="CheckedExportCounts" desk={desk} arabic={arabic} /></Suspense>
-                  : <p data-testid="export-counts">{labels.exportWait}</p>}
-              </header>
-              <div className="panel-body export-actions">
-                {desk?.archivePathBlocked && desk.archivePathProblem !== 'loading' && <p className="alert" role="status">
-                  {arabic ? 'يُستأنف التنزيل بعد تصحيح إعدادات مسار الأرشيف.' : 'Check the archive path settings to enable downloads.'}
-                </p>}
-                {!subset && <p role="status" className="tag tag-pass" data-testid="export-scope">{fillLabel(labels.exportAll, { count: exportCount })}</p>}
-                {desk && (subset || desk.checkedWorker || (desk.grouping && desk.results)) &&
-                  <Suspense><DeferredFillView view="ExportDetails" desk={desk} language={language} /></Suspense>}
-                <div className="actions">
-                  <button type="button" className="button primary" data-testid="download-zip" disabled={!zipEligible || desk?.exporting}
-                    onClick={() => desk?.download('zip')}>{arabic ? <span>{labels.zip} <bdi dir="ltr">(ZIP)</bdi></span> : labels.zip}</button>
-                  <button type="button" className="button secondary" disabled={!pdfEligible || desk?.exporting}
-                    onClick={() => desk?.download('merged')}>{labels.merged}</button>
-                  {desk?.template && <Suspense><DeferredFillView view="PrintCertificateDownload" desk={desk} arabic={arabic} /></Suspense>}
-                  {desk?.grouping && <Suspense><DeferredFillView view="SplitDownload" desk={desk} arabic={arabic} /></Suspense>}
-                </div>
-                <div className="actions audit-actions" role="group" aria-label={labels.audit}>
-                  <button type="button" className="button secondary" disabled={!desk?.results || emptySubset || desk.exporting || desk.groupingBlocked || desk.archivePathBlocked}
-                    onClick={() => desk?.download('csv')}>{arabic ? <span>{labels.auditCsv} <bdi dir="ltr">(CSV)</bdi></span> : labels.auditCsv}</button>
-                  <button type="button" className="button secondary" disabled={!desk?.results || emptySubset || desk.exporting || desk.groupingBlocked || desk.archivePathBlocked}
-                    onClick={() => desk?.download('json')}>{arabic ? <span>{labels.auditJson} <bdi dir="ltr">(JSON)</bdi></span> : labels.auditJson}</button>
-                </div>
-                <div className="custody-controls">
-                  {desk?.custody ? (
-                    <Suspense fallback={custodyPending}>
-                      <DeferredFillView view="CompletedCustody" desk={desk} arabic={arabic} label={custodyLabel} />
-                    </Suspense>
-                  ) : custodyPending}
-                </div>
-                {desk && (desk.exporting || desk.exportError) && <Suspense><DeferredFillView view="ExportFeedback" desk={desk} language={language} /></Suspense>}
-              </div>
-            </section>
+            <section id="exports" tabIndex={-1} className="panel exports" aria-labelledby="export-heading" {...(
+              idlePanels && !hasExportState
+                ? { dangerouslySetInnerHTML: { __html: idlePanels.exports } }
+                : { children: <Suspense>{desk && hasExportState
+                  ? <ActiveExports desk={desk} language={language} subset={subset} emptySubset={emptySubset}
+                    exportCount={exportCount} zipEligible={zipEligible} pdfEligible={pdfEligible} />
+                  : <ExportPanelContent language={language} />}
+                </Suspense> }
+            )} />
           </div>
 
-          <div id="workspace-modes" tabIndex={-1} className="workbench-modes" role="group" aria-label={arabic ? 'وضع العمل' : 'Workspace mode'}>
-            {modes.map((name) => (
-              <button type="button" id={'mode-' + name} className="button" data-testid={'mode-' + name} key={name}
-                aria-pressed={mode === name} onClick={() => openMode(name)}>
-                <span>{modeLabels[name]}</span>
-              </button>
-            ))}
+          <div id="workspace-modes" tabIndex={-1} className="workbench-modes" role="group" aria-label={labels.shell.modeGroup}>
+            <MoreToolsMenuSlot tools={modes} activeTool={mode} labels={modeLabels} onSelect={openMode}>
+              {({ tools, activeTool, labels: toolLabels, onSelect }) => tools.map((name) => (
+                <button type="button" id={'mode-' + name} className="button" data-testid={'mode-' + name} key={name}
+                  aria-pressed={activeTool === name} onClick={() => onSelect(name)}>
+                  <span>{toolLabels[name]}</span>
+                </button>
+              ))}
+            </MoreToolsMenuSlot>
           </div>
 
           <div id="active-mode" tabIndex={-1}>
             {extractOpened && <div hidden={mode !== 'extract'}>
-              <Suspense fallback={<p role="status" className="quiet">{labels.loading}</p>}><PdfExtractor arabic={arabic} /></Suspense>
+              <Suspense fallback={loadingStatus}><PdfExtractor arabic={arabic} /></Suspense>
             </div>}
-            {opened && <Suspense fallback={utilityMode && <p role="status" className="quiet">{labels.loading}</p>}>
+            {opened && <Suspense fallback={utilityMode && loadingStatus}>
               <UtilityModes mode={utilityMode} opened={opened} design={design} language={language} onUseInFill={useTemplateInFill} />
             </Suspense>}
           </div>
@@ -502,10 +463,7 @@ export function App({ language, heading, summary, details }: AppProps) {
         {details && <div className="route-details" dangerouslySetInnerHTML={details} />}
         <section className="checklist" aria-labelledby="checklist-heading">
           <div><h2 id="checklist-heading">{labels.checklistTitle}</h2><p>{labels.checklistSummary}</p></div>
-          <button type="button" className="button secondary" onClick={async () => {
-            const { scopeChecklist } = await import('./scope-checklist');
-            saveDownload(scopeChecklist[arabic ? 'ar' : 'en'], 'arabiform-scope-checklist.txt', 'text/plain;charset=utf-8');
-          }}>
+          <button type="button" className="button secondary" onClick={() => void import('./scope-checklist').then(({ downloadScopeChecklist }) => downloadScopeChecklist(arabic))}>
             {labels.checklist}
           </button>
         </section>

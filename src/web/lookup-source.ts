@@ -1,6 +1,6 @@
 import type { RosterSheet } from '../core/roster';
 import { joinLookup, type LookupJoinOptions } from '../core/roster/lookup-join';
-import type { BatchInput } from '../core/worker/client';
+import type { BatchInput } from '../core/worker/protocol';
 import { loadRosterSource, type CellState, type RosterSource } from './roster-source';
 
 type LookupSettings = Required<Pick<LookupJoinOptions, 'primaryKeyColumn' | 'lookupKeyColumn' | 'unmatchedPolicy'>>;

@@ -1,4 +1,6 @@
-export const scopeChecklist = {
+import { saveDownload } from './resources';
+
+const scopeChecklist = {
   en: [
     'ArabiForm — PDF mail merge scope checklist',
     '',
@@ -22,3 +24,7 @@ export const scopeChecklist = {
     '[ ] احفظ الملفات والتقارير في المواقع التي تسمح بها سياسة البيانات لديك.',
   ].join('\n'),
 };
+
+export function downloadScopeChecklist(arabic: boolean) {
+  saveDownload(scopeChecklist[arabic ? 'ar' : 'en'], 'arabiform-scope-checklist.txt', 'text/plain;charset=utf-8');
+}

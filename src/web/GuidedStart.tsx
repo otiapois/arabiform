@@ -1,17 +1,17 @@
-import { QUICK_START_GOALS, deriveGuidedStepState, generateQuickStarterCsv } from '../core/ux/guided-flow';
+import type { deriveGuidedStepState } from '../core/ux/guided-flow';
+import { generateQuickStarterCsv } from '../core/ux/quick-starter';
 import type { translator } from './labels';
 import { saveDownload } from './resources';
 
 const terms = ['AcroForm', 'DeviceGray', '4-Up Cut-and-Stack', 'Lookup Table', 'Custody SHA-256'];
 
 type Language = ReturnType<typeof translator>;
-type Goal = typeof QUICK_START_GOALS[number];
+type Goal = Language['labels']['guided']['quickGoals'][number];
 type GoalMode = Goal['mode'] | NonNullable<Goal['alternateMode']>;
 
 export function QuickStart({ language, mode, open }: { language: Language; mode: string; open: (mode: GoalMode) => void }) {
-  const { arabic, labels: { guided: copy } } = language;
-  const locale = arabic ? 'ar' : 'en';
-  const current = QUICK_START_GOALS.find((goal) => goal.mode === mode || goal.alternateMode === mode);
+  const { labels: { guided: copy } } = language;
+  const current = copy.quickGoals.find((goal) => goal.mode === mode || goal.alternateMode === mode);
   const alternative = current?.alternateMode;
   return <section className="quick-start" aria-labelledby="quick-start-heading">
     <div className="quick-start-heading">
@@ -19,16 +19,16 @@ export function QuickStart({ language, mode, open }: { language: Language; mode:
       <a href="#workspace-modes">{copy.tools}</a>
     </div>
     <div className="quick-goals" role="group" aria-labelledby="quick-start-heading">
-      {QUICK_START_GOALS.map((goal) => <div key={goal.mode} className="quick-goal">
+      {copy.quickGoals.map((goal) => <div key={goal.mode} className="quick-goal">
         <button type="button" data-testid={'goal-' + goal.mode} aria-pressed={goal === current}
           aria-describedby={'goal-help-' + goal.mode} onClick={() => open(goal.mode)}>
-          {goal.title[locale]}
+          {goal.title}
         </button>
-        <span id={'goal-help-' + goal.mode} className="sr-only">{goal.description[locale]}</span>
+        <span id={'goal-help-' + goal.mode} className="sr-only">{goal.description}</span>
       </div>)}
     </div>
     {current && <div className="goal-description">
-      <p>{current.description[locale]}</p>
+      <p>{current.description}</p>
       {alternative && <button type="button" className="text-button" data-testid={mode === current.mode ? 'goal-verify' : 'goal-extract-alternative'}
         onClick={() => open(mode === current.mode ? alternative : current.mode)}>
         {mode === current.mode ? copy.verify : copy.extract}
@@ -37,9 +37,13 @@ export function QuickStart({ language, mode, open }: { language: Language; mode:
   </section>;
 }
 
-export function GuidedProgress({ language, input }: { language: Language; input: Parameters<typeof deriveGuidedStepState>[0] }) {
-  const { arabic, labels: { guided: copy } } = language;
-  const { step, status, nextAction } = deriveGuidedStepState(input);
+export function GuidedProgress({ language, step, status, nextAction }: {
+  language: Language;
+  step: ReturnType<typeof deriveGuidedStepState>['step'];
+  status: ReturnType<typeof deriveGuidedStepState>['status'];
+  nextAction: string;
+}) {
+  const { labels: { guided: copy } } = language;
   return <section className="guided-progress" aria-label={copy.progress} data-testid="guided-progress" data-step={step} data-status={status}>
     <ol className="guided-steps">
       {copy.steps.map((label, index) => <li key={label} aria-current={index + 1 === step ? 'step' : undefined}
@@ -50,7 +54,7 @@ export function GuidedProgress({ language, input }: { language: Language; input:
       </li>)}
     </ol>
     <div className="guided-action">
-      <p role="status">{nextAction[arabic ? 'ar' : 'en']}</p>
+      <p role="status">{nextAction}</p>
       {step === 3 && <a href="#exports">{copy.downloads}</a>}
     </div>
   </section>;

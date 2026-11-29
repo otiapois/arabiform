@@ -1,6 +1,6 @@
 import type { BatchQrPrintRequest, QrStampSettings } from '../core/pdf/qr-settings';
 import type { CustodySources } from '../core/audit/custody';
-import type { BatchProgress, BatchRowResult } from '../core/worker/client';
+import type { BatchProgress, BatchRowResult } from '../core/worker/protocol';
 import type { BatchMergedResult } from '../core/worker/protocol';
 import type { ExportScope } from '../core/worker/row-selection';
 import { mergeCoverRequest } from './merge-cover-request';
