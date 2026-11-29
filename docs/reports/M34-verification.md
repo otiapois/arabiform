@@ -49,3 +49,9 @@ PyMuPDF 4× 对 99 份旧填充和 3 份新增填充逐项核对，303 个有墨
 三张图均从最终根目录实测取出并打开核对。桌面上，英语预览在左、阿语预览在右，均显示第 2 页、蓝橙绿三条虚线和 5 mm 设置。两条 Code 提示分别列出左边缺口 3.94 mm 和 4.29 mm。阿语手机图保留完整预览、5 mm 输入及底部 JSON/CSV 按钮，详细提示可在抽屉中向下滚动查看。交付文件与实测 PNG 的 SHA-256 一致。[英文桌面](screenshots/m34/desktop-m34-prepress-en.png) · [阿语桌面](screenshots/m34/desktop-m34-prepress-ar.png) · [阿语手机](screenshots/m34/mobile-m34-prepress.png) · [尺寸与哈希](../../test-results/m34-evidence/qa-main/formal-summary.json)
 
 本次把已经在三个里程碑出现的字体实物检验、控件实际边界对比度写回代码标准。模块名与构建指纹混淆的两次取样问题保留在原复盘条目。[复盘](../../LESSONS.md) · [代码标准](../code-standards.md)
+
+## 主分支收尾
+
+合入独立验收报告和三张实机截图后，默认根路径的发布校验再次通过。五条路由均通过，最大入口为 257,468 原始字节和 80,015 gzip 字节。两种子路径检查后恢复的产物与独立验收一致。最终产品和测试对应冻结提交 `2f9fce2`。[默认包复验](../../test-results/m34-evidence/lead-final-default-release.json) · [验收原始结果复算](../../test-results/m34-evidence/lead-frozen-recount.json)
+
+四个已合入的临时工作树、分支和 D 盘专用目录均已移除，原依赖目录通过回查。Git 仅登记主工作树，预览端口已关闭。M34 任务书和夹具通配规则的 Git 对象仍与基线一致。[工作树清理回执](../../test-results/m34-evidence/lead-worktree-cleanup.json)
