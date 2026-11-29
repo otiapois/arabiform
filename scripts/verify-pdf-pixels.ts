@@ -39,6 +39,7 @@ import type { BatchInput, BatchMergedResult, BatchPreflightResult, BatchZipResul
 import type { PrintJobEstimate } from '../src/core/export/print-estimator';
 import { lookupWorkbook } from '../tests/core/m30-lookup-proof';
 import { proveStatementPack } from '../tests/core/m33-statement-proof';
+import { proveCustodyLedger } from '../tests/core/m35-ledger-proof';
 import { prepareHarfBuzzFont } from '../src/core/pdf/seal-harfbuzz';
 import { embeddedCustomProgram } from '../src/core/pdf/custom-font';
 import { cleanSafeBidiIssues } from '../src/core/prepress/bidi-preflight';
@@ -1563,5 +1564,6 @@ const m34Proof = {
   paintedZeroAdvanceMarkGlyphs: m34Painted.filter(({ advance }) => advance === 0).length,
   tokens: m34Tokens.map(([, token]) => token), rotatedPage: m34Audit.pages[1]!.rotation,
 };
-await writeFile(resolve(root, 'manifest.json'), JSON.stringify({ cases, merged: { pdf: mergedName, rows: staged.map(({ filename }) => filename) }, mixedMerged, m4Merged, coveredMerged, choiceZip, watermarkProofs, qrProofs, impositionProofs, studioProofs, m20Proof, packetProof, m24Proofs, m27Summary, m28Proofs, m29Proof, m30Proof, m32Proof, m33Proof, m34Proof, leadingZeros: { csv: ids, xlsx: ids }, m2Templates: m2TemplateResults, publicTemplates: templateResults }, null, 2));
+const m35Proof = await proveCustodyLedger(root, settings.fonts);
+await writeFile(resolve(root, 'manifest.json'), JSON.stringify({ cases, merged: { pdf: mergedName, rows: staged.map(({ filename }) => filename) }, mixedMerged, m4Merged, coveredMerged, choiceZip, watermarkProofs, qrProofs, impositionProofs, studioProofs, m20Proof, packetProof, m24Proofs, m27Summary, m28Proofs, m29Proof, m30Proof, m32Proof, m33Proof, m34Proof, m35Proof, leadingZeros: { csv: ids, xlsx: ids }, m2Templates: m2TemplateResults, publicTemplates: templateResults }, null, 2));
 console.log(`pdf-lib: ${cases.length} fills verified, 4 protections rejected, CSV/XLSX IDs and ZIP verified (${root}).`);

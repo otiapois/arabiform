@@ -33,6 +33,7 @@ export async function buildLedgerAudit(result: LedgerResult, files: LedgerFiles)
   const [pdf, csv, xlsx] = await Promise.all([describe('pdf'), describe('csv'), describe('xlsx')]);
   return new TextEncoder().encode(JSON.stringify({
     version: 1, kind: 'arabiform-master-custody-audit', unsigned: true, notice: LEDGER_NOTICE,
+    recordCollisionScope: 'individual-record-outputs',
     policy: result.policy, recordCount: result.recordCount, batches: result.batches, rows: result.rows, issues: result.issues,
     artifacts: { pdf, csv, xlsx },
   }, null, 2) + '\n');

@@ -131,7 +131,7 @@ function crossBatchCollisions(rows: readonly LedgerRow[], byIndex: ReadonlyMap<n
   for (const kind of ['filename', 'serial', 'pdf-sha256'] as const) {
     for (const [key, witnesses] of [...keys[kind]].sort(([a], [b]) => compareText(a, b))) {
       const batchIndices = [...new Set(witnesses.map(({ batchIndex }) => batchIndex))];
-      if (batchIndices.length < 2) continue;
+      if (new Set(batchIndices.map((index) => byIndex.get(index)!.sha256)).size < 2) continue;
       const batches = batchIndices.sort(order).map((index) => ({ index, name: byIndex.get(index)!.name }));
       witnesses.sort((a, b) => order(a.batchIndex, b.batchIndex) || a.position - b.position);
       issues.push({ code: 'CROSS_BATCH_RECORD_COLLISION', severity, batches, kind, key, witnesses });

@@ -3,6 +3,7 @@ import { isArchiveFilenameMode, type ArchivePathSettings } from '../archive/path
 import { STUDIO_TEMPLATE_IDS, type StudioTemplateId } from '../studio/templates';
 import { DEFAULT_WATERMARK_ANGLE, DEFAULT_WATERMARK_OPACITY, validateWatermarkSettings } from '../pdf/watermark-settings';
 import type { CustodyVariant } from '../audit/custody';
+import type { LedgerOptions } from '../custody/consolidator';
 import type { DispatchSettings } from '../dispatch/eml-pack';
 import type { MaskPolicy } from '../shaping/redaction';
 import { SEAL_PRESET_IDS, type SealPresetId } from '../pdf/seal-presets';
@@ -23,6 +24,7 @@ export type CliCommand =
     monochromePrint?: true; lookup?: LookupFile; archivePathSettings?: ArchivePathSettings }
   | { mode: 'extract'; outDir: string; source: { inDir: string } | { paths: string[] } }
   | { mode: 'verify'; manifest: string; source: { qrPayload: string } | { paths: string[]; variant?: CustodyVariant } }
+  | { mode: 'merge-ledgers'; manifests: string[]; outDir: string; options: LedgerOptions }
   | { mode: 'studio'; template: StudioTemplateId; outDir: string }
   | { mode: 'statement-pack'; roster: string; outDir: string; sheet?: string;
     groupKey?: string; currencyColumn?: string; monochromePrint: boolean }
@@ -56,6 +58,8 @@ export const CLI_USAGE = [
   '  [--data <csv|xlsx>] [--sheet <name>] [--safe-margin-mm 3–15] [--strict-prepress] [--clean-bidi]',
   'npm run arabiform-cli -- --mode extract (--in-dir <dir> | <pdf>...) --out-dir <dir>',
   'npm run arabiform-cli -- --mode verify --manifest <json> ([--variant editable|flattened|merged] <pdf>... | --qr-payload <payload>)',
+  'npm run arabiform-cli -- --mode merge-ledgers --manifest <json> --manifest <json> [--manifest <json> ...] --out-dir <dir>',
+  '  Supply 2 to 12 unsigned v1/v2 manifests. [--require-single-template] [--strict-collisions]',
   'Exit codes: 0 clean, 2 flagged/blocked/unverified, 1 usage or local I/O error.',
 ].join('\n');
 
@@ -87,13 +91,15 @@ const flagsByMode = {
   packet: ['template', 'roster', 'out-dir', 'mappings', 'sheet', 'sheet-base64url', 'group-by', 'group-by-base64url', 'cover', 'monochrome-print', ...archiveFlags, ...lookupFlags],
   extract: ['in-dir', 'out-dir'],
   verify: ['manifest', 'qr-payload', 'variant'],
+  'merge-ledgers': ['manifest', 'out-dir', 'require-single-template', 'strict-collisions'],
   studio: ['template', 'out-dir'],
   'diff-template': ['old', 'new', 'preset', 'rename-map', 'out-dir'],
   'diff-batch': ['previous', 'next', 'out-dir'],
   'statement-pack': ['roster', 'out-dir', 'sheet', 'sheet-base64url', 'group-key', 'currency-col', 'monochrome-print'],
   'inspect-prepress': ['template', 'data', 'out-dir', 'sheet', 'sheet-base64url', 'safe-margin-mm', 'strict-prepress', 'clean-bidi'],
 };
-const boolFlags = new Set(['strict', 'cover', 'qr', 'print-certificate', 'monochrome-print', 'allow-unmatched-lookup', 'strict-prepress', 'clean-bidi']);
+const boolFlags = new Set(['strict', 'cover', 'qr', 'print-certificate', 'monochrome-print', 'allow-unmatched-lookup', 'strict-prepress', 'clean-bidi',
+  'require-single-template', 'strict-collisions']);
 const valueFlags = new Set(['mode', ...Object.values(flagsByMode).flat()].filter((flag) => !boolFlags.has(flag)));
 
 export function cliWatermark(text: string) {
@@ -123,6 +129,7 @@ export function parseCliArgs(args: readonly string[]): CliCommand {
   const values = new Map<string, string>();
   const paths: string[] = [];
   const templates: string[] = [];
+  const manifests: string[] = [];
   const masks = new Map<string, MaskPolicy>();
   let positional = false;
   for (let index = 0; index < args.length; index++) {
@@ -132,7 +139,7 @@ export function parseCliArgs(args: readonly string[]): CliCommand {
     } else if (!positional && arg.startsWith('-')) {
       const flag = arg.slice(2);
       if (!arg.startsWith('--') || (!valueFlags.has(flag) && !boolFlags.has(flag))) throw new CliUsageError('Unknown option ' + arg + '.');
-      if (values.has(flag) && flag !== 'template' && flag !== 'redact-field') throw new CliUsageError('Duplicate option ' + arg + '.');
+      if (values.has(flag) && flag !== 'template' && flag !== 'manifest' && flag !== 'redact-field') throw new CliUsageError('Duplicate option ' + arg + '.');
       if (boolFlags.has(flag)) {
         values.set(flag, '');
       } else {
@@ -140,6 +147,7 @@ export function parseCliArgs(args: readonly string[]): CliCommand {
         const emptyTemplate = value === '' && (flag === 'dispatch-subject' || flag === 'dispatch-body' || flag === 'folder-pattern');
         if (value === undefined || !emptyTemplate && (!value || value.startsWith('--'))) throw new CliUsageError('Missing value for ' + arg + '.');
         if (flag === 'template') templates.push(value);
+        if (flag === 'manifest') manifests.push(value);
         if (flag === 'redact-field') {
           const separator = value.lastIndexOf('=');
           const field = value.slice(0, separator);
@@ -158,10 +166,11 @@ export function parseCliArgs(args: readonly string[]): CliCommand {
   }
   const mode = values.get('mode');
   if (mode !== 'preflight' && mode !== 'fill' && mode !== 'packet' && mode !== 'extract' && mode !== 'verify' && mode !== 'studio'
-    && mode !== 'diff-template' && mode !== 'diff-batch' && mode !== 'statement-pack' && mode !== 'inspect-prepress') {
-    throw new CliUsageError('Choose --mode preflight, fill, packet, extract, verify, studio, diff-template, diff-batch, statement-pack, or inspect-prepress.');
+    && mode !== 'diff-template' && mode !== 'diff-batch' && mode !== 'statement-pack' && mode !== 'inspect-prepress' && mode !== 'merge-ledgers') {
+    throw new CliUsageError('Choose --mode preflight, fill, packet, extract, verify, studio, diff-template, diff-batch, statement-pack, inspect-prepress, or merge-ledgers.');
   }
   if (mode !== 'packet' && templates.length > 1) throw new CliUsageError('Duplicate option --template.');
+  if (mode !== 'merge-ledgers' && manifests.length > 1) throw new CliUsageError('Duplicate option --manifest.');
   for (const flag of values.keys()) {
     if (flag !== 'mode' && !flagsByMode[mode].includes(flag)) throw new CliUsageError('--' + flag + ' is unavailable in ' + mode + ' mode.');
   }
@@ -196,6 +205,10 @@ export function parseCliArgs(args: readonly string[]): CliCommand {
     } };
   }
   const outDir = pathValue(required('out-dir'), '--out-dir');
+  if (mode === 'merge-ledgers') {
+    return { mode, manifests: manifests.map((path) => pathValue(path, '--manifest', /\.json$/i)), outDir,
+      options: { requireSingleTemplate: values.has('require-single-template'), strictCollisions: values.has('strict-collisions') } };
+  }
   if (mode === 'inspect-prepress') {
     const data = optionalPath('data', /\.(?:csv|xlsx)$/i);
     const sheet = nameOption(values.get('sheet'), values.get('sheet-base64url'), 'sheet');

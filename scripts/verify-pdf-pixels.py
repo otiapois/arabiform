@@ -1316,6 +1316,63 @@ def check_m34_prepress(spec, directory):
     return {**spec, "harakatChangedPixels": pixels, "clippedInkPixels": 0, "outsideChangedPixels": 0}
 
 
+def check_m35_ledger(spec, directory):
+    audit = json.loads((directory / spec["audit"]).read_text(encoding="utf-8"))
+    index = directory / spec["pdf"]
+    assert audit["artifacts"]["pdf"]["sha256"] == hashlib.sha256(index.read_bytes()).hexdigest()
+    assert audit["recordCount"] == spec["recordCount"] == len(audit["rows"])
+    assert audit["unsigned"] and spec["harfBuzzMarkGlyphs"] > 0
+    assert [batch["name"] for batch in audit["batches"]] == spec["batchNames"]
+    all_spans, drawn_rows, minimum_gap = [], 0, math.inf
+    with fitz.open(index) as doc:
+        assert len(doc) >= 2
+        assert [batch["name"] for batch in json.loads(doc.metadata["subject"])["batches"]] == spec["batchNames"]
+        for page in doc:
+            contents = page.read_contents()
+            assert re.search(rb"(?m)^W\*?\s*$", contents) is None
+            spans = [bytes.fromhex(value.decode("ascii")).decode("utf-16")
+                     for value, operators in COVER_SPAN.findall(contents) if b" Tj" in operators]
+            all_spans += spans
+            assert "Master Custody Index" in spans and "فهرس الحيازة الموحَّد" in spans
+            assert "Unsigned archive index." in spans and "Issuer authenticity requires separate evidence." in spans
+            assert "فهرس أرشيف غير موقّع." in spans
+            rule_y = sorted(round(drawing["rect"].y0) for drawing in page.get_drawings() if drawing["type"] == "s")
+            assert rule_y[:3] == [70, 175, 202] and rule_y[-1] <= 778
+            width, _, pixels = render(page, annots=False)
+            dark = pixels[::CHANNELS].translate(DARK_PIXELS)
+
+            def count(bounds):
+                x0, y0, x1, y1 = pixel_box(*bounds)
+                return sum(dark[y * width + x0:y * width + x1].count(b"\x01") for y in range(y0, y1))
+
+            active = [(40, 37, 555.28, 200), (40, 793, 555.28, 809)]
+            assert count((40, 37, 297, 66)) > 500 and count((297, 37, 555.28, 66)) > 500
+            for top, bottom in zip(rule_y[2:-1], rule_y[3:]):
+                main = [
+                    (44, top + 5, 76, top + 25), (85.75, top + 5, 362.25, bottom - 29),
+                    (372, top + 5, 427, top + 25), (435.75, top + 5, 550.28, top + 42),
+                ]
+                digest = [(43.75, bottom - 28, 551.53, bottom - 4)]
+                assert all(count(rect) > 20 for rect in main + digest)
+                assert count((440, top + 6, 551, top + 19)) > 20
+                assert count((440, top + 19, 551, top + 31)) > 20
+                active.extend(main + digest)
+                drawn_rows += 1
+                left, first, right, last = pixel_box(40, top + 1, 555.28, bottom - 1)
+                ink_rows = [y for y in range(first, last) if dark[y * width + left:y * width + right].find(b"\x01") >= 0]
+                assert ink_rows
+                minimum_gap = min(minimum_gap, ink_rows[0] - top * 4, bottom * 4 - ink_rows[-1] - 1)
+            assert sum(count(rect) for rect in active) == dark.count(b"\x01"), "M35 dark ink outside intended cells"
+        assert drawn_rows == len(spec["batchNames"])
+        assert [text for text in all_spans if re.fullmatch(r"[0-9a-f]{64}", text)] == spec["templateSha256s"]
+        assert spec["visibleMixedName"] in all_spans and spec["unsupportedName"] not in all_spans
+        assert "[Exact name in audit JSON]" in all_spans
+        assert minimum_gap >= 12, "M35 ink too close to a row boundary"
+        return {"pages": len(doc), "bilingualBatchRows": drawn_rows, "logicalRecords": spec["recordCount"],
+                "fullTemplateHashes": len(spec["templateSha256s"]), "harfBuzzMarkGlyphs": spec["harfBuzzMarkGlyphs"],
+                "minimumRowBoundaryInsetAt4x": minimum_gap, "clippedInkPixels": 0}
+
+
 def main():
     arguments = argparse.ArgumentParser(description=__doc__)
     arguments.add_argument("manifest", nargs="?", type=Path, default=Path("test-results/pdf-pixels/manifest.json"))
@@ -1347,6 +1404,7 @@ def main():
     m32 = check_m32_archive(manifest["m32Proof"], path.parent, results) if "m32Proof" in manifest else None
     m33 = check_m33_statements(manifest["m33Proof"], path.parent) if "m33Proof" in manifest else None
     m34 = check_m34_prepress(manifest["m34Proof"], path.parent) if "m34Proof" in manifest else None
+    m35 = check_m35_ledger(manifest["m35Proof"], path.parent) if "m35Proof" in manifest else None
     inks = [item["minWidgetEdgeInsetAt4x"] for result in results for item in result["widgets"] if item["minWidgetEdgeInsetAt4x"] is not None]
     summary = {
         "engine": f"PyMuPDF {fitz.__version__}", "scale": 4, "cases": results, "mergedPagesPixelIdentical": merged,
@@ -1363,6 +1421,7 @@ def main():
         **({"m32Proof": m32} if m32 else {}),
         **({"m33Proof": m33} if m33 else {}),
         **({"m34Proof": m34} if m34 else {}),
+        **({"m35Proof": m35} if m35 else {}),
         "minWidgetEdgeInsetAt4x": min(inks) if inks else None,
         "leadingZeros": manifest.get("leadingZeros", {}), "m2Templates": manifest.get("m2Templates", []),
         "publicTemplates": manifest.get("publicTemplates", []),
@@ -1370,6 +1429,9 @@ def main():
     path.with_name(f"{path.stem}-verification.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"{summary['engine']}: {len(results)} fills, {len(inks)} ink-bearing widgets, 0 clipped ink pixels, 0 changed pixels outside mapped widgets, {merged} identical merged pages, {zipped} identical flattened ZIP pages.")
     designed = [item["designer"] for item in results if "designer" in item]
+    if m35:
+        print(f"M35: {m35['pages']} pages, {m35['bilingualBatchRows']} bilingual batch rows, {m35['fullTemplateHashes']} exact template digests, "
+              f"{m35['harfBuzzMarkGlyphs']} HarfBuzz mark glyphs and 0 clipped ink pixels at 4x.")
     if designed:
         print(f"Field designer: {len(designed)} authored fills, exact viewport rectangles, identical original page graphics, 0 changed pixels outside drawn fields.")
     if covered:
