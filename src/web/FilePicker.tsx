@@ -5,7 +5,7 @@ type FilePickerProps = {
   label: string;
   pickerLabel: string;
   accept: string;
-  filename?: string;
+  filename?: ReactNode;
   placeholder: ReactNode;
   isLoading?: boolean;
   loadingLabel?: string;

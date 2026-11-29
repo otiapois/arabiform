@@ -22,7 +22,7 @@ const WorkbenchSettings = lazy(() => import('./WorkbenchSettings'));
 
 type Desk = ReturnType<typeof useWorkbench>;
 type Mode = 'fill' | 'extract' | UtilityMode;
-const modes: readonly Mode[] = ['fill', 'extract', 'design', 'create', 'verify', 'packet', 'compare', 'compare-batches'];
+const modes: readonly Mode[] = ['fill', 'extract', 'design', 'create', 'verify', 'packet', 'compare', 'compare-batches', 'statement'];
 const base = import.meta.env.BASE_URL;
 const appPath = (path: string) => base + path + (base !== '/' && path ? '/' : '');
 
@@ -79,6 +79,7 @@ export function App({ language, heading, summary, details }: AppProps) {
     packet: labels.packetMode,
     compare: arabic ? 'مقارنة القوالب' : 'Compare templates',
     'compare-batches': arabic ? 'مقارنة الدفعات' : 'Compare batches',
+    statement: arabic ? 'حزمة كشوف مفصّلة' : 'Itemized Statement Pack',
   };
 
   function openMode(next: Mode, source?: FlatSource) {
@@ -477,7 +478,7 @@ export function App({ language, heading, summary, details }: AppProps) {
               <Suspense fallback={<p role="status" className="quiet">{labels.loading}</p>}><PdfExtractor arabic={arabic} /></Suspense>
             </div>}
             {opened && <Suspense fallback={utilityMode && <p role="status" className="quiet">{labels.loading}</p>}>
-              <UtilityModes mode={utilityMode} opened={opened} design={design} arabic={arabic} loading={labels.loading} onUseInFill={useTemplateInFill} />
+              <UtilityModes mode={utilityMode} opened={opened} design={design} language={language} onUseInFill={useTemplateInFill} />
             </Suspense>}
           </div>
         </div>

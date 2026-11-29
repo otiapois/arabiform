@@ -1,0 +1,32 @@
+.statement-workbench { display: grid; gap: .75rem; min-inline-size: 0; }
+.statement-heading { display: grid; gap: .25rem; }
+.statement-grid {
+  display: grid;
+  grid-template-columns: minmax(17rem, 23rem) minmax(0, 1fr);
+  grid-template-areas: "source preview" "downloads preview";
+  grid-template-rows: auto 1fr;
+  align-items: start;
+  gap: .75rem;
+}
+.statement-source { grid-area: source; }
+.statement-preview { grid-area: preview; position: relative; }
+.statement-downloads { grid-area: downloads; }
+.statement-demo { justify-self: start; }
+.statement-workbench select { display: block; margin-block-start: .24rem; max-inline-size: 100%; }
+.statement-workbench .source-glossary p { margin-block-start: .25rem; overflow-wrap: anywhere; }
+.statement-workbench .margin-guide-option { font-size: .86rem; }
+.statement-workbench .margin-guide-option input { accent-color: var(--forest); }
+.statement-document { display: grid; gap: .55rem; }
+.statement-totals { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; font-size: .84rem; }
+.statement-totals dt { color: var(--muted); }
+.statement-totals dd { font-weight: 680; }
+.statement-downloads .button { column-gap: .3rem; }
+.statement-downloads bdi { white-space: nowrap; }
+
+@media (max-width: 720px) {
+  .statement-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "source" "preview" "downloads";
+    grid-template-rows: none;
+  }
+}

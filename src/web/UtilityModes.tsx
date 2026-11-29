@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import type { FlatSource, MigratedTemplate } from './fill-template-source';
+import type { translator } from './labels';
 
 const FieldDesigner = lazy(() => import('./FieldDesigner'));
 const TemplateStudio = lazy(() => import('./TemplateStudio'));
@@ -7,19 +8,20 @@ const ReceiptVerifier = lazy(() => import('./ReceiptVerifier'));
 const PacketWorkbench = lazy(() => import('./PacketWorkbench'));
 const CompareTemplates = lazy(() => import('./CompareTemplates'));
 const CompareBatches = lazy(() => import('./CompareBatches'));
+const StatementWorkbench = lazy(() => import('./StatementWorkbench'));
 
-export type UtilityMode = 'design' | 'create' | 'verify' | 'packet' | 'compare' | 'compare-batches';
+export type UtilityMode = 'design' | 'create' | 'verify' | 'packet' | 'compare' | 'compare-batches' | 'statement';
 export type DesignSession = { revision: number; source?: FlatSource };
 
-export default function UtilityModes({ mode, opened, design, arabic, loading, onUseInFill }: {
+export default function UtilityModes({ mode, opened, design, language, onUseInFill }: {
   mode?: UtilityMode;
   opened: Partial<Record<UtilityMode, true>>;
   design?: DesignSession;
-  arabic: boolean;
-  loading: string;
+  language: ReturnType<typeof translator>;
   onUseInFill: (file: File, migration?: MigratedTemplate) => void;
 }) {
-  const fallback = <p role="status" className="quiet">{loading}</p>;
+  const { arabic, labels } = language;
+  const fallback = <p role="status" className="quiet">{labels.loading}</p>;
   return <>
     {design && <div hidden={mode !== 'design'}>
       <Suspense fallback={fallback}>
@@ -38,6 +40,9 @@ export default function UtilityModes({ mode, opened, design, arabic, loading, on
     </div>}
     {opened['compare-batches'] && <div hidden={mode !== 'compare-batches'}>
       <Suspense fallback={fallback}><CompareBatches arabic={arabic} /></Suspense>
+    </div>}
+    {opened.statement && <div hidden={mode !== 'statement'}>
+      <Suspense fallback={fallback}><StatementWorkbench language={language} active={mode === 'statement'} /></Suspense>
     </div>}
   </>;
 }
