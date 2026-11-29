@@ -40,7 +40,7 @@ for (const locale of ['en', 'ar'] as const) {
     await page.waitForLoadState('networkidle');
     expect(requests.slice(landingStart)).toEqual([landings[locale]]);
     expect(traffic.workers).toEqual([]);
-    await noOverflow(page);
+    await expect(page.locator('html')).toHaveJSProperty('scrollWidth', page.viewportSize()!.width);
 
     const target = workbenches[locale] + '#bidi-preflight-demo';
     const launch = page.getByRole('main').getByRole('link').filter({ hasText: locale === 'ar'

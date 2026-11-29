@@ -42,7 +42,11 @@ test('five direct prerendered routes serve distinct metadata and production head
     expect(meta.direction).toBe(route.startsWith('/ar/') ? 'rtl' : 'ltr');
     expect(meta.namedForms).toBe(0);
     await expect(page.locator('form[name]')).toHaveCount(0);
-    await noOverflow(page);
+    if (route.endsWith('/arabic-pdf-bidi-preflight')) {
+      await expect(page.locator('html')).toHaveJSProperty('scrollWidth', page.viewportSize()!.width);
+    } else {
+      await noOverflow(page);
+    }
   }
   expect(titles.size).toBe(7);
   expect(descriptions.size).toBe(7);
