@@ -4,7 +4,7 @@
 
 ArabiForm creates reusable AcroForm templates, fills interactive PDFs from CSV or Excel (`.xlsx`), and combines multiple forms into a printable PDF for each person. It also compares batch exports for selective reprinting, extracts saved field values, and checks delivered PDFs or QR text against supported custody manifests. The browser workbench and the local CLI process files on your device.
 
-This manual documents the local v3.3.0 checkout. Open the hosted workbench on [GitHub Pages](https://otiapois.github.io/arabiform/).
+This manual documents the local v3.4.0 checkout. Open the hosted workbench on [GitHub Pages](https://otiapois.github.io/arabiform/).
 
 ## Fill your first PDF
 
@@ -223,6 +223,17 @@ If the bundled fonts cannot draw a filename, the printed page shows a placeholde
 
 “0 clipped fields verified” refers to the ink-fit checks for mapped text in the ready rows included in that PDF. Other rows can still be excluded. The unsigned receipt lets the print shop compare the received merged file's SHA-256 with its recorded digest. Original artwork, trimming, printer output, and issuer identity require separate checks. The receipt is available for successful combined exports with at least one ready row. It is separate from the split PDFs and the custody JSON.
 
+### Pre-export health check
+
+1. In **Fill PDFs**, open **Check Before Export** in the toolbar. From an empty Fill workbench, choose **Load Mixed Arabic-English Stress Sample** to explore both checks with fictional data.
+2. Open **Print Safety** to see the trim line, bleed boundary and safe-area guides over the PDF preview. The safe margin is measured inside the trim line, with a default of 5 mm and a range of 3–15 mm. A measurement next to a flagged item shows how many millimeters it falls short of the selected margin on that edge.
+3. Open **Arabic-English Text Check** to find issues by row and field. It checks hidden direction marks, phones and IBANs, decimal prices and currencies, signed numbers and percentages, dates, SKUs, links and emails, brackets and quotes, mixed digit styles, and Arabic vowel marks (tashkeel).
+4. Reviewing findings leaves the values in place. Choose **Fix All Safe Issues** to apply the supported direction fixes and see how many cells changed. Digits, amounts, leading zeros and SKU characters stay as entered. Review any findings that remain, then use **Download Pre-Flight Audit (.json)** or **Download Pre-Flight Audit (.csv)**. The JSON fingerprints the original inputs by SHA-256 even after cleanup.
+
+Green means the current checks found no issues, Yellow flags review items, and Red flags serious findings to resolve before handoff. These lights guide review. Fill separately enforces PDF intake and row readiness. Confirm the required trim and bleed with your print shop and proof the finished file there, including artwork coverage past the trim line and color settings.
+
+[Print and text checks](docs/subsystems/pdf-engine.md#dual-preflight-inspector) · [Offline command and audit](docs/subsystems/cli-automation.md#dual-preflight-walkthrough)
+
 ### Data validation
 
 In **Field mapping**, open **Data validation** and select **Add validation rule**. Choose a roster column and rule, then select **Apply rule**. You can validate columns that the PDF does not use. Each active rule checks the current cell value after edits or cleanup and before PDF formatting. When a saved rule's exact column header is missing or renamed, its rows stay flagged until you restore the header or update the rule.
@@ -257,6 +268,8 @@ npm run arabiform-cli -- --mode studio --template certificate-bilingual --out-di
 `studio` creates an editable bilingual template and a matching synthetic CSV. Run `preflight` to check a CSV or Excel batch and write diagnostics, `fill` to write editable and flattened ZIPs plus a merged print PDF, `packet` to assemble two to four templates into one flattened PDF per ready recipient, `extract` to read saved form values from 1–200 PDFs, or `verify` to compare PDF bytes or a custody QR record with an unsigned batch receipt. Use `diff-template` to compare template revisions and optionally migrate a saved preset.
 
 Use `--mode statement-pack --roster <csv-or-xlsx> --out-dir <dir>` for itemized, bilingual statements. Exit `0` writes all three outputs. Exit `2` reports a held pack with zero files written. Exit `1` indicates invalid arguments or a file I/O error. [Synthetic statement command and optional flags](docs/subsystems/cli-automation.md#statement-pack-walkthrough--تجربة-حزمة-الكشوف-المفصلة)
+
+Use `--mode inspect-prepress --template <pdf> --data <csv-or-xlsx> --out-dir <dir>` for a local print and mixed-text audit. A completed inspection exits `0` by default. Add `--strict-prepress` to return `2` if Red or Yellow findings remain after any requested `--clean-bidi`. The reports are written in both cases. [Synthetic examples and output files](docs/subsystems/cli-automation.md#dual-preflight-walkthrough)
 
 For a single-roster fill, export a mapping preset and open **Local CLI command** to copy a strict fill command with the current settings. Pass the JSON with `--preset` to reuse data validation, conditional rules, text formatting and saved print options. `fill --strict` blocks the entire fill export when a row fails. Exit `0` means clean, `2` means flagged or blocked, and `1` means usage or file I/O error. A `packet` run can exit `2` with files for the ready recipients. A `diff-template` run can exit `2` for structural changes while still writing the reports and a valid migrated preset. [CLI walkthrough, options, and output files](docs/subsystems/cli-automation.md)
 
@@ -324,7 +337,7 @@ In the `otiapois/arabiform` repository, set **Settings → Pages → Source** to
 
 Keep `VITE_BASE` set for `npm run preview` to serve the bundle at its configured mount. Subpath pages declare a content security policy in their HTML. Cloudflare Pages and local preview apply the additional HTTP response-header protections from `_headers`. Configure equivalent response headers on any other host that supports them. [PowerShell and POSIX release commands](docs/launch/cloudflare-pages-7day-launch.md#strict-origin-build)
 
-See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md), [bilingual changelog](CHANGELOG.md), [project instructions](AGENTS.md), [subsystems](docs/subsystems/README.md), [code standards](docs/code-standards.md), [lessons](LESSONS.md), [v3.3.0 milestone brief](docs/tasks/M33-repeating-line-item-table-receipt-filler.md), and [earlier milestone briefs](docs/tasks/). [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md), [bilingual changelog](CHANGELOG.md), [project instructions](AGENTS.md), [subsystems](docs/subsystems/README.md), [code standards](docs/code-standards.md), [lessons](LESSONS.md), [v3.4.0 milestone brief](docs/tasks/M34-print-bleed-safe-zone-pdf-inspector.md), and [earlier milestone briefs](docs/tasks/). [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## العربية
 
@@ -332,7 +345,7 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 
 تنشئ أداة ArabiForm قوالب AcroForm قابلة لإعادة الاستخدام، وتملأ النماذج التفاعلية من جدول CSV أو Excel (`.xlsx`)، وتجمع عدة نماذج في ملف PDF قابل للطباعة لكل شخص. ويمكنك مقارنة دفعات التصدير لطباعة الملفات المتغيّرة، واستخراج قيم الحقول المحفوظة، والتحقّق من ملفات PDF المستلمة أو نص رمز QR بالرجوع إلى بيانات الحيازة المدعومة. تُعالَج الملفات على جهازك سواء استخدمت واجهة المتصفح أو الطرفية.
 
-يشرح هذا الدليل النسخة المحلية بالإصدار v3.3.0. افتح واجهة العمل المستضافة على [GitHub Pages](https://otiapois.github.io/arabiform/).
+يشرح هذا الدليل النسخة المحلية بالإصدار v3.4.0. افتح واجهة العمل المستضافة على [GitHub Pages](https://otiapois.github.io/arabiform/).
 
 ### تعبئة أول ملف PDF
 
@@ -551,6 +564,17 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 
 تشير عبارة «0 clipped fields verified» إلى اجتياز النص المرتبط في الصفوف الجاهزة المدرجة فحص اتساع الحقول للحروف المرسومة. قد تكون هناك صفوف أخرى مستبعدة. تستطيع المطبعة مطابقة بصمة SHA-256 للملف المدمج المستلَم مع البصمة في هذه الوثيقة غير الموقّعة. يُفحَص تصميم القالب الأصلي والقص والناتج الفعلي للطابعة وهوية جهة الإصدار بوسائل مستقلة. تُنشأ الوثيقة محليًا عند نجاح تجهيز الملف المدمج ووجود صف جاهز واحد على الأقل. لها ملف مستقل عن ملفات المجموعات وبيان الحيازة.
 
+#### فحص ما قبل التصدير
+
+1. من واجهة تعبئة PDF، افتح «افحص قبل التصدير» في شريط الأدوات. إذا كانت واجهة التعبئة فارغة، اختر «حمّل عينة الاختبار بالعربية والإنجليزية» لتجربة الفحصين ببيانات خيالية.
+2. افتح «سلامة الطباعة» لرؤية خط القص وحدّ امتداد الطباعة والمنطقة الآمنة في معاينة PDF. يُقاس الهامش الآمن إلى داخل خط القص. قيمته الافتراضية 5 مم ويمكن ضبطه بين 3 و15 مم. تبيّن الملاحظة الحافة المعنيّة والمسافة الناقصة عن الهامش المطلوب بالمليمتر.
+3. افتح «فحص النص العربي والإنجليزي» لمعرفة الصف والحقل لكل ملاحظة. يشمل الفحص علامات الاتجاه المخفية، وأرقام الهاتف والآيبان، والأسعار العشرية والعملات، والقيم ذات الإشارة والنسب المئوية، والتواريخ، ورموز المنتجات، والروابط وعناوين البريد، والأقواس وعلامات الاقتباس، واختلاط أشكال الأرقام، والتشكيل العربي.
+4. تبقى القيم كما هي أثناء المراجعة. اختر «أصلح كل المشكلات الآمنة» لتطبيق تصحيحات الاتجاه المدعومة ومعرفة عدد الخلايا التي تغيّرت. تبقى الأرقام والمبالغ والأصفار البادئة ورموز المنتجات كما أُدخلت. راجع ما تبقّى من ملاحظات، ثم اختر «نزّل تقرير الفحص (.json)» أو «نزّل تقرير الفحص (.csv)». يحتفظ تقرير JSON ببصمات SHA-256 للملفات الأصلية حتى بعد التنظيف.
+
+يشير الأخضر إلى أن الفحص الحالي لم يجد مشكلات، والأصفر إلى ملاحظات تستدعي المراجعة، والأحمر إلى مشكلات مهمة تُعالَج قبل التسليم. ترشدك الألوان في المراجعة، وتظلّ شروط قبول PDF وجاهزية الصفوف جزءًا من عملية التعبئة. اتفق مع المطبعة على مقاس القص وامتداد الطباعة. افحص الألوان وتغطية التصميم خارج خط القص في نسخة مطبوعة من الملف النهائي.
+
+[تفاصيل فحص الطباعة والنص](docs/subsystems/pdf-engine.md#dual-preflight-inspector) · [أمر الفحص دون اتصال والتقرير](docs/subsystems/cli-automation.md#dual-preflight-walkthrough)
+
 #### التحقق من بيانات الجدول
 
 من «ربط الحقول»، افتح «التحقق من بيانات الجدول» واختر «أضف قاعدة تحقق». حدّد عمود الجدول وقاعدة التحقّق ثم اضغط «طبّق القاعدة». يمكنك التحقّق من أعمدة غير مرتبطة بحقول PDF. تُفحَص قيمة الخلية بعد التعديل أو التنظيف وقبل تنسيقها لملف PDF. إذا تغيّر عنوان عمود تستخدمه قاعدة محفوظة أو غاب عن ورقة العمل، تظلّ صفوفه بحاجة إلى مراجعة إلى أن تستعيد العنوان الأصلي أو تعدّل القاعدة.
@@ -585,6 +609,8 @@ npm run arabiform-cli -- --mode studio --template certificate-bilingual --out-di
 ينشئ `studio` قالبًا ثنائي اللغة قابلًا للتعبئة وجدول CSV اصطناعيًا مطابقًا. يفحص `preflight` دفعة CSV أو Excel ويكتب تقارير الفحص. ينتج `fill` أرشيفَي ZIP للملفات القابلة للتعديل والمسطّحة وملف PDF مدمجًا للطباعة. يجمع `packet` من قالبين إلى أربعة في ملف PDF مسطّح لكل شخص جاهز. يستخرج `extract` قيم الحقول المحفوظة من ملف PDF واحد إلى 200 ملف. يقارن `verify` بايتات الملف أو سجلّ رمز QR ببيان دفعة غير موقّع. يقارن `diff-template` إصدارَي قالب ويتيح ترحيل إعدادات الربط المحفوظة.
 
 استخدم `--mode statement-pack --roster <csv-or-xlsx> --out-dir <dir>` لإعداد كشوف مفصّلة باللغتين. يعني رمز الخروج `0` أن الأداة كتبت الملفات الثلاثة. يعني `2` توقّف الحزمة دون كتابة أي ملف. ويشير `1` إلى خطأ في صيغة الأمر أو في التعامل مع الملفات. [أمر تجربة الكشوف وخياراته](docs/subsystems/cli-automation.md#statement-pack-walkthrough--تجربة-حزمة-الكشوف-المفصلة)
+
+استخدم `--mode inspect-prepress --template <pdf> --data <csv-or-xlsx> --out-dir <dir>` لفحص الطباعة والنص المختلط محليًا. رمز الخروج عند اكتمال الفحص هو `0` افتراضيًا. أضف `--strict-prepress` للحصول على الرمز `2` عند بقاء ملاحظات حمراء أو صفراء بعد التنظيف المطلوب عبر `--clean-bidi`. تُحفَظ التقارير في الحالتين. [أمثلة اصطناعية وملفات الإخراج](docs/subsystems/cli-automation.md#dual-preflight-walkthrough)
 
 عند تعبئة PDF من جدول واحد، صدّر إعدادات الربط وافتح «أمر التشغيل المحلي» لنسخ أمر التعبئة بالإعدادات الحالية. مرّر ملف JSON مع `--preset` لاستخدام قواعد التحقّق والقواعد الشرطية وتنسيق الحقول وخيارات الطباعة المحفوظة. يمنع `fill --strict` تصدير دفعة التعبئة عند إخفاق أي صف. رمز الخروج `0` للنجاح دون مشكلات، و`2` للتنبيه أو المنع، و`1` لخطأ في صيغة الأمر أو التعامل مع الملفات. قد ينتهي `packet` بالرمز `2` مع تصدير ملفات الأشخاص الجاهزين. وقد ينتهي `diff-template` بالرمز `2` بسبب تغيّرات في بنية القالب مع حفظ التقارير وإعدادات الربط المُرحّلة الصالحة. [أمثلة الطرفية والخيارات وملفات الإخراج](docs/subsystems/cli-automation.md)
 

@@ -4,7 +4,7 @@
 
 **ArabiForm** 是一款阿拉伯语及多语言 PDF 表单批处理工作台，也可通过离线命令行使用。你可以在本机创建可复用的 AcroForm 模板、用 CSV 或 Excel（`.xlsx`）批量填写 PDF、把多份表单合并成每人一份可打印文档、对比批次并重印有变化的文件、提取 PDF 中已保存的数据，以及按 SHA-256 交接清单或二维码验真。浏览器和命令行都在本机处理文件。
 
-本手册对应本地 v3.3.0。访问 [GitHub Pages 工作台](https://otiapois.github.io/arabiform/)。
+本手册对应本地 v3.4.0。访问 [GitHub Pages 工作台](https://otiapois.github.io/arabiform/)。
 
 ---
 
@@ -33,6 +33,7 @@
   - [敏感字段脱敏审阅（Redacted review copies）](#敏感字段脱敏审阅redacted-review-copies)
   - [黑白灰度打印与 DeviceGray 导出（Grayscale & monochrome print）](#黑白灰度打印与-devicegray-导出grayscale--monochrome-print)
   - [商业印厂四拼一与印前证书（4-Up & Print-shop certificate）](#商业印厂四拼一与印前证书4-up--print-shop-certificate)
+  - [导出前检查](#导出前检查)
   - [表格数据校验与条件规则（Data validation & Conditional rules）](#表格数据校验与条件规则data-validation--conditional-rules)
 - [多模板按人组包（Assemble packets）](#多模板按人组包assemble-packets)
 - [分项明细单（Itemized Statement Pack）](#分项明细单)
@@ -125,6 +126,15 @@
 - 针对单页模板，可在 **Merged PDF sheet layout** 选择 **2-up** 或 **4-Up A4 Grid**（满格时最多节省 75% 纸张），带外置矢量裁切标记、可选中心裁切参考线，以及适合批量裁切后直接按原序收叠的 **Cut-and-stack order** 排页模式。
 - 开启 **Include printable cover sheet** 可附带英文/阿语/双语目录封面与页码范围；点击 **Download Print-Shop Certificate (.pdf)** 可生成一页中立双语印前交接证书，记录源模板、名单与合并 PDF 的完整 SHA-256、嵌入字体清单及最小实绘字号。
 
+### 导出前检查
+
+1. 在 **Fill PDFs** 工具栏打开 **Check Before Export**。如果工作台还没载入文件，可选 **Load Mixed Arabic-English Stress Sample** 用虚构数据体验。
+2. 打开 **Print Safety**，在 PDF 预览中查看裁切线、出血范围和安全区。安全区从裁切线（TrimBox）向内量，默认 5 mm，可调至 3–15 mm。发现余量不足时，提示会标出受影响的边，并显示离设定安全余量还差多少毫米。
+3. 打开 **Arabic-English Text Check**，按行和字段查看混排问题。检查覆盖隐藏方向符号、电话与 IBAN、币种与小数金额、正负号与百分比、数字日期、SKU、网址与邮箱、括号与引号、数字字形混用、阿拉伯语变音符号。
+4. 查看发现项时，数据保持原样。选择 **Fix All Safe Issues** 才会应用支持的方向修复，并显示改动的单元格数量。原有数字、金额、前导零和 SKU 字符照原样保留。复核剩余问题后，可选 **Download Pre-Flight Audit (.json)** 或 **Download Pre-Flight Audit (.csv)** 下载报告。JSON 在安全清理后仍记录原始输入的 SHA-256。
+
+绿色表示本次检查未发现问题，黄色建议人工复核，红色表示有需要在交付前解决的严重问题。这些颜色用于辅助复核。是否能填充和导出，仍由 PDF 接收条件和行就绪检查决定。裁切和出血要求以印厂规格为准，请用最终文件打样，并核对版面是否铺满出血区及实际色彩。[印前与混排检查](docs/subsystems/pdf-engine.md#dual-preflight-inspector) · [离线命令与报告](docs/subsystems/cli-automation.md#dual-preflight-walkthrough)
+
 ### 表格数据校验与条件规则（Data validation & Conditional rules）
 
 - **数据校验（Data validation）**：支持对任意列（含未映射列）启用 **Required**、**IBAN (Mod-97)**（覆盖 16 个中东/海湾及欧盟国家 ISO 13616 校验并拦截相邻字符易位歧义）、**ISO Date**（真实公历闰年校验）、**Exact digits**（保留前导零的定长数字）、**Email** 与 **Allowed list**。内置「GCC Payroll / IBAN Demo」可一键体验。
@@ -206,11 +216,20 @@ npm run arabiform-cli -- --mode diff-batch \
 npm run arabiform-cli -- --mode statement-pack \
   --roster ./fixtures/m33/synthetic-bilingual-statements.csv \
   --out-dir ./arabiform-demo/statements
+
+# 5) 本地检查合成 PDF 与英阿混排名单
+npm run arabiform-cli -- --mode inspect-prepress \
+  --template ./fixtures/m34/prepress-stress.pdf \
+  --data ./fixtures/m34/prepress-stress.csv \
+  --safe-margin-mm 5 --strict-prepress --clean-bidi \
+  --out-dir ./arabiform-demo/prepress-inspection
 ```
 
-CLI 支持 `studio`、`preflight`、`fill`、`packet`、`statement-pack`、`diff-template`、`diff-batch`、`extract` 和 `verify`。退出码 `0` 表示正常完成，`2` 表示有待审告警或触发校验阻断，`1` 表示参数或文件读写错误。`fill --strict` 在有任一不合格行时写出零个文件。
+CLI 支持 `studio`、`preflight`、`inspect-prepress`、`fill`、`packet`、`statement-pack`、`diff-template`、`diff-batch`、`extract` 和 `verify`。退出码 `0` 表示正常完成，`2` 表示有待审告警或触发校验阻断，`1` 表示参数或文件读写错误。`fill --strict` 在有任一不合格行时写出零个文件。
 
 分项明细单模式以 `0` 退出时写出全部三个文件。以 `2` 退出时报告整包暂停，写出零个文件。Excel 可用 `--sheet` 指定工作表原名。 [完整参数](docs/subsystems/cli-automation.md) · [明细单命令与输出](docs/subsystems/cli-automation.md#statement-pack-walkthrough--تجربة-حزمة-الكشوف-المفصلة)
+
+`inspect-prepress` 默认在检查完成后返回 `0`，即使报告含有发现项。加上 `--strict-prepress` 后，只要检查结束时仍有红色或黄色问题就返回 `2`。两种模式都会保存 JSON 和 CSV 报告。`--data` 可省略以单独检查 PDF。`--clean-bidi` 需要表格，另存 `preflight-cleaned-data.csv`，源文件保持原样。上面的合成样本仍有待处理问题，适合查看严格模式的报告。[检查命令与输出说明](docs/subsystems/cli-automation.md#dual-preflight-walkthrough)
 
 单名单填表可以从 **Local CLI command** 复制严格填充命令。附加查找表时，在终端按下方说明传入两份来源和关联列。
 
