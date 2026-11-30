@@ -15,7 +15,7 @@ import type { DesignSession, UtilityMode } from './UtilityModes';
 const ExportPanelContent = lazy(() => import('./ExportPanel'));
 const DeferredFillView = lazy(() => import('./DeferredFillView'));
 const LocalCliCommand = lazy(() => import('./LocalCliCommand'));
-const LookupJoinDrawer = lazy(() => import('./LookupJoinDrawer'));
+const PdfExtractor = lazy(() => import('./PdfExtractor'));
 const PricingActionModal = lazy(() => import('./components/PricingActionModal'));
 const QueuePanelContent = lazy(() => import('./QueuePanel'));
 const ShortcutsDialog = lazy(() => import('./ShortcutsDialog'));
@@ -266,7 +266,7 @@ export function App({ language, heading, summary, details, initialPrepressDemo =
                       {arabic ? <>إرفاق جدول البحث <bdi dir="ltr">(CSV/XLSX)</bdi></> : 'Attach lookup table (CSV/XLSX)'}
                     </summary>
                     {lookupOpen && desk && <Suspense fallback={loadingStatus}>
-                      <LookupJoinDrawer desk={desk} arabic={arabic} loading={labels.loading} />
+                      <DeferredFillView view="LookupJoinDrawer" desk={desk} arabic={arabic} loading={labels.loading} />
                     </Suspense>}
                   </details>
                 </div>
@@ -454,7 +454,7 @@ export function App({ language, heading, summary, details, initialPrepressDemo =
 
           <div id="active-mode" tabIndex={-1}>
             {extractOpened && <div hidden={mode !== 'extract'}>
-              <Suspense fallback={loadingStatus}><DeferredFillView view="PdfExtractor" arabic={arabic} /></Suspense>
+              <Suspense fallback={loadingStatus}><PdfExtractor arabic={arabic} /></Suspense>
             </div>}
             {opened && <Suspense fallback={utilityMode && loadingStatus}>
               <UtilityModes mode={utilityMode} opened={opened} design={design} language={language} onUseInFill={useTemplateInFill} />
