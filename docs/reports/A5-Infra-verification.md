@@ -74,3 +74,10 @@ Playwright 的合并 JSON 用每个相同来源和标题的首个项目 ID 表�
 使用系统 Node 24.22.1、Python 3.13、PyMuPDF 1.26.7，本地固定样本与已有依赖。所有临时文件、缓存和浏览器产物位于 D 盘。在首次冻结的受限环境中，tsx 初始化 Windows 用户信息时返回 ENOMEM，Playwright 首次枚举也被拒绝写入临时缓存。本机离线环境复跑成功，变换缓存改用独立 QA 目录。最终版本使用相同工具、样本和独立缓存完成验证，退出后 43881 端口已释放。[首次 tsx 日志](../../test-results/a5-evidence/qa-main/d830c4a168a5/finance.log) · [首次 Playwright 枚举](../../test-results/a5-evidence/qa-main/d830c4a168a5/sandbox-edge-list.log) · [最终原生金融执行](../../test-results/a5-evidence/qa-main/a3393c16ba75/finance.json)
 
 本报告交付本地 A5-Infra 验收。视觉设计由 A5-UI 接续。正式发布、托管和最终产品验收由 A5-QA 决定。证据链接定位当前本机 Git 忽略的 test-results 目录。
+
+## 主分支收口
+
+独立验收提交 `07f2b6eb44b36ec38d23f443e62aa77265cd48b5` 已快进 `main`。结项提交只补充本记录，运行时和测试字节与冻结验收一致。
+默认 `/` 构建已恢复。四个临时工作树、对应分支和团队专用 D 盘临时目录已清理。23 份源码 CSS 的字节数、SHA-256 和 Git blob 均与基线一致。fixture 属性仍为 `16687c743d52cd6832cb834023e0b8160b38bf1e`。
+
+A5-Infra 的语义组件、计算和实测入口可交给 Antigravity 制作 Stage A5-UI。
