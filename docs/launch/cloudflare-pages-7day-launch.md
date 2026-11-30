@@ -4,8 +4,8 @@ Record the release commit and the preview and production origins when they are a
 
 ## Before deployment
 
-- [ ] Use Node 24 and Python 3.13. Run typecheck, unit tests, fixture byte checks, the 4× PyMuPDF sweep, and at least 81,200 seeded fuzz cases with zero discards and zero crashes on the release commit. Run the full desktop and mobile Microsoft Edge suite, including selected downloads, keyboard navigation, live language changes, and the preflight and HR sample links. [Local verification commands](../../README.md#run-and-verify-locally)
-- [ ] Build with the intended public HTTPS origin and mount, and run the strict-origin check below. It verifies exactly eleven static routes, unique titles and descriptions, self-canonicals, the two reciprocal `hreflang` pairs, JSON-LD, sitemap and robots metadata, Arabic root `lang="ar" dir="rtl"`, and zero named forms. Record the largest initial JavaScript size for that mount. Each route's entry must stay below 248,000 raw bytes and below 78,000 gzip bytes. Check that idle routes request zero PDF, HarfBuzz, and QR JavaScript. The Arabic attendance and leave guide has zero entry JavaScript bytes. [Release contract](../subsystems/commercial-and-seo.md#static-routes-and-metadata)
+- [ ] Use Node 24 and Python 3.13. Run typecheck, unit tests, fixture byte checks, the 4× PyMuPDF sweep for all eight MENA starters, and at least 84,000 seeded fuzz cases with zero discards and zero crashes on the release commit. Run the full desktop and mobile Microsoft Edge suite, including selected downloads, keyboard navigation, live language changes, the preflight and HR sample links, and both A9 calculators. [Local verification commands](../../README.md#run-and-verify-locally)
+- [ ] Build with the intended public HTTPS origin and mount, and run the strict-origin check below. It verifies exactly thirteen static routes, unique titles and descriptions, self-canonicals, the two reciprocal `hreflang` pairs, JSON-LD, sitemap and robots metadata, Arabic root `lang="ar" dir="rtl"`, and zero named forms. Verify the entry budget at `/`, `/arabiform/`, and `/tools/arabiform/` and record the largest entry JavaScript size for each mount. Each route's entry must stay below 248,000 raw bytes and below 78,000 gzip bytes. Check that idle routes request zero PDF, HarfBuzz, and QR JavaScript. The Arabic attendance and leave guide has zero entry JavaScript bytes. [Release contract](../subsystems/commercial-and-seo.md#static-routes-and-metadata)
 - [ ] Check the `/*` rule in `dist/_headers` for `Content-Security-Policy` with `connect-src 'none'`, `worker-src 'self'` and `form-action 'none'`, plus `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`. Confirm local font assets, the PDF.js worker, the batch worker, synthetic assets and license notices are in the build. [Cloudflare Pages headers](https://developers.cloudflare.com/pages/configuration/headers/)
 
 ## Strict-origin build
@@ -48,12 +48,13 @@ Keep the site as static Pages assets. `_headers` applies to static responses, so
 
 ## Hosted acceptance
 
-1. Fetch all eleven routes by their direct URLs on the preview and again on the production origin after an authorized release. Follow any redirect and check that the final `200` response has the correct page title and expected CSP. Check the final path and canonical separately. Pages can serve the root page for a missing route, so status alone is insufficient. Check the headers on worker scripts as well. [Cloudflare Pages route matching](https://developers.cloudflare.com/pages/configuration/serving-pages/)
+1. Fetch all thirteen routes by their direct URLs on the preview and again on the production origin after an authorized release. Follow any redirect and check that the final `200` response has the correct page title and expected CSP. Check the final path and canonical separately. Pages can serve the root page for a missing route, so status alone is insufficient. Check the headers on worker scripts as well. [Cloudflare Pages route matching](https://developers.cloudflare.com/pages/configuration/serving-pages/)
 
    ```sh
    site='https://forms.example.org' # Use the deployed URL with any mount and trim its final slash.
    for route in / /arabic-pdf-form-filler /ar/pdf-mail-merge /arabic-pdf-bidi-preflight /ar/arabic-pdf-bidi-preflight /preserve-leading-zeros-pdf /privacy-and-proof \
-     /ar/tafqeet-numbers-to-arabic-words /ar/arabic-receipt-voucher-pdf /ar/arabic-tax-invoice-quote-pdf /ar/arabic-hr-attendance-leave-pdf
+     /ar/tafqeet-numbers-to-arabic-words /ar/arabic-receipt-voucher-pdf /ar/arabic-tax-invoice-quote-pdf /ar/arabic-hr-attendance-leave-pdf \
+     /ar/saudi-end-of-service-calculator-pdf /ar/hijri-gregorian-date-converter-pdf
    do
      curl -fsSL -D - -o /dev/null -w 'Final URL: %{url_effective}\n' "$site$route" || exit 1
    done
@@ -70,6 +71,7 @@ Keep the site as static Pages assets. `_headers` applies to static responses, so
 8. Test one custom font that covers the sample and one that lacks required glyphs. Open the flattened copy in the viewer or sharing app recipients will use and print one test page on the intended print path. Record device, app, version and result for any iOS, macOS Preview, WhatsApp or print check. `Print-locked` describes the removal of interactive form controls. The resulting file remains an ordinary PDF that can be modified with PDF-editing tools. Report results only for combinations tested. If a required check fails, hold the release or roll back to the previous accepted production deployment if available. Retest before releasing the fix. [Cloudflare Pages rollbacks](https://developers.cloudflare.com/pages/configuration/rollbacks/)
 
 9. With a single-page template and fictitious source data, map the same `00123` to two text fields. Set **Digits** to **٠١٢٣** in one and **0123** in the other. Check both field values in the editable ZIP and check the rendered text using new line height and padding settings. Add a bilingual approval seal, inspect it in the live preview and in print outputs including 2-up, then choose an overlapping corner and check the print export is blocked. Save the v10 preset and reopen it in the workbench, then run a local `fill --preset` with the same inputs. [Text formatting and seal instructions](../../README.md#fill-pdfs) · [Local CLI guide](../subsystems/cli-automation.md)
+10. Use fictional values in the Saudi estimator, including a resignation at exactly five years. Check the boundary notice and verify that the numeric estimate and Arabic amount in words reach the voucher. Convert a date in both directions on the Hijri page and transfer the result to the delivery note. For both handoffs, check the same tab stays open, the URL contains only the mounted workbench route and fixed fragment, and the downloaded PDF matches the preview. [Companion checks](../subsystems/web-preview-seo.md#arabic-calculator-companions)
 
 ## Seven days of direct validation
 
@@ -85,4 +87,4 @@ Start when an approved URL is available. The suggested target is three completed
 | 6 | Ask prior testers whether they have a specific upcoming batch and what they currently do to prepare it. Record concrete requests, a repeat attempt if observed, and any differences between intended and actual use. |
 | 7 | Review attempted and completed sessions, workflow coverage, repeat intent, and open blockers. Continue a small trial once the hosted and correctness checks pass and the session target is met. Extend testing when evidence is thin. Pause on a reproducible privacy leak, wrong PDF value or incorrect print output until verified fixed. |
 
-Use counts from observed sessions and descriptions of the tested configurations in any public updates. Keep validation outside the runtime and use the eleven approved A7 routes during the trial.
+Use counts from observed sessions and descriptions of the tested configurations in any public updates. Keep validation outside the runtime and use the thirteen approved A9 routes during the trial.
