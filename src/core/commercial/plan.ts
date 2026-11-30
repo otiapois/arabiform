@@ -165,6 +165,6 @@ export function planCommercialDocument(templateId: CommercialTemplateId, input: 
   const identifier = fields.find(({ key }) => key === 'docNo')?.value ??
     fields.find(({ key }) => key === 'date')?.value ?? new Date().toISOString().slice(0, 10);
   const [filename] = makeFilenames([{ title: title.replace(/ /gu, '-'), identifier }], '{{title}}-{{identifier}}.pdf');
-  return { definition, title, filename: filename!, companyName, fields, rows, totals, currency,
+  return { definition, title, filename: filename!, ...(companyName && { companyName }), fields, rows, totals, currency,
     amountInWords, certificateBody, notes, signatureFields, stamp };
 }

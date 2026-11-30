@@ -1536,8 +1536,12 @@ def check_commercial_pdf(spec, directory):
             assert math.isclose(box.width / box.height, image["widthPx"] / image["heightPx"], abs_tol=0.0001), spec["pdf"]
             diameter = max(box.width, box.height) * 25.4 / 72
             assert math.isclose(diameter, image["diameterMm"], abs_tol=0.001), (spec["pdf"], diameter)
-            assert any(document.xref_get_key(xref, "BM")[1] == "/Multiply"
-                       for xref in range(1, document.xref_length())), spec["pdf"]
+            gstate_kind, gstate = document.xref_get_key(page.xref, "Resources/ExtGState")
+            if gstate_kind == "xref":
+                gstate = document.xref_object(int(gstate.split()[0]))
+            blend_names = re.findall(r"/([\w-]+)\s*<<[^>]*?/BM\s*/Multiply(?=\s|>)", gstate)
+            stream = b"\n".join(document.xref_stream(xref) for xref in page.get_contents())
+            assert any(re.search(rb"/" + name.encode("ascii") + rb"\s+gs\b", stream) for name in blend_names), spec["pdf"]
             mark = page.get_pixmap(matrix=SCALE, clip=box, colorspace=fitz.csRGB, alpha=False).samples
             assert any(red > green + 35 and red > blue + 35
                        for red, green, blue in zip(mark[0::3], mark[1::3], mark[2::3])), spec["pdf"]

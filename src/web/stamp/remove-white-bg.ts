@@ -15,7 +15,10 @@ function estimatePaper(rgba: Uint8ClampedArray, width: number, height: number): 
           const index = (row * width + col) * 4;
           const [r, g, b, a] = rgba.subarray(index, index + 4);
           const dark = Math.min(r!, g!, b!);
-          if (a! >= 250 && dark >= 168 && Math.max(r!, g!, b!) - dark <= 38) {
+          // Pale tinted paper stays bright in all three channels. Shadowed samples
+          // need lower chroma so saturated corner ink cannot set the white point.
+          const paperCandidate = dark >= 200 || (dark >= 168 && Math.max(r!, g!, b!) - dark <= 38);
+          if (a! >= 250 && paperCandidate) {
             pixels.push([r!, g!, b!, r! + g! + b!]);
           }
         }

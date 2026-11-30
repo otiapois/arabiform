@@ -48,6 +48,16 @@ describe('stamp modes', () => {
 });
 
 describe('adaptive white matte removal', () => {
+  it('uses pale pink paper as the matte while preserving saturated corner ink', () => {
+    const rgba = new Uint8ClampedArray(20 * 20 * 4);
+    for (let i = 0; i < rgba.length; i += 4) rgba.set([255, 207, 204, 255], i);
+    rgba.set([237, 31, 43, 255], 4);
+    const clean = removeWhiteBackgroundRgba(rgba, 20, 20);
+    expect(Array.from(clean.slice(0, 4))).toEqual([0, 0, 0, 0]);
+    expect(clean[7]).toBe(255);
+    expect(clean[4]! - clean[5]!).toBeGreaterThan(180);
+  });
+
   it('removes warm paper and unmixes red/blue edges while multiplying existing straight alpha', () => {
     const paper = [241, 232, 218, 255];
     const reds = [239, 197, 187, 255];

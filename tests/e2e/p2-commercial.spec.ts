@@ -55,7 +55,7 @@ test('P2 commercial downloads load CJK only for Chinese PDF output', async ({ pa
   const chinesePath = info.outputPath('chinese.pdf');
   await chinese.saveAs(chinesePath);
   const extracted = execFileSync('python',
-    ['-c', 'import fitz,sys; print(fitz.open(sys.argv[1])[0].get_text())', chinesePath],
+    ['-c', 'import fitz,sys; document = fitz.open(sys.argv[1]); print(document[0].get_text())', chinesePath],
     { encoding: 'utf8', env: { ...process.env, PYTHONUTF8: '1' } });
   expect(extracted).toContain('人民币壹万肆仟肆佰陆拾肆元整');
   expect(extracted).toContain('华星贸易有限公司');
