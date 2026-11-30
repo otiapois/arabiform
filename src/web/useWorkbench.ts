@@ -28,8 +28,9 @@ import { errorCode, saveDownload } from './resources';
 import type { CellCorrection, CellState, RosterSource } from './roster-source';
 import type { LoadedLookup, LookupAttachment } from './lookup-source';
 import type { planReviewOutput } from './RedactedReview';
-import { deliveryDateId, eosbEstimateId, isMenaStarter, nitaqatEstimateId, type MenaStarterLaunch } from './mena-routes';
+import { deliveryDateId, eosbEstimateId, isMenaStarter, nitaqatEstimateId, type CalculatorStarterId, type MenaStarterLaunch } from './mena-routes';
 import { DEFAULT_FILENAME, type SampleWorkflow } from './workbench-defaults';
+import type { SamplePresentation } from './workflow-loader';
 
 type PdfEngine = typeof import('../core/pdf');
 export type TemplateInfo = Awaited<ReturnType<PdfEngine['inspectTemplate']>>;
@@ -92,9 +93,9 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
   const [flatSource, setFlatSource] = useState<FlatSource>();
   const [roster, setRoster] = useState<RosterSource>();
   const [lookup, setLookup] = useState<LookupAttachment>();
-  const [sample, setSample] = useState<{ workflow: FillSample; notice: string }>();
+  const [sample, setSample] = useState<SamplePresentation & { workflow: FillSample }>();
   const [busy, setBusy] = useState({ pdf: false, roster: false });
-  const [errors, setErrors] = useState<{ pdf?: string; roster?: string }>({});
+  const [errors, setErrors] = useState<{ pdf?: string; roster?: string; calculatorSource?: CalculatorStarterId }>({});
   const request = useRef({ pdf: 0, roster: 0, lookup: 0, preset: 0, customFont: 0, draft: 0 });
   const [mappingSettings, setMappingSettings] = useState<MappingSettings>({
     fromPreset: false, values: {},
@@ -343,7 +344,7 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
     resetPrimaryKey();
     setSample(undefined);
     resetRows(!roster);
-    setErrors((current) => ({ ...current, roster: undefined }));
+    setErrors((current) => ({ ...current, roster: undefined, calculatorSource: undefined }));
     setBusy((current) => ({ ...current, roster: true }));
     try {
       const { loadRosterSource } = await import('./roster-source');
@@ -409,12 +410,13 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
     setBusy({ pdf: true, roster: true });
     try {
       const { loadSampleWorkflow } = await import('./workflow-loader');
-      const { template, roster, notice, rules, restoredSettings, lookup: sampleLookup } = await loadSampleWorkflow(selectedSample, openedAt, locale);
+      const { template, roster, notice, prefilled, rules, restoredSettings, lookup: sampleLookup } = await loadSampleWorkflow(selectedSample, openedAt, locale);
       if (request.current.pdf === pdfId) setTemplate(template);
       if (request.current.roster === rosterId) setRoster(roster);
       if (request.current.pdf === pdfId && request.current.roster === rosterId) {
         if (request.current.lookup === lookupId) setLookup(sampleLookup);
-        if (notice) setSample({ workflow: selectedSample, notice });
+        if (prefilled) setSample({ workflow: selectedSample, notice, prefilled });
+        else if (notice) setSample({ workflow: selectedSample, notice });
         if (request.current.preset === presetId) {
           if (rules) setConditionalRules(rules);
           if (restoredSettings) restoreSettings(restoredSettings);
@@ -423,7 +425,9 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
     } catch (error) {
       const code = errorCode(error, 'loadError');
       if (code === 'calculator-handoff-unavailable') {
-        if (request.current.roster === rosterId) setErrors(current => ({ ...current, roster: code }));
+        const calculatorSource = selectedSample === eosbEstimateId || selectedSample === deliveryDateId || selectedSample === nitaqatEstimateId
+          ? selectedSample : undefined;
+        if (request.current.roster === rosterId) setErrors(current => ({ ...current, roster: code, calculatorSource }));
       } else if (request.current.pdf === pdfId) setErrors(current => ({ ...current, pdf: code }));
     } finally {
       setBusy((current) => ({

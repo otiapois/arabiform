@@ -17,8 +17,8 @@ export const SAUDI_EOSB_DISCLAIMER = {
 } as const;
 
 const FIVE_YEAR_RESIGNATION_NOTICE = {
-  en: "For resignation at exactly five years, this estimate uses 2/3. HRSD’s published Article 85 specifies 1/3.",
-  ar: 'عند الاستقالة بعد خمس سنوات بالضبط، يستخدم هذا التقدير الثلثين. ويحدّد نص المادة ٨٥ المنشور لدى الوزارة الثلث.',
+  en: 'At exactly five years of service upon resignation, Saudi Labor Law Article 85 grants 1/3 of the base award (2/3 applies strictly after five years and before ten). Confirm the official payout via HRSD / Qiwa.',
+  ar: 'عند الاستقالة بعد إتمام خمس سنوات بالضبط، تنص المادة ٨٥ من نظام العمل السعودي على استحقاق ثلث المكافأة الأساسية (ويُطبَّق الثلثان بعد تجاوز خمس سنوات وقبل بلوغ عشر سنوات). تحقّق من الاستحقاق الرسمي عبر الوزارة أو منصة قوى.',
 } as const;
 
 const errors = {
@@ -60,7 +60,9 @@ export function calculateSaudiEosb({ monthlyWage, startDate, endDate, reason }: 
   const daysInServiceYear = anniversary(lastYear + 1) - lastAnniversary;
   const wholeYearUnits = Math.min(completedYears, 5) + 2 * Math.max(completedYears - 5, 0);
   const doubledServiceUnits = BigInt(wholeYearUnits * daysInServiceYear + partialDays * (completedYears < 5 ? 1 : 2));
-  const resignationShare = completedYears < 2 ? 0n : completedYears < 5 ? 1n : completedYears < 10 ? 2n : 3n;
+  const exactlyFiveYears = completedYears === 5 && partialDays === 0;
+  const upToFiveYears = completedYears < 5 || exactlyFiveYears;
+  const resignationShare = completedYears < 2 ? 0n : upToFiveYears ? 1n : completedYears < 10 ? 2n : 3n;
   const numerator = wage * doubledServiceUnits * (reason === 'resignation' ? resignationShare : 3n);
   // Keep the entire Art. 84 and 85 calculation rational until rounding once to a halala.
   const amountHalala = roundHalfUp(numerator, 6n * BigInt(daysInServiceYear));
@@ -71,7 +73,7 @@ export function calculateSaudiEosb({ monthlyWage, startDate, endDate, reason }: 
       reason: reason as SaudiEosbInput['reason'],
       elapsedDays: end.dayNumber - start.dayNumber, monthlyWageAmount: formatTafqeetAmount(wage, 'SAR'),
       disclaimer: SAUDI_EOSB_DISCLAIMER,
-      ...(reason === 'resignation' && completedYears === 5 && partialDays === 0 && { boundaryNotice: FIVE_YEAR_RESIGNATION_NOTICE }),
+      ...(reason === 'resignation' && exactlyFiveYears && { boundaryNotice: FIVE_YEAR_RESIGNATION_NOTICE }),
     };
   } catch (error) {
     if (!(error instanceof TafqeetError)) throw error;

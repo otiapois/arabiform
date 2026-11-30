@@ -1605,8 +1605,8 @@ const menaExpected: Readonly<Record<string, readonly Record<string, string>[]>> 
     { EmployeeID: '00007', 'Iqama Number': '0007654321', RequestedDays: '2', LeaveType: 'Personal leave' },
   ],
   'eosb-settlement': [
-    { EmployeeID: '00123', Amount: '8333.33',
-      Tafqeet: 'فقط ثمانية آلاف وثلاثمئة وثلاثة وثلاثون ريالًا سعوديًا وثلاث وثلاثون هللةً لا غير' },
+    { EmployeeID: '00123', StartDate: '2020-01-01', EndDate: '2025-01-01', Amount: '4166.67',
+      Tafqeet: 'فقط أربعة آلاف ومئة وستة وستون ريالًا سعوديًا وسبع وستون هللةً لا غير' },
     { EmployeeID: '00007', Amount: '6000.01', Tafqeet: 'فقط ستة آلاف ريال سعودي وهللة لا غير' },
   ],
   'delivery-note': [
@@ -1652,8 +1652,8 @@ for (const id of MENA_STARTER_IDS) {
   }
   if (id === 'eosb-settlement') {
     assert(pdf.getForm().getTextField('BoundaryNotice').isMultiline(), id);
-    assert.match(rows[0]!.BoundaryNotice!, /2\/3.*HRSD.*1\/3/u);
-    assert.match(rows[0]!.BoundaryNotice!, /الثلثين.*المادة ٨٥.*الثلث/u);
+    assert.match(rows[0]!.BoundaryNotice!, /1\/3.*2\/3 applies strictly after five years.*HRSD \/ Qiwa/u);
+    assert.match(rows[0]!.BoundaryNotice!, /المادة ٨٥.*ثلث المكافأة.*الثلثان بعد تجاوز خمس سنوات/u);
     assert.equal(rows[1]!.BoundaryNotice, '');
   }
   if (hasHijri) {

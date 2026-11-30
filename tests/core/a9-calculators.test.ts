@@ -29,7 +29,7 @@ beforeAll(async () => {
 describe('A9 Saudi end-of-service estimator', () => {
   it.each([
     ['2023-02-28', 729, 0n], ['2023-03-01', 730, 121667n], ['2023-03-02', 731, 121833n],
-    ['2026-02-28', 1825, 304000n], ['2026-03-01', 1826, 608333n], ['2026-03-02', 1827, 609000n],
+    ['2026-02-28', 1825, 304000n], ['2026-03-01', 1826, 304167n], ['2026-03-02', 1827, 609000n],
     ['2031-02-28', 3651, 1824333n], ['2031-03-01', 3652, 2737500n], ['2031-03-02', 3653, 2738497n],
   ] as const)('applies resignation tiers by anniversary at %s', (endDate, elapsedDays, amountHalala) => {
     const result = calculateSaudiEosb({ ...baseInput, endDate });
@@ -66,9 +66,9 @@ describe('A9 Saudi end-of-service estimator', () => {
   it('fills the voucher via the existing CLI with exact SAR words, ID and both boundary notice languages', async () => {
     const input: SaudiEosbInput = { monthlyWage: '٥٠٠٠٫٠٠', startDate: '2020-01-01', endDate: '2025-01-01', reason: 'resignation' };
     const estimate = calculateSaudiEosb(input);
-    expect(estimate).toMatchObject({ amountHalala: 833333n, formattedAmount: '8333.33', monthlyWageAmount: '5000.00' });
+    expect(estimate).toMatchObject({ amountHalala: 416667n, formattedAmount: '4166.67', monthlyWageAmount: '5000.00' });
     expect(estimate.disclaimer.en).toContain('HRSD / Qiwa');
-    expect(estimate.boundaryNotice?.en).toMatch(/2\/3.*HRSD.*1\/3/);
+    expect(estimate.boundaryNotice?.en).toMatch(/1\/3.*2\/3 applies strictly after five years.*HRSD \/ Qiwa/);
     const handoff = createEosbSettlementHandoff(input, estimate, { name: 'Taylor, Alex', id: '00007' });
     expect(handoff.headers).not.toContain('Tafqeet');
     const { sheets: [sheet] } = await readRoster(encode(handoff.csv), 'handoff.csv');
@@ -85,7 +85,8 @@ describe('A9 Saudi end-of-service estimator', () => {
     const pdf = await PDFDocument.load(Object.values(unzipSync(zip))[0]!);
     const form = pdf.getForm();
     expect(form.getTextField('EmployeeID').getText()).toBe('00007');
-    expect(form.getTextField('Tafqeet').getText()).toBe(convertTafqeet('8333.33', 'SAR').text);
+    expect(form.getTextField('Amount').getText()).toBe('4166.67');
+    expect(form.getTextField('Tafqeet').getText()).toBe(convertTafqeet('4166.67', 'SAR').text);
     expect(form.getTextField('BoundaryNotice').getText()).toBe(handoff.row.BoundaryNotice);
   }, 30_000);
 });
