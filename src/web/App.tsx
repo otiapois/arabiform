@@ -406,7 +406,7 @@ export function App({ language: initialLanguage, heading, summary, details, init
                     <details className="cli-command" data-testid="cli-command-helper" onToggle={(event) => setCliOpen(event.currentTarget.open)}>
                       <summary>{labels.shell.cli}</summary>
                       {cliOpen && <Suspense fallback={loadingStatus}>
-                        <LocalCliCommand desk={desk} arabic={arabic} chinese={Boolean(zh)} />
+                        <LocalCliCommand desk={desk} arabic={arabic} />
                       </Suspense>}
                     </details>
                     <details className="print-options" data-testid="archive-path-studio" onToggle={startOnToggle(setArchiveOpen)}>

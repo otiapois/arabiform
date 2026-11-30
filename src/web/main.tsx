@@ -14,7 +14,8 @@ const routePath = '/' + (location.pathname.startsWith(base) ? location.pathname.
 const devMena = import.meta.env.DEV
   && (Object.keys(menaPaths) as Array<keyof typeof menaPaths>).find(key => menaPaths[key] === routePath);
 const devCompanion = import.meta.env.DEV && (Object.values(companionPaths) as string[]).includes(routePath);
-const arabic = routePath === workbenchPaths.ar || routePath === bidiPreflightPaths.ar || Boolean(devMena || devCompanion);
+const arabic = routePath === workbenchPaths.ar
+  || (import.meta.env.DEV && (routePath === bidiPreflightPaths.ar || Boolean(devMena || devCompanion)));
 const locale = arabic ? 'ar' : 'en';
 document.documentElement.lang = locale;
 document.documentElement.dir = arabic ? 'rtl' : 'ltr';

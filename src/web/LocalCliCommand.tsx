@@ -46,7 +46,7 @@ function nameArgument(flag: '--sheet' | '--group-by', value: string): string {
   return `${flag}-base64url ${encoded}`;
 }
 
-export default function LocalCliCommand({ desk, arabic, chinese }: { desk?: ReturnType<typeof useWorkbench>; arabic: boolean; chinese: boolean }) {
+export default function LocalCliCommand({ desk, arabic }: { desk?: ReturnType<typeof useWorkbench>; arabic: boolean }) {
   const labels = arabic ? ar : en;
   const sourceDate = desk?.roster?.localDate;
   const sheetName = desk?.roster?.sheetName;
@@ -67,6 +67,7 @@ export default function LocalCliCommand({ desk, arabic, chinese }: { desk?: Retu
   const [notice, setNotice] = useState<{ command: string; text: string }>();
   const [recipeOpen, setRecipeOpen] = useState(false);
   const starter = desk?.template?.starter;
+  const chinese = document.documentElement.lang === 'zh-CN';
 
   async function copyCommand() {
     try {
@@ -107,13 +108,17 @@ export default function LocalCliCommand({ desk, arabic, chinese }: { desk?: Retu
       <p className="quiet">{labels.scope}</p>
       {(desk?.customFont || desk?.includeCustody) && <p className="quiet">{labels.tabOnly}</p>}
       {sourceDate && <p className="quiet">{labels.date}</p>}
-      <details data-testid="starter-cli-recipe" onToggle={event => setRecipeOpen(event.currentTarget.open)}>
-        <summary>{chinese ? '模板命令行配方' : arabic ? 'وصفة سطر الأوامر للقالب الجاهز' : 'Starter CLI recipe'}</summary>
-        {recipeOpen && <Suspense>
-          <CliRecipeSlot key={desk?.sourceRevision + ':' + starter} locale={chinese ? 'zh-CN' : arabic ? 'ar' : 'en'}
-            starter={starter} desk={desk} />
-        </Suspense>}
-      </details>
+      <section data-testid="starter-cli-recipe">
+        <button type="button" aria-expanded={recipeOpen} aria-controls="starter-cli-recipe-fields" onClick={() => setRecipeOpen(open => !open)}>
+          {chinese ? '模板命令行配方' : arabic ? 'وصفة سطر الأوامر للقالب الجاهز' : 'Starter CLI recipe'}
+        </button>
+        <div id="starter-cli-recipe-fields" hidden={!recipeOpen}>
+          {recipeOpen && <Suspense>
+            <CliRecipeSlot key={`${desk?.sourceRevision}:${desk?.roster?.name}:${starter}`} locale={chinese ? 'zh-CN' : arabic ? 'ar' : 'en'}
+              starter={starter} desk={desk} />
+          </Suspense>}
+        </div>
+      </section>
     </div>
   );
 }

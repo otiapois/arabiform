@@ -178,7 +178,7 @@ test('A11 loads the recipe on demand and copies and downloads the command for ac
   expect(scripts).toContain('LocalCliCommand.js');
   expect(scripts).not.toContain('CliRecipeSlot.js');
   const recipe = helper.getByTestId('starter-cli-recipe');
-  await recipe.locator('summary').click();
+  await recipe.locator('button[aria-controls="starter-cli-recipe-fields"]').click();
   await expect(recipe.getByTestId('starter-recipe-roster')).toHaveValue(rosterPath);
   expect(scripts).toContain('CliRecipeSlot.js');
   await expect(recipe).toContainText('{{Tafqeet}}, {{HijriDate}}');
