@@ -115,7 +115,8 @@ Worker A 在实现前记录了下列四项失败。M2 独立验收复跑了对�
 - M27 首屏仍只加载入口脚本。真正打开提取工具或 CLI 帮助时，桌面英阿用例各多加载一个中间模块。修复后继续用原断言区分首屏、打开工具、运行示例三个时段，并逐段核对脚本请求。[首次桌面回执](test-results/m27-evidence/qa-main/first-493424f/desktop-discovery.log) · [修复后专项](test-results/m27-evidence/worker-web/m27-lazy-regression-edge-final.log)
 - M31 首次加入引导条时，原有工作台逻辑随入口加载，构建实测 271.71 kB，gzip 85.72 kB。按操作延迟加载工作台后，同时核对英阿入口空载请求、启动示例后的真实 PDF Worker、画布和下载文件。分别记录两个阶段，才能知道入口省下的代码在操作时能否正常启动。[首次构建](test-results/m31-evidence/worker-web/build-first.log) · [五路由与操作回归](test-results/m31-evidence/worker-web/root-edge-canaries.log) · [真实浏览器断言](tests/e2e/m31-guided.spec.ts)
 - M33 首次接入双语对账单时，入口通过新的翻译函数引用带入两套词典，构建升到 265,553 字节、gzip 82,822 字节。让惰性工具直接接收工作台已有的语言值后，候选构建测得 256,487 / 79,675 字节，冻结主线测得 256,487 / 79,683 字节。运行演示时再加载本地生成与预览 Worker，并核对真实下载。[超限回执](test-results/m33-evidence/worker-web/candidate-release.log) · [修复后候选构建](test-results/m33-evidence/worker-web/final-release.log) · [冻结版构建](test-results/m33-evidence/qa-main/verify-default-snapshot.json) · [实机请求与下载断言](tests/e2e/m33-statement-pack.spec.ts)
-- **Seen: 4**（M5、M27、M31、M33 各计一次）。已纳入[代码标准](docs/code-standards.md)。
+- A5 首轮冻结版的入口仍在预算内。英阿工作台第一次打开 PDF 提取工具时却都多请求了 `DeferredFillView` 和 `resources`。恢复提取工具的直接延迟加载并调整下载工具的共享依赖后，原 M14 断言在桌面和手机上均通过。以后调整分包时，在两个语种分别打开已有工具，记录从点击到工具可用之间新增的模块。[首轮的两个实际请求序列](test-results/a5-evidence/qa-main/d830c4a168a5/edge-first-interruption.json) · [原有回归](tests/e2e/m14-extractor.spec.ts) · [最终分片结果](test-results/a5-evidence/qa-main/a3393c16ba75/edge-shards-proof.json)
+- **Seen: 5**（M5、M27、M31、M33、A5 各计一次）。已纳入[代码标准](docs/code-standards.md)。
 
 ### M6 本机验收的超时与退出码（2026-11-27）
 
