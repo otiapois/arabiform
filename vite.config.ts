@@ -53,9 +53,27 @@ function bundledAssets(): Plugin {
   };
 }
 
+function chunkSources(): Plugin {
+  const root = fileURLToPath(new URL('./', import.meta.url)).replaceAll('\\', '/');
+  return {
+    name: 'arabiform-chunk-sources',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      // Vite's manifest identifies chunks, but omits sources merged into an entry.
+      const sources = Object.fromEntries(Object.values(bundle).flatMap((output) => output.type !== 'chunk' ? [] : [[
+        output.fileName,
+        Object.keys(output.modules).flatMap((id) => id.startsWith(root + 'src/')
+          ? [id.slice(root.length)]
+          : id === '\0virtual:arabiform/fonts' ? [id.slice(1)] : []).sort(),
+      ]]));
+      this.emitFile({ type: 'asset', fileName: '.vite/chunk-sources.json', source: JSON.stringify(sources) });
+    },
+  };
+}
+
 export default defineConfig({
   base: normalizeBasePath(process.env.VITE_BASE),
-  plugins: [react(), tailwindcss(), bundledAssets()],
+  plugins: [react(), tailwindcss(), bundledAssets(), chunkSources()],
   worker: {
     format: 'es',
     rollupOptions: {
@@ -66,7 +84,13 @@ export default defineConfig({
   },
   build: {
     manifest: true,
-    modulePreload: { polyfill: false },
+    modulePreload: {
+      polyfill: false,
+      resolveDependencies(_filename, dependencies, { hostType }) {
+        if (hostType === 'html') return dependencies;
+        return dependencies.filter((name) => name.endsWith('.css'));
+      },
+    },
     rollupOptions: {
       preserveEntrySignatures: 'exports-only',
       input: {
@@ -80,9 +104,12 @@ export default defineConfig({
       },
       output: {
         // Keep the local PDF intake engine identifiable when workbench features share its chunk.
-        chunkFileNames: (chunk) => chunk.moduleIds.some((id) => id.endsWith('/src/core/pdf/template.ts'))
-          ? 'assets/pdf-[hash].js'
-          : 'assets/[name]-[hash].js',
+        chunkFileNames(chunk) {
+          if (chunk.moduleIds.some((id) => id.endsWith('/src/core/pdf/template.ts'))) return 'assets/pdf-[hash].js';
+          // The modes host includes the extractor shell. Keep its existing network identifier.
+          if (chunk.moduleIds.some((id) => id.endsWith('/src/web/PdfExtractor.tsx'))) return 'assets/PdfExtractor-[hash].js';
+          return 'assets/[name]-[hash].js';
+        },
       },
     },
   },

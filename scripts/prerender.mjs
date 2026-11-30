@@ -2,7 +2,7 @@ import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { renderToStaticMarkup, renderToString } from 'react-dom/server'
 import { runnerImport } from 'vite'
 import { normalizeBasePath } from '../src/core/ux/base-path.mjs'
 
@@ -11,7 +11,7 @@ const { module: {
   BidiPreflightLandingShell, bidiPreflightLandings, MenaDocLandingShell, menaLandings, TafqeetLandingShell, HrLandingShell, hrLanding,
   SaudiEosbLandingShell, eosbLanding, HijriDateLandingShell, hijriLanding,
   NitaqatLandingShell, nitaqatLanding, ProcurementPayslipLandingShell, procurementPayrollLanding,
-  commercialConfig, CompetitorProofCard, ExportPanelContent, PricingComparisonSlot, QueuePanelContent, EmptyPreview, SourceGlossary, translator,
+  commercialConfig, CompetitorProofCard, ExportPanelContent, PricingComparisonSlot, QueuePanelContent, EmptyPreview, SourceGlossary, GuidedProgress, QuickStart, SampleCards, ScopeChecklist, SiteHeaderCopy, HeroCopy, SiteFooterCopy, FillWorkbenchPane, translator,
 } } =
   await runnerImport('/src/web/prerender-content.ts', { root: project })
 const base = normalizeBasePath(process.env.VITE_BASE)
@@ -250,6 +250,24 @@ function workbenchContent(route, lang) {
   const exports = renderToStaticMarkup(createElement(ExportPanelContent, { language }))
   const preview = renderToStaticMarkup(createElement(EmptyPreview, { language }))
   const glossary = renderToStaticMarkup(createElement(SourceGlossary, { language })).replace(/^<details[^>]*>|<\/details>$/g, '')
+  const quickstart = (mode) => renderToStaticMarkup(createElement(QuickStart, { language, mode }))
+    .replace(/^<section[^>]*>|<\/section>$/g, '')
+  const progress = renderToStaticMarkup(createElement(GuidedProgress, {
+    language, step: 1, status: 'idle', nextAction: language.labels.guided.idleAction,
+  })).replace(/^<section[^>]*>|<\/section>$/g, '')
+  const samples = renderToStaticMarkup(createElement(SampleCards, { language })).replace(/^<div[^>]*>|<\/div>$/g, '')
+  const checklist = renderToStaticMarkup(createElement(ScopeChecklist, { language })).replace(/^<section[^>]*>|<\/section>$/g, '')
+  const fill = renderToString(createElement(FillWorkbenchPane, {
+    language, characterKeys: true, initialPanels: { queue, exports, preview, glossary, progress, samples },
+  }))
+  const header = renderToStaticMarkup(createElement(SiteHeaderCopy, { language, base }))
+  const hero = renderToStaticMarkup(createElement(HeroCopy, { language, heading: route.heading, summary: route.summary }))
+  const footer = renderToStaticMarkup(createElement(SiteFooterCopy, { language, shortcuts: lang === 'ar' ? '? ؟' : '?' }))
+  const idle = Object.entries({
+    queue, preview, glossary, exports, quickstart: quickstart('fill'),
+    'quickstart-extract': quickstart('extract'), 'quickstart-verify': quickstart('verify'),
+    progress, samples, checklist, fill, header, hero, footer,
+  }).map(([name, html]) => `<template data-idle-${name} data-idle="${name}">${html}</template>`).join('\n')
   const showCommercial = route.path === '/' || route.path === '/arabic-pdf-form-filler' || route.path === '/ar/pdf-mail-merge'
   const pricing = showCommercial
     ? renderToStaticMarkup(createElement(PricingComparisonSlot, { config: commercialConfig, locale: lang }))
@@ -258,10 +276,7 @@ function workbenchContent(route, lang) {
     ? renderToStaticMarkup(createElement(CompetitorProofCard, { locale: lang }))
     : ''
   return `<script type="application/json" data-workbench-labels>${escapeScriptJson(language.labels)}</script>
-<template data-idle-queue>${queue}</template>
-<template data-idle-preview>${preview}</template>
-<template data-idle-glossary>${glossary}</template>
-<template data-idle-exports>${exports}</template>
+${idle}
 <section data-route-content>
   <h1>${escapeHtml(route.heading)}</h1>
   <p data-route-summary>${escapeHtml(route.summary)}</p>

@@ -15,7 +15,7 @@ export function QuickStart({ language, mode, open }: { language: Language; mode:
     </div>
     <div className="quick-goals" role="group" aria-labelledby="quick-start-heading">
       {copy.quickGoals.map((goal) => <div key={goal.mode} className="quick-goal">
-        <button type="button" data-testid={'goal-' + goal.mode} aria-pressed={goal === current}
+        <button type="button" data-testid={'goal-' + goal.mode} data-quick-goal={goal.mode} aria-pressed={goal === current}
           aria-describedby={'goal-help-' + goal.mode} onClick={() => open(goal.mode)}>
           {goal.title}
         </button>
@@ -25,6 +25,7 @@ export function QuickStart({ language, mode, open }: { language: Language; mode:
     {current && <div className="goal-description">
       <p>{current.description}</p>
       {alternative && <button type="button" className="text-button" data-testid={mode === current.mode ? 'goal-verify' : 'goal-extract-alternative'}
+        data-quick-goal={mode === current.mode ? alternative : current.mode}
         onClick={() => open(mode === current.mode ? alternative : current.mode)}>
         {mode === current.mode ? copy.verify : copy.extract}
       </button>}

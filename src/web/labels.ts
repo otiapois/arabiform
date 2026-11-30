@@ -1,5 +1,6 @@
 import translations from './workbench-labels.json';
 import guidedCopy from '../core/ux/guided-copy.json';
+import type { UtilityMode } from './UtilityModes';
 import type { QUICK_START_GOALS } from '../core/ux/guided-flow';
 
 const labelsByLanguage: Record<'en' | 'ar', typeof translations.en> = translations;
@@ -8,10 +9,29 @@ export type SourceLabels = typeof translations.en;
 export type QuickStartMode = (typeof goals)[number]['mode'];
 export type WorkbenchLocale = 'en' | 'ar' | 'zh-CN';
 
+type PrimaryMode = 'fill' | 'extract';
+type ModeLabel = string | string[];
+
+function workbenchModeLabels(labels: SourceLabels, arabic: boolean, translated?: { fill: string; extract: string }):
+  Record<PrimaryMode | UtilityMode, ModeLabel> {
+  const { shell } = labels;
+  return {
+    fill: arabic ? ['تعبئة ملفات ', 'PDF'] : (translated?.fill ?? 'Fill PDFs'),
+    extract: arabic ? ['استخراج بيانات ', 'PDF', ' إلى ', 'CSV / .xlsx'] : (translated?.extract ?? 'Extract PDFs → CSV / .xlsx'),
+    design: shell.design,
+    create: shell.create,
+    verify: shell.verify,
+    packet: labels.packetMode,
+    compare: shell.compare,
+    'compare-batches': shell.compareBatches,
+    statement: shell.statement,
+  };
+}
+
 export type WorkbenchLanguage = {
   locale: WorkbenchLocale;
   arabic: boolean;
-  labels: SourceLabels & { guided: SourceLabels['guided'] & {
+  labels: SourceLabels & { modeLabels: ReturnType<typeof workbenchModeLabels>; guided: SourceLabels['guided'] & {
     idleAction: string;
     quickGoals: Array<{ mode: QuickStartMode; alternateMode?: 'verify'; title: string; description: string }>;
   } };
@@ -26,6 +46,7 @@ export function translator(arabic: boolean): WorkbenchLanguage {
     arabic,
     labels: {
       ...labels,
+      modeLabels: workbenchModeLabels(labels, arabic),
       guided: {
         ...labels.guided,
         idleAction: guidedCopy.idleAction[locale],
@@ -43,6 +64,7 @@ export async function loadWorkbenchLanguage(locale: WorkbenchLocale): Promise<Wo
     locale, arabic: false, zh: zhUi,
     labels: {
       ...zhLabels,
+      modeLabels: workbenchModeLabels(zhLabels, false, zhUi),
       guided: {
         ...zhLabels.guided,
         idleAction: zhIdle,
@@ -59,6 +81,20 @@ export function fillLabel(label: string, values: Record<string, number>) {
   return label.replace(/\{(\w+)\}/g, (token, key: string) => String(values[key] ?? token));
 }
 
+
+export type WorkbenchLanguageSession = { action: number; path: string };
+
+export async function chooseWorkbenchLanguage(
+  session: WorkbenchLanguageSession, action: number, initial: WorkbenchLanguage,
+  locale: WorkbenchLocale, path: string | undefined, push: boolean | undefined,
+  publish: (copy: WorkbenchLanguage) => void,
+) {
+  const copy = locale === initial.locale ? initial : await loadWorkbenchLanguage(locale);
+  if (action !== session.action) return;
+  if (path) session.path = path;
+  applyWorkbenchLanguage(copy, path, push);
+  publish(copy);
+}
 
 export function applyWorkbenchLanguage({ locale, arabic }: WorkbenchLanguage, path?: string, push?: boolean) {
   if (path) {
