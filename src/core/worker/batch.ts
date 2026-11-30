@@ -23,6 +23,10 @@ type ProgressListener = (progress: BatchProgress) => void;
 
 type RowInputs = Omit<BatchInput, 'roster' | 'sheetName' | 'lookup'>;
 
+function yieldEventLoop() {
+  return new Promise<void>((resolve) => setTimeout(resolve, 0));
+}
+
 async function preflightBatch(input: RowInputs, progress: (completed: number, total: number) => void, signal?: AbortSignal) {
   const { rows, template, options, conditional, schema, tafqeetRows, tafqeetProtectedInputs } = input;
   const results: BatchRowResult[] = [];
@@ -69,7 +73,7 @@ async function preflightBatch(input: RowInputs, progress: (completed: number, to
       }
     }
     progress(results.length, rows.length);
-    if (results.length < rows.length) await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    if (results.length < rows.length) await yieldEventLoop();
   }
   signal?.throwIfAborted();
   const spotlightRows = maskPolicies ? renderRows.map((row) => Object.fromEntries(Object.entries(row).map(([field, value]) =>
@@ -136,7 +140,7 @@ export function createBatchProcessor() {
     const getPdfBytes = async (index: number) => {
       if (signal) {
         // A direct caller on the UI thread needs an event-loop turn to handle Cancel.
-        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        await yieldEventLoop();
         signal.throwIfAborted();
       }
       const { pdfBytes } = await preflightRow(input.template, input.rows[index]!, { ...input.options, colorMode });
@@ -247,6 +251,7 @@ export function createBatchProcessor() {
     const current = pending.then(async () => {
       signal?.throwIfAborted();
       const result = await handle(command, notify, signal);
+      if (signal) await yieldEventLoop();
       signal?.throwIfAborted();
       return result;
     });

@@ -85,7 +85,7 @@ describe('A5 exact Arabic amount-in-words', () => {
   });
 });
 
-describe('A5 local starter PDFs and batch derivation', () => {
+describe('MENA local starter PDFs and batch derivation', () => {
   it.each(MENA_STARTER_IDS)('fills %s through the existing CLI and preserves exact AcroForm values', async (id) => {
     const starter = await generateMenaStarterTemplate(id, fonts);
     const { filename, pdfBytes, csvFilename, csv } = starter;
@@ -101,9 +101,12 @@ describe('A5 local starter PDFs and batch derivation', () => {
     const editableZip = result.artifacts.find(({ name }) => name === 'arabiform-editable.zip')!.data as Uint8Array;
     const readback = await Promise.all(Object.values(unzipSync(editableZip)).map((bytes) => PDFDocument.load(bytes)));
     const values = (name: string) => readback.map((doc) => doc.getForm().getTextField(name).getText());
-    if (id === 'hr-certificate') {
+    if (id === 'hr-certificate' || id === 'attendance-sheet' || id === 'leave-request') {
       expect(values('EmployeeID')).toEqual(['00123', '00007']);
       expect(values('Iqama Number')).toEqual(['0001234567', '0007654321']);
+      const sheet = (await readRoster(encode(csv), csvFilename)).sheets[0]!;
+      expect(source.getForm().getFields().map((field) => field.getName())).toEqual(sheet.headers);
+      for (const field of sheet.headers) expect(values(field)).toEqual(sheet.rows.map(({ values: row }) => row[field]));
     } else {
       const tafqeet = source.getForm().getTextField('Tafqeet');
       expect(tafqeet.isMultiline()).toBe(true);
@@ -121,6 +124,15 @@ describe('A5 local starter PDFs and batch derivation', () => {
       expect(values('Tafqeet')).toEqual([
         'فقط مئتان وسبعة وسبعون ريالًا سعوديًا وثلاث وأربعون هللةً لا غير', 'فقط اثنتا عشرة هللةً لا غير',
       ]);
+    }
+    if (id === 'attendance-sheet') {
+      expect(source.getForm().getFields()).toHaveLength(97);
+      expect(values('Day01Status')).toEqual(['حَاضِرٌ', 'Present']);
+      expect(values('Day31Status')).toEqual(['', 'Present']);
+    }
+    if (id === 'leave-request') {
+      expect(source.getForm().getTextField('Reason').isMultiline()).toBe(true);
+      expect(values('RequestedDays')).toEqual(['3', '2']);
     }
   }, 15_000);
 
