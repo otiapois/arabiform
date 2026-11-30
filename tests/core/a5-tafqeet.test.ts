@@ -107,6 +107,10 @@ describe('MENA local starter PDFs and batch derivation', () => {
       const sheet = (await readRoster(encode(csv), csvFilename)).sheets[0]!;
       expect(source.getForm().getFields().map((field) => field.getName())).toEqual(sheet.headers);
       for (const field of sheet.headers) expect(values(field)).toEqual(sheet.rows.map(({ values: row }) => row[field]));
+    } else if (id === 'delivery-note') {
+      expect(values('DeliveryNo')).toEqual(['00123', '00007']);
+      expect(values('ItemCode')).toEqual(['00007', '00109']);
+      expect(values('{{HijriDate}}')).toEqual(['١ رمضان ١٤٤٥ هـ', '١ شوال ١٤٤٥ هـ']);
     } else {
       const tafqeet = source.getForm().getTextField('Tafqeet');
       expect(tafqeet.isMultiline()).toBe(true);
@@ -133,6 +137,11 @@ describe('MENA local starter PDFs and batch derivation', () => {
     if (id === 'leave-request') {
       expect(source.getForm().getTextField('Reason').isMultiline()).toBe(true);
       expect(values('RequestedDays')).toEqual(['3', '2']);
+    }
+    if (id === 'eosb-settlement') {
+      expect(values('EmployeeID')).toEqual(['00123', '00007']);
+      expect(values('Amount')).toEqual(['8333.33', '6000.01']);
+      expect(values('BoundaryNotice')[0]).toMatch(/2\/3.*HRSD.*1\/3/);
     }
   }, 15_000);
 

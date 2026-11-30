@@ -1,5 +1,6 @@
 import { createCustodyManifest, hashCustodySources, sha256, type CustodySources } from '../audit/custody';
 import { archivePathReport, validateArchivePathPlan } from '../archive/path-contract';
+import { isHijriTarget } from '../calculators/hijri-fields';
 import { createCustodyQrRecords } from '../custody/records';
 import { validateGroupingPlan } from '../export/grouping';
 import type { preparePrintJobEstimator } from '../export/print-estimator';
@@ -28,7 +29,7 @@ function yieldEventLoop() {
 }
 
 async function preflightBatch(input: RowInputs, progress: (completed: number, total: number) => void, signal?: AbortSignal) {
-  const { rows, template, options, conditional, schema, tafqeetRows, tafqeetProtectedInputs } = input;
+  const { rows, template, options, conditional, schema, tafqeetRows, tafqeetProtectedInputs, hijriRows, hijriProtectedInput } = input;
   const results: BatchRowResult[] = [];
   progress(0, rows.length);
   if (!rows.length) return { rows: results, spotlight: {}, renderRows: rows, renderOptions: options };
@@ -39,9 +40,14 @@ async function preflightBatch(input: RowInputs, progress: (completed: number, to
   const tafqeet = targets.length
     ? (await import('../tafqeet/batch-values')).prepareTafqeetBatch(targets, subject, options.maskPolicies, tafqeetProtectedInputs)
     : undefined;
-  const maskPolicies = tafqeet?.maskPolicies ?? options.maskPolicies;
+  const hijriTarget = fields.find(isHijriTarget);
+  const hijri = hijriTarget
+    ? (await import('../calculators/hijri-batch-values')).prepareHijriBatch(hijriTarget, tafqeet?.maskPolicies ?? options.maskPolicies, hijriProtectedInput)
+    : undefined;
+  const maskPolicies = hijri?.maskPolicies ?? tafqeet?.maskPolicies ?? options.maskPolicies;
   const renderOptions = maskPolicies === options.maskPolicies ? options : { ...options, maskPolicies };
   if (tafqeet && tafqeetRows && tafqeetRows.length !== rows.length) throw new Error('tafqeet-row-count-mismatch');
+  if (hijri && hijriRows && hijriRows.length !== rows.length) throw new Error('hijri-row-count-mismatch');
   if (conditional?.rules.length && conditional.rows.length !== rows.length) throw new Error('conditional-row-count-mismatch');
   const evaluate = conditional?.rules.length ? prepareConditionalFields(conditional.rules, conditional.columns, fields) : undefined;
   const evaluatedRows = evaluate ? conditional!.rows.map((row, index) => evaluate(rows[index]!, row)) : undefined;
@@ -56,18 +62,20 @@ async function preflightBatch(input: RowInputs, progress: (completed: number, to
       } else {
         const current = renderRows[index]!;
         const evaluated = evaluatedRows?.[index];
-        const derived = tafqeet?.resolve(current, tafqeetRows?.[index]);
+        const money = tafqeet?.resolve(current, tafqeetRows?.[index]);
+        const date = hijri?.resolve(money?.values ?? current, hijriRows?.[index]);
+        const derivedDiagnostics = [...(money?.diagnostics ?? []), ...(date?.diagnostics ?? [])];
         const overrides = tafqeet?.overriddenTaxFields;
         const rules = overrides && evaluated
           ? { ...evaluated, ruleApplied: evaluated.ruleApplied.filter(({ field }) => !overrides.has(field)) }
           : evaluated;
-        if (derived?.diagnostics.length) {
-          const diagnostics = [...derived.diagnostics, ...(rules?.diagnostics ?? [])];
+        if (derivedDiagnostics.length) {
+          const diagnostics = [...derivedDiagnostics, ...(rules?.diagnostics ?? [])];
           const pageNumbers = [...new Set(diagnostics.flatMap((issue) => issue.pageNumbers))].sort((a, b) => a - b);
           results.push({ status: 'flagged', diagnostics, pageNumbers, fontSizes: {}, ...(rules && { ruleApplied: rules.ruleApplied }) });
         } else {
-          const values = derived?.values ?? current;
-          if (derived) renderRows[index] = values;
+          const values = date?.values ?? money?.values ?? current;
+          renderRows[index] = values;
           results.push(await check(values, rules, renderOptions === options ? undefined : maskPolicies));
         }
       }

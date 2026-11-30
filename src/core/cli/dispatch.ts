@@ -2,6 +2,7 @@ import Papa from 'papaparse';
 import { escapeSpreadsheetCell } from '../roster/spreadsheet-csv';
 import { archivePathReport, planArchivePaths, type ArchivePathSettings } from '../archive/path-planner';
 import { archiveFolderColumns } from '../archive/path-settings';
+import { GREGORIAN_DATE_COLUMN, hasHijriTarget, hijriSourceRow } from '../calculators/hijri-fields';
 import { createCustodyManifest, MERGED_CUSTODY_FILENAME, type CustodyVariant } from '../audit/custody';
 import { DISPATCH_CSV_FILENAME, DISPATCH_JSON_FILENAME, DISPATCH_ZIP_FILENAME, unsafeDispatchFilenameRows } from '../dispatch/eml-pack';
 import { parseCustodyManifest, verifyCustodyPdf, verifyCustodyQr } from '../custody/verify';
@@ -63,7 +64,8 @@ export type CliJob =
   } }
   | ((Omit<Extract<CliCommand, { mode: 'studio'; template: unknown }>, 'outDir'>
     | Omit<Extract<CliCommand, { mode: 'studio'; starterTemplate: unknown }>, 'outDir'>) & { fonts: FontBytes })
-  | Extract<CliCommand, { mode: 'tafqeet' }>;
+  | Extract<CliCommand, { mode: 'tafqeet' | 'hijri-date' }>
+  | { mode: 'saudi-eosb'; input: Extract<CliCommand, { mode: 'saudi-eosb' }>['input']; includeHandoff?: boolean };
 
 type CliArtifact = { name: string; data: string | Uint8Array };
 type CliResult = { exitCode: 0 | 1 | 2; report: { status: string } & Record<string, unknown>; artifacts: CliArtifact[]; diagnostic?: boolean };
@@ -288,6 +290,7 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
     .map((field) => [field.name, field]));
   const automaticFields = [...fields].flatMap(([name, { kind }]) => kind === 'text' || kind === 'checkbox' ? [name] : []);
   const autoTafqeet = hasTafqeetTarget(template.fields);
+  const autoHijri = hasHijriTarget(template.fields);
   const actualMappings = Object.entries(preset?.mapping ?? autoMap(automaticFields, headers)).filter(([, column]) => column);
   const virtualMappings = Object.entries(preset && 'virtualMappings' in preset ? preset.virtualMappings : {});
   const alignOverrides = preset && 'alignOverrides' in preset ? preset.alignOverrides : undefined;
@@ -301,7 +304,7 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
     ...Object.keys(fieldTypography ?? {}).filter((field) => fields.get(field)?.kind !== 'text').map((field) => JSON.stringify(field)),
   ];
   if (mismatches.length) return blockedBatch(mode, 'preset-source-mismatch', 'Update the preset mappings or choose matching files: ' + mismatches.join(', '));
-  if (!actualMappings.length && !virtualMappings.length && !autoTafqeet) {
+  if (!actualMappings.length && !virtualMappings.length && !autoTafqeet && !autoHijri) {
     return blockedBatch(mode, 'no-mapping', 'Supply a preset or use matching template field names and roster headers.');
   }
 
@@ -336,6 +339,7 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
     ...(lookupProof && { lookup: lookupProof }),
     ...(autoTafqeet && { tafqeetRows: cells.map(tafqeetSourceRow),
       ...(protectedColumns.size && { tafqeetProtectedInputs: protectedTafqeetInputs(protectedColumns, Object.fromEntries(actualMappings), conditionalRules) }) }),
+    ...(autoHijri && { hijriRows: cells.map(hijriSourceRow), hijriProtectedInput: protectedColumns.has(GREGORIAN_DATE_COLUMN) }),
     ...(archivePaths && protectedColumns.size && { archiveProtectedColumns: [...protectedColumns] }),
     rows: rows.map(({ values }, index) => Object.fromEntries([
       ...actualMappings.map(([field, column]) => [field, values[column]!]),
@@ -460,6 +464,29 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
 }
 
 export async function dispatchCli(job: CliJob): Promise<CliResult> {
+  if (job.mode === 'saudi-eosb') {
+    const { calculateSaudiEosb, createEosbSettlementHandoff, EOSB_SETTLEMENT_CSV_FILENAME, SaudiEosbError } =
+      await import('../calculators/saudi-eosb');
+    try {
+      const result = calculateSaudiEosb(job.input);
+      const artifacts = job.includeHandoff ? [{ name: EOSB_SETTLEMENT_CSV_FILENAME,
+        data: createEosbSettlementHandoff({ ...job.input, reason: result.reason }, result).csv }] : [];
+      return { exitCode: 0, report: { status: 'clean', ...result, amountHalala: String(result.amountHalala) }, artifacts };
+    } catch (error) {
+      if (!(error instanceof SaudiEosbError)) throw error;
+      return { exitCode: 2, report: { status: 'blocked', code: error.code, message: error.message }, artifacts: [], diagnostic: true };
+    }
+  }
+  if (job.mode === 'hijri-date') {
+    const { gregorianToHijri, hijriToGregorian, HijriDateError } = await import('../calculators/hijri-converter');
+    try {
+      const convert = job.calendar === 'gregorian' ? gregorianToHijri : hijriToGregorian;
+      return { exitCode: 0, report: { status: 'clean', ...convert(job.date) }, artifacts: [] };
+    } catch (error) {
+      if (!(error instanceof HijriDateError)) throw error;
+      return { exitCode: 2, report: { status: 'blocked', code: error.code, message: error.message }, artifacts: [], diagnostic: true };
+    }
+  }
   if (job.mode === 'tafqeet') {
     const { convertTafqeet, TafqeetError } = await import('../tafqeet/engine');
     try {

@@ -8,6 +8,8 @@ import Papa from 'papaparse';
 import { decodePDFRawStream, degrees, PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFRawStream, PDFString } from 'pdf-lib';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { createCustodyManifest, hashCustodySources, sha256 } from '../../src/core/audit/custody';
+import { gregorianToHijri, hijriToGregorian } from '../../src/core/calculators/hijri-converter';
+import { calculateSaudiEosb } from '../../src/core/calculators/saudi-eosb';
 import { auditBidiRows, cleanSafeBidiIssues } from '../../src/core/prepress/bidi-preflight';
 import { safeZoneDeficits } from '../../src/core/prepress/geometry';
 import { createFontIntegrityVerifier } from '../../src/core/pdf/tashkeel-integrity';
@@ -225,7 +227,68 @@ async function verify<T extends unknown[]>(property: IAsyncProperty<T>, numRuns:
 afterAll(() => {
   console.info(`fast-check seed ${seed}: ${acceptedCases} total accepted cases, ${discardedCases} discarded, ${failedProperties} failed properties.`);
   expect(discardedCases).toBe(0);
-  expect(acceptedCases).toBeGreaterThanOrEqual(81_200);
+  expect(acceptedCases).toBeGreaterThanOrEqual(84_000);
+});
+
+describe('seeded A9 exact Saudi benefits and civil Hijri dates', () => {
+  const dayMs = 86_400_000;
+  const toIso = (time: number) => new Date(time).toISOString().slice(0, 10);
+
+  it('checks 1,500 exact threshold, leap-anniversary and monotone integer-halala cases', async () => {
+    const weekdays = fc.integer({ min: 0, max: 36525 }).map((offset) => Date.UTC(1980, 0, 1) + offset * dayMs);
+    const startDates = fc.oneof(weekdays, fc.integer({ min: 0, max: 24 }).map((index) => Date.UTC(1980 + index * 4, 1, 29)));
+    const decimalWage = (halala: number) => `${Math.floor(halala / 100)}.${String(halala % 100).padStart(2, '0')}`;
+    await verify(fc.asyncProperty(startDates, fc.constantFrom(2, 5, 10), fc.constantFrom(-1, 0, 1),
+      fc.integer({ min: 0, max: 100_000_000 }), async (start, threshold, offset, halala) => {
+        const date = new Date(start);
+        const month = date.getUTCMonth();
+        const anniversary = (delta: number) => {
+          const year = date.getUTCFullYear() + delta;
+          const day = Math.min(date.getUTCDate(), new Date(Date.UTC(year, month + 1, 0)).getUTCDate());
+          return Date.UTC(year, month, day);
+        };
+        const end = anniversary(threshold) + offset * dayMs;
+        const completed = threshold - Number(offset < 0);
+        const fractionDays = (end - anniversary(completed)) / dayMs;
+        const yearDays = (anniversary(completed + 1) - anniversary(completed)) / dayMs;
+        const firstFive = completed < 5;
+        // Independent rational estimate in half-wage units, summing every elapsed year.
+        let units = BigInt(fractionDays * (firstFive ? 1 : 2));
+        for (let year = 0; year < completed; year++) units += BigInt(yearDays * (year < 5 ? 1 : 2));
+        const amount = (share: bigint) => {
+          const numerator = BigInt(halala) * units * share;
+          const denominator = 6n * BigInt(yearDays);
+          return numerator / denominator + (numerator % denominator * 2n >= denominator ? 1n : 0n);
+        };
+        const share = completed >= 10 ? 3n : completed >= 5 ? 2n : completed >= 2 ? 1n : 0n;
+        const input = { monthlyWage: decimalWage(halala), startDate: toIso(start), endDate: toIso(end), reason: 'resignation' };
+        const resignation = calculateSaudiEosb(input);
+        const termination = calculateSaudiEosb({ ...input, reason: 'termination' });
+        expect(resignation).toMatchObject({ amountHalala: amount(share), completedYears: completed, partialDays: fractionDays,
+          daysInServiceYear: yearDays, elapsedDays: (end - start) / dayMs });
+        expect(termination.amountHalala).toBe(amount(3n));
+        expect(Boolean(resignation.boundaryNotice)).toBe(threshold === 5 && offset === 0);
+        expect(termination.boundaryNotice).toBeUndefined();
+        expect(calculateSaudiEosb({ ...input, endDate: toIso(end + dayMs) }).amountHalala).toBeGreaterThanOrEqual(resignation.amountHalala);
+        expect(calculateSaudiEosb({ ...input, monthlyWage: decimalWage(halala + 1) }).amountHalala).toBeGreaterThanOrEqual(resignation.amountHalala);
+      }), 1500);
+  }, 60_000);
+
+  it('checks 1,500 Gregorian ↔ Hijri round trips against the ICU civil calendar and UTC weekday', async () => {
+    const civil = new Intl.DateTimeFormat('en', { calendar: 'islamic-civil', timeZone: 'UTC',
+      year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'long' });
+    const first = Date.UTC(1900, 0, 1);
+    const end = Math.round((Date.UTC(2100, 11, 31) - first) / dayMs);
+    await verify(fc.asyncProperty(fc.integer({ min: 0, max: end }), async (offset) => {
+      const instant = first + offset * dayMs;
+      const date = toIso(instant);
+      const result = gregorianToHijri(date);
+      const parts = Object.fromEntries(civil.formatToParts(instant).map(({ type, value }) => [type, value]));
+      expect(result.hijriNumeric).toBe(`${parts.year}-${parts.month!.padStart(2, '0')}-${parts.day!.padStart(2, '0')}`);
+      expect(result.weekdayEn).toBe(parts.weekday);
+      expect(hijriToGregorian(result.hijriNumeric)).toEqual(result);
+    }), 1500, [[0], [end]]);
+  }, 60_000);
 });
 
 describe('seeded A7 HR starters and deterministic PDF batch exports', () => {

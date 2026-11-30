@@ -1,4 +1,5 @@
 import { PDFDocument, PDFOperator, PDFOperatorNames as Op, rgb } from 'pdf-lib';
+import Papa from 'papaparse';
 import { authorFlatPdf, type FieldDraftSpec } from '../designer/author';
 import { appendPositionedText } from '../pdf/appearances';
 import { copyBundledFont } from '../pdf/bundled-fonts';
@@ -289,7 +290,7 @@ export async function renderStarterTemplate(id: string, template: StarterTemplat
   }
 
   const headers = sampleHeaders ?? [...rows.flat().map(({ name }) => name), ...(monthGrid?.days.flatMap(({ fields }) => fields) ?? [])];
-  const csv = '\uFEFF' + [headers, ...sampleRows].map((row) => row.join(',')).join('\r\n') + '\r\n';
+  const csv = '\uFEFF' + Papa.unparse([headers, ...sampleRows]) + '\r\n';
   return {
     pdfBytes: await authorFlatPdf(await doc.save(), specs),
     csv,

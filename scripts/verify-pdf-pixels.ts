@@ -28,6 +28,7 @@ import { createCustodyManifest, MERGED_CUSTODY_FILENAME } from '../src/core/audi
 import { parseCustodyManifest, verifyCustodyPdf, verifyCustodyQr } from '../src/core/custody/verify';
 import { generateStudioTemplate, STUDIO_TEMPLATE_IDS } from '../src/core/studio/templates';
 import { generateMenaStarterTemplate, MENA_STARTER_IDS } from '../src/core/templates/mena-starters';
+import { HIJRI_DATE_FIELD, hijriSourceRow } from '../src/core/calculators/hijri-fields';
 import { tafqeetSourceRow } from '../src/core/tafqeet/fields';
 import { preflightPacket, type PacketTemplate } from '../src/core/packet/assembler';
 import { dispatchCli } from '../src/core/cli/dispatch';
@@ -1574,6 +1575,8 @@ const menaHeaders = {
   'hr-certificate': ['Experience & Salary Certificate', 'شهادة خبرة وتعريف بالراتب', 'Certify the employee’s role, service period and salary.'],
   'attendance-sheet': ['Monthly Attendance Sheet', 'سجلّ الحضور والانصراف الشهري', 'Enter days for the selected month. Leave other days blank.'],
   'leave-request': ['Leave Request Form', 'نموذج طلب إجازة', 'Enter the leave type, requested days and reason.'],
+  'eosb-settlement': ['Final Settlement Voucher', 'مخالصة نهاية خدمة', 'Record an estimated Saudi end-of-service benefit.'],
+  'delivery-note': ['Warehouse Delivery Note', 'سند تسليم مخازن', 'Record dispatch and receipt of goods from the warehouse.'],
 };
 const menaExpected: Readonly<Record<string, readonly Record<string, string>[]>> = {
   'receipt-voucher': [
@@ -1597,6 +1600,15 @@ const menaExpected: Readonly<Record<string, readonly Record<string, string>[]>> 
     { EmployeeID: '00123', 'Iqama Number': '0001234567', RequestedDays: '3', LeaveType: 'إِجَازَةٌ سَنَوِيَّةٌ' },
     { EmployeeID: '00007', 'Iqama Number': '0007654321', RequestedDays: '2', LeaveType: 'Personal leave' },
   ],
+  'eosb-settlement': [
+    { EmployeeID: '00123', Amount: '8333.33',
+      Tafqeet: 'فقط ثمانية آلاف وثلاثمئة وثلاثة وثلاثون ريالًا سعوديًا وثلاث وثلاثون هللةً لا غير' },
+    { EmployeeID: '00007', Amount: '6000.01', Tafqeet: 'فقط ستة آلاف ريال سعودي وهللة لا غير' },
+  ],
+  'delivery-note': [
+    { DeliveryNo: '00123', ItemCode: '00007', [HIJRI_DATE_FIELD]: '١ رمضان ١٤٤٥ هـ' },
+    { DeliveryNo: '00007', ItemCode: '00109', [HIJRI_DATE_FIELD]: '١ شوال ١٤٤٥ هـ' },
+  ],
 };
 const menaStarterProofs = [];
 const starterProgress = () => {};
@@ -1612,18 +1624,29 @@ for (const id of MENA_STARTER_IDS) {
   assert.deepEqual([width, height], [595.28, 841.89], id);
   const fields = pdf.getForm().getFields();
   const tafqeet = fields.find((field) => field.getName() === 'Tafqeet');
-  if (id === 'receipt-voucher' || id === 'tax-invoice' || id === 'quotation') {
+  if (id === 'receipt-voucher' || id === 'tax-invoice' || id === 'quotation' || id === 'eosb-settlement') {
     assert(tafqeet instanceof PDFTextField && tafqeet.isMultiline(), id);
     assert.equal(tafqeet.acroField.dict.lookup(key('Q'), PDFNumber).asNumber(), 2, id);
   } else {
-    assert.deepEqual(headers, fields.map((field) => field.getName()), id);
+    assert.deepEqual(headers, fields.map((field) => field.getName()).filter((name) => name !== HIJRI_DATE_FIELD), id);
     assert.equal(tafqeet, undefined, id);
   }
   if (id === 'leave-request') {
     assert(pdf.getForm().getTextField('Reason').isMultiline(), id);
   }
+  if (id === 'eosb-settlement') {
+    assert(pdf.getForm().getTextField('BoundaryNotice').isMultiline(), id);
+    assert.match(rows[0]!.BoundaryNotice!, /2\/3.*HRSD.*1\/3/u);
+    assert.match(rows[0]!.BoundaryNotice!, /الثلثين.*المادة ٨٥.*الثلث/u);
+    assert.equal(rows[1]!.BoundaryNotice, '');
+  }
+  if (id === 'delivery-note') {
+    const target = pdf.getForm().getTextField(HIJRI_DATE_FIELD);
+    assert.equal(target.acroField.dict.lookup(key('Q'), PDFNumber).asNumber(), 2, id);
+  }
   const worker = createBatchProcessor();
-  const checked = await worker({ phase: 'preflight', input: { template, roster, rows, tafqeetRows: rows.map(tafqeetSourceRow), options: settings } }, starterProgress) as BatchPreflightResult;
+  const checked = await worker({ phase: 'preflight', input: { template, roster, rows, tafqeetRows: rows.map(tafqeetSourceRow),
+    hijriRows: id === 'delivery-note' ? rows.map(hijriSourceRow) : undefined, options: settings } }, starterProgress) as BatchPreflightResult;
   assert.equal(checked.rows.length, 2, id);
   assert(checked.rows.every(({ status }) => status === 'pass'), JSON.stringify(checked.rows));
   const after = rows.map((_, index) => `mena-${id}-${index + 1}.pdf`);
@@ -1636,8 +1659,8 @@ for (const id of MENA_STARTER_IDS) {
   for (const [index, row] of rows.entries()) {
     const name = after[index]!;
     const controls = menaExpected[id]![index]!;
-    if (id === 'attendance-sheet' || id === 'leave-request') {
-      for (const [field, value] of Object.entries(controls)) assert.equal(row[field], value, `${id} CSV ${field}`);
+    for (const [field, value] of Object.entries(controls)) {
+      if (Object.hasOwn(row, field)) assert.equal(row[field], value, `${id} CSV ${field}`);
     }
     const expected = { ...row, ...controls };
     const bytes = zipBytes[name]!;
@@ -1654,6 +1677,16 @@ for (const id of MENA_STARTER_IDS) {
     }
     if (id === 'attendance-sheet') alignments.Day01Arrival = { mode: 'center', anchor: 'center' };
     if (id === 'leave-request') alignments.RequestedDays = { mode: 'center', anchor: 'center' };
+    if (id === 'eosb-settlement') {
+      alignments.EmployeeID = { mode: 'ltr', anchor: 'ltr' };
+      alignments.Amount = { mode: 'ltr', anchor: 'ltr' };
+      alignments.Tafqeet = { mode: 'rtl', anchor: 'rtl' };
+    }
+    if (id === 'delivery-note') {
+      alignments.DeliveryNo = { mode: 'ltr', anchor: 'ltr' };
+      alignments.ItemCode = { mode: 'ltr', anchor: 'ltr' };
+      alignments[HIJRI_DATE_FIELD] = { mode: 'auto', anchor: 'rtl' };
+    }
     cases.push({ before, after: name, values: expected, alignments, label: `MENA ${id} row ${index + 1}` });
   }
   menaStarterProofs.push({ id, before, after, previews, printed, sizePt: [width, height],

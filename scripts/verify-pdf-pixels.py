@@ -1007,6 +1007,9 @@ def check_mena_starter(spec, directory, results):
         if id == "tax-invoice":
             assert "Formatting sample only. No ZATCA Phase 2 cryptographic signature." in spans
             assert any("لا يتضمن توقيعًا تشفيريًا" in line for line in spans), id
+        if id == "eosb-settlement":
+            assert "Estimate under Saudi Labor Law Articles 84–85. Confirm the payout via HRSD / Qiwa." in spans
+            assert any("المادتين ٨٤ و٨٥" in line and "منصة قوى" in line for line in spans), id
         if id == "attendance-sheet":
             grid = check_mena_grid(doc[0])
     original_labels = spec["header"][:3]
@@ -1477,10 +1480,13 @@ def main():
     manifest = json.loads(path.read_text(encoding="utf-8-sig"))
     assert manifest["cases"], "the pixel verification manifest has no cases"
     mena_starters = manifest.get("menaStarterProofs", [])
-    if path == default_manifest or "menaStarterProofs" in manifest:
-        expected_starters = {"receipt-voucher", "tax-invoice", "quotation", "hr-certificate", "attendance-sheet", "leave-request"}
-        assert (isinstance(mena_starters, list) and len(mena_starters) == len(expected_starters)
-                and {spec["id"] for spec in mena_starters} == expected_starters), "expected all six distinct MENA originals and filled starters"
+    expected_starters = {"receipt-voucher", "tax-invoice", "quotation", "hr-certificate", "attendance-sheet", "leave-request",
+                         "eosb-settlement", "delivery-note"}
+    assert isinstance(mena_starters, list), "expected a list of MENA starter proofs"
+    starter_ids = {spec["id"] for spec in mena_starters}
+    assert len(starter_ids) == len(mena_starters) and starter_ids <= expected_starters, "unknown or repeated MENA starter proof"
+    if path == default_manifest:
+        assert starter_ids == expected_starters, "expected all eight distinct MENA originals and filled starters"
     snapshots = {case["before"] for case in manifest["cases"]}
     snapshots.update(case["designer"]["source"] for case in manifest["cases"] if case.get("designer"))
     for filename in snapshots:
