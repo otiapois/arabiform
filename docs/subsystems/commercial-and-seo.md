@@ -1,10 +1,10 @@
 # Commercial Configuration and Static SEO
 
-Stage A2 introduced the typed commercial configuration, bilingual preflight pages, deferred processing engines and offline diagnostic summary in v3.6.0. Stage A5-Infra adds Arabic Tafqeet and starter-template pages in v3.7.0. A5-UI owns their visual design and CSS. A5-QA owns release acceptance and publication. [A2 task](../tasks/A2-arabiform-seo-slimdown-monetization.md) · [A5 task](../tasks/A5-arabiform-tafqeet-and-mena-starter-templates.md) · [Workbench and preview contract](web-preview-seo.md)
+Stage A2 introduced the typed commercial configuration, bilingual preflight pages, deferred processing engines, and offline diagnostic summary in v3.6.0. A5 added Arabic Tafqeet and starter-template pages in v3.7.0. A7 adds the Arabic attendance and leave guide in v3.8.0. [A2 task](../tasks/A2-arabiform-seo-slimdown-monetization.md) · [A5 task](../tasks/A5-arabiform-tafqeet-and-mena-starter-templates.md) · [A7 task](../tasks/A7-arabiform-worker-batch-and-trilingual-ui.md) · [Workbench and preview contract](web-preview-seo.md)
 
 ## Static routes and metadata
 
-The A5 build emits exactly ten indexable HTML routes. Each page has a distinct title and description, a self-canonical URL, and localized `FAQPage` and `SoftwareApplication` JSON-LD. Arabic pages set `lang="ar" dir="rtl"` on the document. The sitemap lists the ten canonical URLs and `robots.txt` points to that sitemap.
+The A7 build emits exactly the eleven indexable HTML routes below. Each page has a distinct title and description, a self-canonical URL, and localized `FAQPage` and `SoftwareApplication` JSON-LD. Arabic pages set `lang="ar" dir="rtl"` on the document. The sitemap lists the eleven canonical URLs and `robots.txt` points to that sitemap. Simplified Chinese is available through the workbench language control. Further indexable routes require separate approval, and programmatic SEO requires live indexing and click evidence.
 
 | Route | Language | Reciprocal alternate group |
 | --- | --- | --- |
@@ -18,14 +18,15 @@ The A5 build emits exactly ten indexable HTML routes. Each page has a distinct t
 | `/ar/tafqeet-numbers-to-arabic-words` | Arabic | — |
 | `/ar/arabic-receipt-voucher-pdf` | Arabic | — |
 | `/ar/arabic-tax-invoice-quote-pdf` | Arabic | — |
+| `/ar/arabic-hr-attendance-leave-pdf` | Arabic | — |
 
 Each page in a pair emits the same three `rel="alternate"` links with `hreflang="en"`, `hreflang="ar"` and `hreflang="x-default"`. Each language link uses the matching page's canonical URL. `x-default` uses the English page of that pair.
 
 Set `SITE_URL` to the HTTPS origin and `VITE_BASE` to the mount. `npm run build` emits local assets and pre-rendered metadata. `npm run verify:release -- --strict-origin` verifies the configured origin and paths, including the canonical, alternates and sitemap. Exercise `/`, `/arabiform/` and `/tools/arabiform/` as separate builds. For example, with `SITE_URL=https://otiapois.github.io` and `VITE_BASE=/arabiform/`, the Arabic preflight canonical is `https://otiapois.github.io/arabiform/ar/arabic-pdf-bidi-preflight/`.
 
-For every mount, entry JavaScript for each route must be strictly below **248,000 raw bytes** and **78,000 gzip bytes**. The verifier counts the startup scripts and their static imports once per route using the Vite manifest. The two preflight landing shells have zero entry bytes. Idle routes must request zero PDF, HarfBuzz or QR JavaScript. The workbench loads the needed engine, workers and synthetic data from local assets when the user acts. `connect-src 'none'` keeps the production workbench independent of runtime API requests.
+For every mount, entry JavaScript for each route must be strictly below **248,000 raw bytes** and **78,000 gzip bytes**. The verifier counts the startup scripts and their static imports once per route using the Vite manifest. The two preflight landing shells and the Arabic HR guide have zero entry JavaScript bytes. Idle routes must request zero PDF, HarfBuzz, or QR JavaScript. The workbench loads the needed engine, workers, and synthetic data from local assets when the user acts. `connect-src 'none'` keeps the production workbench independent of runtime API requests.
 
-Each preflight landing page links to the existing localized workbench with `#bidi-preflight-demo`. The workbench opens its pre-export check and loads the mixed Arabic-English synthetic stress sample. The English link targets the mount root and the Arabic link targets its `ar/pdf-mail-merge` route. The three A5 pages use the same mount for their Arabic workbench links. Give each A5 page its own Arabic `SoftwareApplication` data and keep claims limited to the local feature. Use the new paths on hosted GitHub Pages after A5 is deployed. [A5 demo behavior](web-preview-seo.md#mena-starter-gallery-and-arabic-landing-pages) · [Hosted demo and build paths](../../README.md#static-build)
+Each preflight landing page links to the existing localized workbench with `#bidi-preflight-demo`. The workbench opens its pre-export check and loads the mixed Arabic-English synthetic stress sample. The English link targets the mount root and the Arabic link targets its `ar/pdf-mail-merge` route. The Tafqeet, voucher, invoice, and HR guides use the same mount for their Arabic workbench links. Each carries its own Arabic `SoftwareApplication` data with claims limited to the local feature. [Demo links](web-preview-seo.md#mena-starter-gallery-and-arabic-landing-pages) · [Hosted demo and build paths](../../README.md#static-build)
 
 `BidiPreflightLandingShell` supplies the semantic landing content. `MoreToolsMenuSlot` supplies the existing tool list, active tool, labels and selection callback. `PricingComparisonSlot` passes the typed configuration to its renderer.
 

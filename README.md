@@ -4,22 +4,20 @@
 
 ArabiForm creates reusable AcroForm templates, fills interactive PDFs from CSV or Excel (`.xlsx`), and combines multiple forms into a printable PDF for each person. It also compares batch exports for selective reprinting, extracts saved field values, checks delivered PDFs or QR text against supported custody manifests, and consolidates batch custody ledgers. The browser workbench and the local CLI process files on your device.
 
-This manual covers the local v3.7.0 source checkout. [Open the hosted demo on GitHub Pages](https://otiapois.github.io/arabiform/)
-
-The v3.6.0 landing page links are available on builds that include that release.
+This manual covers v3.8.0 from source. The hosted demo reflects the deployed build. [Open the hosted demo on GitHub Pages](https://otiapois.github.io/arabiform/)
 
 | | English | العربية |
 | --- | --- | --- |
 | Batch PDF filling | [Arabic PDF Form Filler](https://otiapois.github.io/arabiform/arabic-pdf-form-filler/) | [تعبئة نماذج PDF بالعربية](https://otiapois.github.io/arabiform/ar/pdf-mail-merge/) |
 | Mixed-direction text and print checks | [Arabic PDF BiDi Preflight](https://otiapois.github.io/arabiform/arabic-pdf-bidi-preflight/) | [فحص النص العربي والطباعة](https://otiapois.github.io/arabiform/ar/arabic-pdf-bidi-preflight/) |
 
-The three [v3.7.0 Arabic page paths](#static-build) are relative to the site mount. Use them in a local v3.7.0 build or on GitHub Pages after the A5 release has been deployed.
+The [static build](#static-build) lists the Arabic page paths, including the attendance and leave guide.
 
 Free provides the local workbench. The commercial configuration leads with the One-Time Batch Pack among the paid options and defines optional Pro and a custom bilingual Arabic PDF template service. Checkout and contact destinations are unset by default. [Commercial and SEO contract](docs/subsystems/commercial-and-seo.md#commercial-configuration)
 
 ## Fill your first PDF
 
-Choose what you want to do at the top of the English or Arabic workbench. You can fill a form from CSV or Excel, create a bilingual form, add fields to a flat PDF, assemble a packet, build an itemized statement, reprint changed PDFs, extract saved data, or verify a receipt.
+Use the language control in the workbench header to choose English, Arabic, or Simplified Chinese. Change the interface language while working and continue with the source files you already loaded. Arabic uses a right-to-left layout. You can fill a form from CSV or Excel, create a bilingual form, add fields to a flat PDF, assemble a packet, build an itemized statement, reprint changed PDFs, extract saved data, or verify a receipt.
 
 1. **Add your files.** Pick a PDF with editable fields and a CSV or Excel sheet, or open the synthetic Arabic sample to try the full workflow. Download the starter CSV beside the file pickers for a fictional example with Arabic names and an ID of `00123`.
 2. **Check the preview.** Check the PDF against your rows. Open any rows marked in red and fix the reported issues.
@@ -37,7 +35,9 @@ Open **What do these terms mean?** by the file pickers for short explanations of
 
 ## MENA starter templates and Tafqeet
 
-In **Fill PDFs**, open **MENA starter templates** and choose a bilingual A4 cash receipt and payment voucher, tax invoice, price quotation, or HR experience and salary certificate. Each opens an editable AcroForm PDF and a matching **Synthetic Sample** CSV for preview and batch filling. In the HR CSV, keep the employee ID and Iqama number as text to preserve leading zeros.
+In **Fill PDFs**, open **MENA starter templates**. The six bilingual A4 starters are a cash receipt and payment voucher, tax invoice, price quotation, HR experience and salary certificate, monthly attendance sheet, and leave request form. Each opens an editable AcroForm PDF and a matching **Synthetic Sample** CSV for preview and batch filling. In the HR CSVs, keep the employee ID and Iqama number as text to preserve leading zeros.
+
+The attendance sheet has arrival, departure, and status fields for each day in the month. The leave request form records the leave type, dates, number of days, and reason. The Arabic HR guide at `ar/arabic-hr-attendance-leave-pdf/` links to both samples in the Arabic workbench.
 
 Use the Arabic Tafqeet page (`ar/tafqeet-numbers-to-arabic-words/`) to write one amount in Arabic words on your device. The receipt and invoice links open a synthetic batch in the Arabic workbench. In a batch, Tafqeet derives the amount in words from each row’s `Amount` and `Currency` and fills the `Tafqeet` or `{{Tafqeet}}` text field. Each invalid amount or currency is flagged during preflight.
 
@@ -166,7 +166,7 @@ By default, 4-up fills the slots in roster order across each sheet. Choose **Cut
 
 The default is **1-up (standard)**. The browser uses 1-up for multi-page templates. A requested 2-up or 4-up export stops if imposition would drop a visible printable annotation. Use 1-up for that file.
 
-For a print index, turn on **Include printable cover sheet in Merged PDF** under **Output settings**. The cover starts off. Under **Cover sheet language**, choose **Match page** (the default), **English**, **العربية**, or **Bilingual (EN + AR)**. The bilingual cover shows English and Arabic headings and batch statistics side by side on the first page, with one shared index. The cover shows the local export date, template filename, and minimum font size and font mode from preflight. **Ready** counts the rows included in the file, **Flagged** counts rows needing review across the roster, and **Skipped** counts every row left out. The index lists each printed row's original queue number, final filename, and actual page range, including any continuation pages in the numbering.
+For a print index, turn on **Include printable cover sheet in Merged PDF** under **Output settings**. The cover starts off. Under **Cover sheet language**, choose **Match page** (the default), **English**, **العربية**, or **Bilingual (EN + AR)**. **Match page** uses an English cover when the interface is in Simplified Chinese. The bilingual cover shows English and Arabic headings and batch statistics side by side on the first page, with one shared index. The cover shows the local export date, template filename, and minimum font size and font mode from preflight. **Ready** counts the rows included in the file, **Flagged** counts rows needing review across the roster, and **Skipped** counts every row left out. The index lists each printed row's original queue number, final filename, and actual page range, including any continuation pages in the numbering.
 
 With 2-up or 4-up, the cover index assigns each record its actual sheet number, including in cut-and-stack order. For example, with one cover page and three records at 2-up, the first two records point to sheet 2 and the third points to sheet 3.
 
@@ -190,7 +190,9 @@ Export a local JSON mapping preset to reuse field mappings, the filename pattern
 
 Use **Save Draft (.json)** to keep inline edits, changes from roster cleanup, cleanup summaries, field mapping, and output settings in a local file. This includes data validation, conditional rules, virtual mappings, text formatting, the watermark, the QR stamp, the approval seal, the cover language, the merged PDF sheet layout, and the grouping column. To reopen the draft, select the same PDF and roster files, the same worksheet for Excel, and the same custom font file if used. Then choose **Load Draft (.json)**. ArabiForm checks the original file bytes and the exact worksheet name and reports a mismatch before applying any draft changes. The draft can contain roster cell values. It is stored as the JSON file you save, without a cloud copy or a copy in browser storage.
 
-The workbench displays mixed-script filenames such as `00001-ليلى حسن.pdf` with `.pdf` at the right edge in both interface languages. In the Arabic **Source files** card, the roster hint displays `.xlsx` with the dot on the left. Fill requires supported interactive fields and blocks XFA, signed, and encrypted PDFs. Files, previews, and exports are processed locally on your device. A local Web Worker handles batches of 500 rows in chunks of 25 and reports progress as it works. Cancel stops the active job and releases the worker's intermediate data. The browser still needs enough memory to assemble the finished ZIP or PDF. The memory required depends on the template and the size of the output.
+The workbench displays mixed-script filenames such as `00001-ليلى حسن.pdf` with `.pdf` at the right edge. In the Arabic **Source files** card, the roster hint displays `.xlsx` with the dot on the left. Fill requires supported interactive fields and blocks XFA, signed, and encrypted PDFs.
+
+A local Web Worker runs preflight and assembles ZIP and printable PDF exports in the background. Preflight checks rows in groups of 25. Export renders and consumes row PDFs one at a time and reports progress by row. **Cancel batch** stops the active worker. **Resume batch** rechecks the loaded files and edits. Browsers without Web Worker support use the local synchronous renderer. Processing keeps intermediate row PDFs bounded, while the final ZIP or PDF still needs to fit in browser memory. Template complexity, page count, and output size affect memory use. [Worker lifecycle](docs/subsystems/web-preview-seo.md#workbench-ux-standards)
 
 On `/arabic-pdf-form-filler` and `/ar/pdf-mail-merge`, compare a clipped baseline with placement based on the visible boundaries of the letters and marks in the synthetic specimen `بَنِي يَمَن / سَلْمَى بِنْت يَاسِين`. Check your own text in the PDF preview.
 
@@ -302,7 +304,7 @@ npm run arabiform-cli -- --mode studio --template certificate-bilingual --out-di
 
 `studio` creates an editable bilingual template and a matching synthetic CSV. Run `preflight` to check a CSV or Excel batch and write diagnostics, `fill` to write editable and flattened ZIPs plus a merged print PDF, `packet` to assemble two to four templates into one flattened PDF per ready recipient, `extract` to read saved form values from 1–200 PDFs, or `verify` to compare PDF bytes or a custody QR record with an unsigned batch receipt. Use `diff-template` to compare template revisions and optionally migrate a saved preset.
 
-Run `npm --silent run arabiform-cli -- --mode tafqeet --amount 299.50 --currency SAR` to convert one amount to Arabic words. Use `--mode studio --starter-template receipt-voucher --out-dir ./arabiform-demo/mena-starter` to generate a starter PDF and matching synthetic CSV. An invalid Tafqeet amount or currency returns exit `2`. [Generate and fill the starter, or use the other three IDs](docs/subsystems/cli-automation.md#tafqeet-and-mena-starter-walkthrough)
+Run `npm --silent run arabiform-cli -- --mode tafqeet --amount 299.50 --currency SAR` to convert one amount to Arabic words. An invalid amount or currency returns exit `2`. Use `--mode studio --starter-template attendance-sheet --out-dir ./arabiform-demo/attendance` to generate the attendance PDF and matching synthetic CSV locally. Use `leave-request` for the leave form. [Generation and fill commands for all six MENA starters](docs/subsystems/cli-automation.md#tafqeet-and-mena-starter-walkthrough)
 
 Use `--mode statement-pack --roster <csv-or-xlsx> --out-dir <dir>` for itemized, bilingual statements. Exit `0` writes all three outputs. Exit `2` reports a held pack with zero files written. Exit `1` indicates invalid arguments or a file I/O error. [Synthetic statement command and optional flags](docs/subsystems/cli-automation.md#statement-pack-walkthrough--تجربة-حزمة-الكشوف-المفصلة)
 
@@ -346,13 +348,13 @@ The committed synthetic PDFs, CSV, and workbook support offline testing after in
 
 For a local run, use `npm run dev`. Use `npm run preview` after a build to serve the production headers at `http://127.0.0.1:4173`. Run `npm run test:e2e` with Microsoft Edge installed. The Edge suite is separate from the CI checks above and uses the installed browser.
 
-The seeded fuzz tests cover roster parsing, worksheet selection, field design, form filling and extraction, mixed-direction text, archive paths, fonts, print layout, stamps, custody hashes and consolidation, CLI input and failure paths, statement grouping and pagination, and exact Tafqeet amounts. A5 acceptance requires at least 78,600 accepted deterministic cases with zero discards or crashes. The 4× PyMuPDF checks cover the four MENA starters. Inspect a test export with your own data, PDF viewer and printer before printing a batch.
+The seeded fuzz tests cover roster parsing, worksheet selection, field design, form filling and extraction, mixed-direction text, archive paths, fonts, print layout, stamps, custody hashes and consolidation, CLI input and failure paths, statement grouping and pagination, and exact Tafqeet amounts. A7 acceptance requires at least 81,200 accepted deterministic cases with zero discards or crashes. The 4× PyMuPDF checks cover all six MENA starters. Inspect a test export with your own data, PDF viewer and printer before printing a batch.
 
 For Windows development, keep the checkout, worktrees, dependencies, and Python environment on `D:`. Direct npm and pip caches to `D:\cache\arabiform\npm` and `D:\cache\arabiform\pip` with their `--cache` and `--cache-dir` flags. Point the local session’s `TEMP` and `TMP` to an existing `D:` directory. If you need a Playwright browser cache, set `PLAYWRIGHT_BROWSERS_PATH=D:\cache\ms-playwright`.
 
 ## Static build
 
-`npm run build` writes ten static routes to `dist/` along with local assets, a sitemap, `robots.txt`, Cloudflare Pages `_headers` and `_redirects`, and license notices. Cloudflare Pages and local production preview redirect `/ar` and `/ar/` to `/ar/pdf-mail-merge`.
+`npm run build` writes eleven static routes to `dist/` along with local assets, a sitemap, `robots.txt`, Cloudflare Pages `_headers` and `_redirects`, and license notices. Cloudflare Pages and local production preview redirect `/ar` and `/ar/` to `/ar/pdf-mail-merge`.
 
 - `/`
 - `/arabic-pdf-form-filler`
@@ -362,11 +364,14 @@ For Windows development, keep the checkout, worktrees, dependencies, and Python 
 - `/preserve-leading-zeros-pdf`
 - `/privacy-and-proof`
 
-Use these three A5 Arabic page paths relative to the mount.
+Use these four Arabic feature page paths relative to the mount.
 
 - Tafqeet amount converter `ar/tafqeet-numbers-to-arabic-words/`
 - Cash receipt and payment voucher `ar/arabic-receipt-voucher-pdf/`
 - Tax invoice and quotation `ar/arabic-tax-invoice-quote-pdf/`
+- Employee attendance and leave requests `ar/arabic-hr-attendance-leave-pdf/`
+
+The Arabic HR guide is static HTML with no entry JavaScript. The samples open in the Arabic workbench. Simplified Chinese is a workbench language selected in the header.
 
 Set `SITE_URL` to the public HTTPS origin (scheme and host only) and `VITE_BASE` to the path where `dist/` will be served. The default base is `/`. Run a separate build and strict release check for `/`, `/arabiform/` and `/tools/arabiform/`, with the same origin and base for each build and verification pair. The gate rejects mismatched metadata or an `https://arabiform.example` fallback. Each route’s entry JavaScript must stay below 248,000 raw bytes and below 78,000 gzip bytes at all three mounts. PDF, HarfBuzz, and QR JavaScript load locally when an action needs them. Each page has its own canonical. Both landing pairs link back to each other as `en` and `ar`, with English as `x-default`. [Commercial and SEO contract](docs/subsystems/commercial-and-seo.md)
 
@@ -384,7 +389,7 @@ In the `otiapois/arabiform` repository, set **Settings → Pages → Source** to
 
 Keep `VITE_BASE` set for `npm run preview` to serve the bundle at its configured mount. Subpath pages declare a content security policy in their HTML. Cloudflare Pages and local preview apply the additional HTTP response-header protections from `_headers`. Configure equivalent response headers on any other host that supports them. [PowerShell and POSIX release commands](docs/launch/cloudflare-pages-7day-launch.md#strict-origin-build)
 
-See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md), [bilingual changelog](CHANGELOG.md), [project instructions](AGENTS.md), [subsystems](docs/subsystems/README.md), [code standards](docs/code-standards.md), [lessons](LESSONS.md), [v3.7.0 A5 brief](docs/tasks/A5-arabiform-tafqeet-and-mena-starter-templates.md), [v3.6.0 A2 brief](docs/tasks/A2-arabiform-seo-slimdown-monetization.md), and [earlier milestone briefs](docs/tasks/). [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md), [bilingual changelog](CHANGELOG.md), [project instructions](AGENTS.md), [subsystems](docs/subsystems/README.md), [code standards](docs/code-standards.md), [lessons](LESSONS.md), [v3.8.0 A7 brief](docs/tasks/A7-arabiform-worker-batch-and-trilingual-ui.md), [v3.7.0 A5 brief](docs/tasks/A5-arabiform-tafqeet-and-mena-starter-templates.md), [v3.6.0 A2 brief](docs/tasks/A2-arabiform-seo-slimdown-monetization.md), and [earlier milestone briefs](docs/tasks/). [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## العربية
 
@@ -392,22 +397,20 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 
 تنشئ أداة ArabiForm قوالب AcroForm قابلة لإعادة الاستخدام، وتملأ النماذج التفاعلية من جدول CSV أو Excel (`.xlsx`)، وتجمع عدة نماذج في ملف PDF قابل للطباعة لكل شخص. ويمكنك مقارنة دفعات التصدير لطباعة الملفات المتغيّرة، واستخراج قيم الحقول المحفوظة، والتحقّق من ملفات PDF المستلمة أو نص رمز QR بالرجوع إلى بيانات الحيازة المدعومة، ودمج بيانات حيازة عدّة دفعات. تُعالَج الملفات على جهازك سواء استخدمت واجهة المتصفح أو الطرفية.
 
-يشرح هذا الدليل الشفرة المصدرية المحلية للإصدار v3.7.0. [افتح النسخة التجريبية المستضافة على GitHub Pages](https://otiapois.github.io/arabiform/)
-
-تتوفّر الصفحات التالية في النسخ التي تتضمّن الإصدار v3.6.0.
+يشرح هذا الدليل الإصدار v3.8.0 من الشفرة المصدرية. تعرض النسخة التجريبية الإصدار المنشور على الموقع. [افتح النسخة التجريبية المستضافة على GitHub Pages](https://otiapois.github.io/arabiform/)
 
 | | العربية | English |
 | --- | --- | --- |
 | تعبئة النماذج على دفعات | [تعبئة نماذج PDF بالعربية](https://otiapois.github.io/arabiform/ar/pdf-mail-merge/) | [Arabic PDF Form Filler](https://otiapois.github.io/arabiform/arabic-pdf-form-filler/) |
 | فحص اتجاه النص والطباعة | [فحص النص العربي والطباعة](https://otiapois.github.io/arabiform/ar/arabic-pdf-bidi-preflight/) | [Arabic PDF BiDi Preflight](https://otiapois.github.io/arabiform/arabic-pdf-bidi-preflight/) |
 
-تبدأ [مسارات الصفحات العربية الثلاث في الإصدار v3.7.0](#بناء-الموقع-ونشره) من مسار نشر الموقع. يمكنك فتحها في نسخة محلية من الإصدار أو على GitHub Pages بعد نشر إصدار A5.
+تجد في [قسم بناء الموقع](#بناء-الموقع-ونشره) مسارات الصفحات العربية، ومنها دليل الحضور والانصراف وطلبات الإجازة.
 
 تتيح الخطة المجانية استخدام واجهة العمل محليًا. تتصدّر حزمة الدفعة لمرة واحدة (One-Time Batch Pack) الخيارات المدفوعة، إلى جانب Pro الاختيارية وخدمة إعداد قالب PDF عربي ثنائي اللغة حسب الطلب. روابط الدفع والتواصل وبياناته غير معيّنة في الإعدادات الافتراضية. [تفاصيل الإعدادات التجارية](docs/subsystems/commercial-and-seo.md#commercial-configuration)
 
 ### تعبئة أول ملف PDF
 
-اختر ما تريد فعله من أعلى واجهة العمل العربية أو الإنجليزية. يمكنك تعبئة نموذج من CSV أو Excel، أو إنشاء نموذج ثنائي اللغة، أو إضافة حقول إلى ملف PDF ثابت، أو تجميع عدة نماذج في حزمة، أو إعداد كشوف مفصّلة، أو إعادة طباعة الملفات المتغيّرة، أو استخراج القيم المحفوظة أو التحقّق من بيان الحيازة.
+اختر الإنجليزية أو العربية أو الصينية المبسّطة من أعلى واجهة العمل. يمكنك تغيير لغة الواجهة أثناء العمل ومتابعة استخدام ملفات المصدر التي حمّلتها. تُعرَض الواجهة العربية من اليمين إلى اليسار. يمكنك تعبئة نموذج من CSV أو Excel، أو إنشاء نموذج ثنائي اللغة، أو إضافة حقول إلى ملف PDF ثابت، أو تجميع عدة نماذج في حزمة، أو إعداد كشوف مفصّلة، أو إعادة طباعة الملفات المتغيّرة، أو استخراج القيم المحفوظة أو التحقّق من بيان الحيازة.
 
 1. **أضف ملفاتك.** اختر ملف PDF فيه حقول قابلة للتعبئة وجدول CSV أو Excel، أو افتح المثال العربي الاصطناعي لتجربة التعبئة كاملة. بجوار أدوات اختيار الملفات، يمكنك تنزيل نموذج CSV فيه أسماء عربية وهمية ومعرّف مثل `00123`.
 2. **راجع المعاينة.** طابق القيم الظاهرة في ملف PDF مع صفوف جدولك. افتح الصفوف المعلّمة بالأحمر وصحّح المشكلات الموضّحة فيها.
@@ -425,7 +428,9 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 
 ### التفقيط والنماذج الجاهزة
 
-في «تعبئة ملفات PDF»، افتح «نماذج جاهزة للشرق الأوسط وشمال أفريقيا» واختر سند قبض وصرف، أو فاتورة ضريبية، أو عرض سعر، أو شهادة خبرة وتعريف بالراتب. يفتح كل خيار نموذج AcroForm ثنائي اللغة بمقاس A4 وجدول CSV مطابقًا موسومًا بعبارة «عينة اصطناعية». في جدول الشهادة، أدخل الرقم الوظيفي ورقم الإقامة كنص للحفاظ على الأصفار في بداية المعرّف.
+في «تعبئة ملفات PDF»، افتح «نماذج جاهزة للشرق الأوسط وشمال أفريقيا». ستجد ستة نماذج بمقاس A4 بالعربية والإنجليزية، وهي سند قبض وصرف، وفاتورة ضريبية، وعرض سعر، وشهادة خبرة وتعريف بالراتب، وسجلّ الحضور والانصراف الشهري، ونموذج طلب إجازة. يفتح كل خيار نموذج AcroForm قابلًا للتعبئة وجدول CSV مطابقًا موسومًا بعبارة «عينة اصطناعية». اكتب الرقم الوظيفي ورقم الإقامة كنص للحفاظ على الأصفار البادئة.
+
+يحتوي سجلّ الحضور على خانات لوقت الحضور والانصراف والحالة لكل يوم من الشهر. يتضمّن طلب الإجازة نوعها وتواريخها وعدد أيامها وسببها. تجد رابطَي العينتين في الدليل العربي على `ar/arabic-hr-attendance-leave-pdf/`.
 
 استخدم صفحة التفقيط (`ar/tafqeet-numbers-to-arabic-words/`) لكتابة مبلغ واحد بالحروف العربية على جهازك. يفتح رابط السند أو الفاتورة دفعة اصطناعية في واجهة العمل العربية. عند تعبئة دفعة، يكتب البرنامج مبلغ كل صف بالحروف في الحقل `Tafqeet` أو `{{Tafqeet}}` استنادًا إلى عمودَي `Amount` و`Currency`. تظهر المبالغ أو العملات غير الصالحة في الفحص المسبق.
 
@@ -578,7 +583,9 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 
 استخدم زر حفظ المسودة بصيغة `.json` للاحتفاظ بتعديلات الخلايا وتغييرات التنظيف وملخّصها وإعدادات الربط والإخراج، بما فيها قواعد التحقّق وقواعد التعبئة الشرطية وربط الأعمدة المحسوبة وتنسيق النص والعلامة المائية ورمز QR وختم الاعتماد ولغة الغلاف وتخطيط أوراق ملف PDF المدمج وعمود التجميع. لاستعادة المسودة، اختر ملف PDF وجدول البيانات نفسيهما، وورقة العمل نفسها إذا كان الجدول بصيغة Excel، وملف الخط المخصّص نفسه إذا سبق أن استخدمته. ثم اضغط زر تحميل المسودة. تتحقّق الأداة من تطابق محتوى الملفات الأصلية واسم ورقة العمل حرفيًا، وتعرض تنبيهًا عند الاختلاف قبل تطبيق أي تغييرات. قد تحتوي المسودة على قيم من خلايا الجدول. تُحفظ في ملف JSON الذي تنزّله، دون نسخ إلى السحابة أو إلى مساحة تخزين المتصفح.
 
-في الواجهتين العربية والإنجليزية، يظهر الامتداد `.pdf` عند الطرف الأيمن من أسماء الملفات المختلطة مثل `00001-ليلى حسن.pdf`. وفي بطاقة ملفات المصدر بالعربية تظهر نقطة امتداد `.xlsx` على يسار الأحرف في تلميح اختيار الجدول. يتطلّب وضع التعبئة حقولًا تفاعلية مدعومة، ويرفض نماذج XFA والملفات الموقّعة أو المشفّرة. تبقى ملفاتك على جهازك أثناء المعالجة والمعاينة والتصدير. يعالج عامل محلي في المتصفح (Web Worker) دفعات من 500 صف على مجموعات تضمّ كلّ منها 25 صفًا، ويعرض تقدّم المعالجة. يوقف زرّ الإلغاء المهمة الجارية ويحرّر بيانات المعالجة المؤقتة. يحتاج المتصفح إلى ذاكرة كافية لتجميع ملف ZIP أو PDF النهائي، وتختلف الذاكرة المطلوبة بحسب القالب وحجم الملف الناتج.
+يظهر الامتداد `.pdf` عند الطرف الأيمن من أسماء الملفات المختلطة مثل `00001-ليلى حسن.pdf`. وفي بطاقة ملفات المصدر بالعربية تظهر نقطة امتداد `.xlsx` على يسار الأحرف في تلميح اختيار الجدول. يتطلّب وضع التعبئة حقولًا تفاعلية مدعومة، ويرفض نماذج XFA والملفات الموقّعة أو المشفّرة. تبقى ملفاتك على جهازك أثناء المعالجة والمعاينة والتصدير.
+
+يجري عامل محلي في المتصفح (Web Worker) الفحص المسبق ويُجمّع ملفات ZIP وPDF المعدّة للطباعة في الخلفية. يجري الفحص على مجموعات من 25 صفًا. عند التصدير، يعالج العامل ملف PDF لكل صف على حدة ويعرض عدد الصفوف المنجزة. يوقف الإلغاء العامل النشط، ويعيد الاستئناف فحص الملفات والتعديلات المحمّلة. في المتصفحات التي لا تدعم Web Worker، تجري المعالجة محليًا في واجهة المتصفح. يحتفظ البرنامج بقدر محدود من ملفات الصفوف المؤقتة أثناء المعالجة، ويحتاج الملف النهائي كاملًا إلى مساحة في ذاكرة المتصفح. وتختلف المساحة بحسب القالب وعدد الصفحات وحجم الملف الناتج.
 
 في دليلَي تعبئة PDF على `/ar/pdf-mail-merge` و`/arabic-pdf-form-filler` يمكنك التبديل بين عرض تُقصّ فيه أجزاء من الحروف وعرض يضبط موضعها بحسب حدود الحروف وعلامات التشكيل في المثال الاصطناعي `بَنِي يَمَن / سَلْمَى بِنْت يَاسِين`. تحقّق من نصّك في معاينة PDF.
 
@@ -690,7 +697,7 @@ npm run arabiform-cli -- --mode studio --template certificate-bilingual --out-di
 
 ينشئ `studio` قالبًا ثنائي اللغة قابلًا للتعبئة وجدول CSV اصطناعيًا مطابقًا. يفحص `preflight` دفعة CSV أو Excel ويكتب تقارير الفحص. ينتج `fill` أرشيفَي ZIP للملفات القابلة للتعديل والمسطّحة وملف PDF مدمجًا للطباعة. يجمع `packet` من قالبين إلى أربعة في ملف PDF مسطّح لكل شخص جاهز. يستخرج `extract` قيم الحقول المحفوظة من ملف PDF واحد إلى 200 ملف. يقارن `verify` بايتات الملف أو سجلّ رمز QR ببيان دفعة غير موقّع. يقارن `diff-template` إصدارَي قالب ويتيح ترحيل إعدادات الربط المحفوظة.
 
-شغّل `npm --silent run arabiform-cli -- --mode tafqeet --amount 299.50 --currency SAR` لكتابة مبلغ واحد بالحروف العربية. استخدم `--mode studio --starter-template receipt-voucher --out-dir ./arabiform-demo/mena-starter` لإنشاء قالب PDF وجدول CSV اصطناعي مطابق. يؤدي إدخال مبلغ غير صالح أو عملة غير مدعومة في `tafqeet` إلى رمز الخروج `2`. [أوامر إنشاء النماذج وتعبئتها](docs/subsystems/cli-automation.md#tafqeet-and-mena-starter-walkthrough)
+شغّل `npm --silent run arabiform-cli -- --mode tafqeet --amount 299.50 --currency SAR` لكتابة مبلغ واحد بالحروف العربية. يؤدي إدخال مبلغ غير صالح أو عملة غير مدعومة إلى رمز الخروج `2`. استخدم `--mode studio --starter-template attendance-sheet --out-dir ./arabiform-demo/attendance` لإنشاء سجلّ الحضور وجدول CSV اصطناعي مطابق على جهازك، أو استخدم المعرّف `leave-request` لإنشاء طلب الإجازة. [أوامر إنشاء النماذج الستة وتعبئتها](docs/subsystems/cli-automation.md#tafqeet-and-mena-starter-walkthrough)
 
 استخدم `--mode statement-pack --roster <csv-or-xlsx> --out-dir <dir>` لإعداد كشوف مفصّلة باللغتين. يعني رمز الخروج `0` أن الأداة كتبت الملفات الثلاثة. يعني `2` توقّف الحزمة دون كتابة أي ملف. ويشير `1` إلى خطأ في صيغة الأمر أو في التعامل مع الملفات. [أمر تجربة الكشوف وخياراته](docs/subsystems/cli-automation.md#statement-pack-walkthrough--تجربة-حزمة-الكشوف-المفصلة)
 
@@ -716,13 +723,13 @@ npm run arabiform-cli -- --mode studio --template certificate-bilingual --out-di
 
 ### التحقق محليًا
 
-بعد تثبيت الحزم، يمكن تنفيذ الاختبارات بالملفات الاصطناعية المرفقة دون اتصال بالإنترنت. يشغّل `npm run test:fuzz` حالات قابلة للتكرار تشمل قراءة الجداول وتعبئة النماذج واستخراج قيمها، وفحص مسارات الأرشيف والخطوط والطباعة والأختام وبصمات الملفات والطرفية، ودمج بيانات الحيازة، وتجميع بنود الكشوف وتوزيعها على الصفحات، وتحويل المبالغ إلى كلمات. يتطلّب قبول A5 اجتياز 78,600 حالة على الأقل دون استبعاد أي حالة أو انهيار الاختبار. تُفحَص القوالب الأربعة الجديدة في PyMuPDF بتكبير 4 أضعاف. افحص ملفًا تجريبيًا ببياناتك وبرنامج عرض PDF والطابعة قبل طباعة الدفعة.
+بعد تثبيت الحزم، يمكن تنفيذ الاختبارات بالملفات الاصطناعية المرفقة دون اتصال بالإنترنت. يشغّل `npm run test:fuzz` حالات قابلة للتكرار تشمل قراءة الجداول وتعبئة النماذج واستخراج قيمها، وفحص مسارات الأرشيف والخطوط والطباعة والأختام وبصمات الملفات والطرفية، ودمج بيانات الحيازة، وتجميع بنود الكشوف وتوزيعها على الصفحات، وتحويل المبالغ إلى كلمات. يتطلّب قبول A7 اجتياز 81,200 حالة على الأقل دون استبعاد أي حالة أو انهيار الاختبار. تُفحَص نماذج المنطقة الستة في PyMuPDF بتكبير 4 أضعاف. افحص ملفًا تجريبيًا ببياناتك وبرنامج عرض PDF والطابعة قبل طباعة الدفعة.
 
 استخدم [أوامر التحقق المحلية](#run-and-verify-locally) مع Node.js 24 وPython 3.13. يتطلب `npm run test:e2e` تثبيت Microsoft Edge. على Windows، احتفظ بملفات العمل والملفات المؤقتة وذاكرات التخزين المؤقت على القرص `D:`.
 
 ### بناء الموقع ونشره
 
-تُحفَظ صفحات الموقع الثابتة العشر وأصولها وخريطة الموقع وتراخيص الحزم في `dist/`. لكل صفحة رابط أساسي خاص بها. تربط صفحتا تعبئة النماذج وصفحتا فحص النص والطباعة بين النسختين العربية والإنجليزية في كل زوج، وتُستخدَم الإنجليزية للإحالة `x-default`. مسارات الصفحات العربية الجديدة بالنسبة إلى مسار نشر الموقع هي `ar/tafqeet-numbers-to-arabic-words/` و`ar/arabic-receipt-voucher-pdf/` و`ar/arabic-tax-invoice-quote-pdf/`.
+تُحفَظ صفحات الموقع الثابتة الإحدى عشرة وأصولها وخريطة الموقع وتراخيص الحزم في `dist/`. لكل صفحة رابط أساسي خاص بها. تربط صفحتا تعبئة النماذج وصفحتا فحص النص والطباعة بين النسختين العربية والإنجليزية في كل زوج، وتُستخدَم الإنجليزية للإحالة `x-default`. مسارات أدلّة الميزات العربية بالنسبة إلى مسار نشر الموقع هي `ar/tafqeet-numbers-to-arabic-words/` و`ar/arabic-receipt-voucher-pdf/` و`ar/arabic-tax-invoice-quote-pdf/` و`ar/arabic-hr-attendance-leave-pdf/`. يظهر دليل الحضور والإجازات مباشرةً في HTML دون تحميل JavaScript عند فتحه. تفتح روابطه العينات في واجهة العمل العربية، ويمكن اختيار الصينية المبسّطة من واجهة العمل.
 
 اضبط `SITE_URL` على عنوان HTTPS للموقع (البروتوكول واسم المضيف فقط)، و`VITE_BASE` على المسار الذي ستنشر فيه محتويات `dist/`. المسار الافتراضي هو `/`. ابنِ الموقع وشغّل فحص الإصدار الصارم لكلٍّ من `/` و`/arabiform/` و`/tools/arabiform/` باستخدام العنوان والمسار نفسيهما في كل بناء وفحص.
 

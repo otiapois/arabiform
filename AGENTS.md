@@ -17,7 +17,7 @@
   - Preserve text leading zeros (`00123`, `00007`) strictly as text across CSV AND `.xlsx` ingestion; warn explicitly if an Excel cell already contains scientific notation or numeric stripping!
   - Preserve every unmapped field's original `/V` value and appearance untouched (`KEEP 00109` invariance).
 - **Honest Claims Only (`P0 Landing Claim Gate`)**: No fake user counts, no fake testimonials, no fake discounts, no fake payment buttons. Mark all built-in demo PDFs/CSVs explicitly as `Synthetic Sample`.
-- **Disciplined SEO (`No Programmatic SEO Before Validation`)**: Cap static pre-rendered routes strictly to **<= 5 distinct high-intent routes** until live GSC indexing & click signals exist.
+- **Disciplined SEO (`No Programmatic SEO Before Validation`)**: Ship only the eleven explicitly approved static routes in the [A7 route list](docs/subsystems/commercial-and-seo.md#static-routes-and-metadata). Further routes require separate approval. Keep programmatic SEO gated on live GSC indexing and click signals.
 - **Protect C Drive**: Keep all dependencies, temp files, Playwright browser caches (`channel: 'msedge'` or `PLAYWRIGHT_BROWSERS_PATH=D:\cache\ms-playwright`), and git worktrees (`D:\workspace\vibe_coding\sites\.arabiform-wt\`) strictly on `D:`.
 
 ## 3. Real-Environment Verification Mandate (Dual-Engine Visual + Browser Proof)
@@ -27,4 +27,4 @@
 2. **Real Browser E2E (`npm run test:e2e`, Microsoft Edge via Playwright)**:
    - Desktop (`1440x900`) and Mobile (`390x844`).
    - Upload real `.pdf` + `.csv` AND `.xlsx` rosters -> inspect live in-browser PDF canvas preview -> inspect flagged overflow rows -> edit inline or adjust min font size to resolve -> download real `.zip` AND merged single printable `.pdf` -> unzip and validate actual downloaded PDF bytes -> assert **0 outbound network requests**, **0 console errors**, **0 horizontal overflow**, and save visual screenshots to `docs/reports/screenshots/`.
-3. **Production Build + Static SEO + CSP Check (`npm run build`)**: Verify <= 5 static HTML routes, `dist/_headers` with `connect-src 'none'`, unique titles/descriptions, JSON-LD, `sitemap.xml`, `robots.txt`, and zero `<form name=...>` leak vectors.
+3. **Production Build + Static SEO + CSP Check (`npm run build`)**: Verify the eleven [approved static HTML routes](docs/subsystems/commercial-and-seo.md#static-routes-and-metadata), `dist/_headers` with `connect-src 'none'`, unique titles/descriptions, JSON-LD, `sitemap.xml`, `robots.txt`, and zero `<form name=...>` leak vectors.
