@@ -30,8 +30,12 @@ function staticCopy<Name extends keyof typeof import('./WorkbenchStaticCopy')>(n
 }
 
 const views = {
+  ActiveFillPane: lazy(() => import('./ActiveFillPane')),
   SampleCards: staticCopy('SampleCards'),
   ScopeChecklist: staticCopy('ScopeChecklist'),
+  SiteHeaderCopy: staticCopy('SiteHeaderCopy'),
+  HeroCopy: staticCopy('HeroCopy'),
+  SiteFooterCopy: staticCopy('SiteFooterCopy'),
   QuickStart: lazy(() => import('./GuidedStart').then(({ QuickStart }) => ({ default: QuickStart }))),
   GuidedProgress: lazy(() => import('./GuidedStart').then(({ GuidedProgress }) => ({ default: GuidedProgress }))),
   ActiveExports: (props: Omit<ComponentProps<typeof ActiveExports>, DerivedExportProp>) =>
@@ -57,6 +61,7 @@ const views = {
   CoverOptions: lazy(() => import('./CoverOptions')),
   CustomFontFeedback: lazy(() => import('./CustomFontFeedback')),
   SourceError: lazy(() => import('./SourceError')),
+  CalculatorPrefillCue: lazy(() => import('./SourceError').then(({ CalculatorPrefillCue }) => ({ default: CalculatorPrefillCue }))),
   ReviewAndDispatchOptions: lazy(() => import('./ReviewAndDispatchOptions')),
   PresetFeedback: lazy(() => import('./MappingRows').then(({ PresetFeedback }) => ({ default: PresetFeedback }))),
   CapacityDisclosure: lazy(() => import('./CapacityDisclosure').then(({ CapacityDisclosure }) => ({ default: CapacityDisclosure }))),

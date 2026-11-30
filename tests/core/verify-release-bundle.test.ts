@@ -30,6 +30,7 @@ function withBundle(site: string | undefined, check: (dist: string, verify: (arg
       'src/web/bidi-preflight-route.ts', 'src/web/pages/BidiPreflightLandingShell.tsx', 'package.json', 'tsconfig.json',
       'src/web/commercial-config.ts', 'src/web/components/CompetitorProofCard.tsx', 'src/web/components/PricingComparisonSlot.tsx',
       'src/web/prerender-content.ts', 'src/web/labels.ts', 'src/web/IdleWorkbenchCopy.tsx', 'src/web/QueuePanel.tsx', 'src/web/ExportPanel.tsx',
+      'src/web/FillWorkbenchPane.tsx', 'src/web/FilePicker.tsx', 'src/web/DeferredFillView.tsx',
       'src/web/GuidedStart.tsx', 'src/web/WorkbenchStaticCopy.tsx', 'src/web/workbench-defaults.ts',
       'src/web/mena-routes.ts', 'src/web/components/StarterGallerySlot.tsx',
       'src/web/pages/MenaDocLandingShell.tsx', 'src/web/pages/TafqeetLandingShell.tsx', 'src/web/pages/HrLandingShell.tsx',
@@ -56,7 +57,7 @@ function withBundle(site: string | undefined, check: (dist: string, verify: (arg
     for (const name of ['calculator', 'saudi-eosb-engine', 'hijri-date-engine', 'saudi-nitaqat-engine']) {
       writeFileSync(join(dist, 'assets', name + '-test.js'), '// synthetic ' + name);
     }
-    writeFileSync(join(dist, '.vite/manifest.json'), JSON.stringify({
+    const manifest = {
       'index.html': { file: 'assets/index-test.js', isEntry: true },
       'src/web/tafqeet-entry.ts': { file: 'assets/tafqeet-test.js', isEntry: true },
       'src/core/tafqeet/engine.ts': { file: 'assets/tafqeet-engine-test.js', isEntry: true },
@@ -64,7 +65,11 @@ function withBundle(site: string | undefined, check: (dist: string, verify: (arg
       'src/core/calculators/saudi-eosb.ts': { file: 'assets/saudi-eosb-engine-test.js', isEntry: true },
       'src/core/calculators/hijri-converter.ts': { file: 'assets/hijri-date-engine-test.js', isEntry: true },
       'src/core/calculators/saudi-nitaqat.ts': { file: 'assets/saudi-nitaqat-engine-test.js', isEntry: true },
-    }));
+    };
+    writeFileSync(join(dist, '.vite/manifest.json'), JSON.stringify(manifest));
+    writeFileSync(join(dist, '.vite/chunk-sources.json'), JSON.stringify(
+      Object.fromEntries(Object.values(manifest).map(({ file }) => [file, []])),
+    ));
     const prerender = run('scripts/prerender.mjs', [], site);
     expect(prerender.status, prerender.stderr).toBe(0);
     check(dist, (args, origin) => run('scripts/verify-release-bundle.mjs', args, origin));
@@ -103,25 +108,25 @@ it('accepts the default local build and rejects an extra HTML page', () => {
 it('enforces the raw and gzip entry limits independently', () => {
   withBundle(undefined, (dist, verify) => {
     const entry = join(dist, 'assets/index-test.js');
-    writeFileSync(entry, ' '.repeat(247_999));
-    const belowRawLimit = verify();
-    expect(belowRawLimit.status, belowRawLimit.stderr).toBe(0);
-    writeFileSync(entry, ' '.repeat(248_000));
+    writeFileSync(entry, ' '.repeat(237_000));
     const atRawLimit = verify();
-    expect(atRawLimit.status).toBe(1);
-    expect(atRawLimit.stderr).toContain('entry JS exceeds its budget: 248000 raw');
+    expect(atRawLimit.status, atRawLimit.stderr).toBe(0);
+    writeFileSync(entry, ' '.repeat(237_001));
+    const aboveRawLimit = verify();
+    expect(aboveRawLimit.status).toBe(1);
+    expect(aboveRawLimit.stderr).toContain('entry JS exceeds its budget: 237001 raw');
 
-    const lowCompressibility = createHash('shake256', { outputLength: 78_000 }).update('release budget fixture').digest();
+    const lowCompressibility = createHash('shake256', { outputLength: 74_000 }).update('release budget fixture').digest();
     const gzipOverhead = gzipSync(lowCompressibility).length - lowCompressibility.length;
-    const rawAtGzipLimit = 78_000 - gzipOverhead;
-    writeFileSync(entry, lowCompressibility.subarray(0, rawAtGzipLimit - 1));
-    const belowGzipLimit = verify();
-    expect(belowGzipLimit.status, belowGzipLimit.stderr).toBe(0);
-    expect(belowGzipLimit.stdout).toContain(' / 77999 gzip bytes');
+    const rawAtGzipLimit = 74_000 - gzipOverhead;
     writeFileSync(entry, lowCompressibility.subarray(0, rawAtGzipLimit));
     const atGzipLimit = verify();
-    expect(atGzipLimit.status).toBe(1);
-    expect(atGzipLimit.stderr).toContain('entry JS exceeds its budget: ' + rawAtGzipLimit + ' raw / 78000 gzip bytes');
+    expect(atGzipLimit.status, atGzipLimit.stderr).toBe(0);
+    expect(atGzipLimit.stdout).toContain(' / 74000 gzip bytes');
+    writeFileSync(entry, lowCompressibility.subarray(0, rawAtGzipLimit + 1));
+    const aboveGzipLimit = verify();
+    expect(aboveGzipLimit.status).toBe(1);
+    expect(aboveGzipLimit.stderr).toContain('entry JS exceeds its budget: ' + (rawAtGzipLimit + 1) + ' raw / 74001 gzip bytes');
   });
 }, 30_000);
 
@@ -139,16 +144,62 @@ it('charges each transitive static and preloaded chunk once and defers dynamic c
       later: { file: 'assets/later.js', isDynamicEntry: true },
     };
     writeFileSync(join(dist, '.vite/manifest.json'), JSON.stringify(manifest));
+    const auditPath = join(dist, '.vite/chunk-sources.json');
+    const sources = JSON.parse(readFileSync(auditPath, 'utf8'));
+    writeFileSync(auditPath, JSON.stringify({
+      ...sources,
+      'assets/shared.js': [], 'assets/preloaded.js': [], 'assets/transitive.js': [], 'assets/later.js': [],
+    }));
     const entry = readFileSync(join(dist, 'assets/index-test.js'));
     writeFileSync(join(dist, 'assets/shared.js'), ' '.repeat(100_000));
     writeFileSync(join(dist, 'assets/preloaded.js'), ' '.repeat(50_000));
-    writeFileSync(join(dist, 'assets/transitive.js'), ' '.repeat(247_999 - 150_000 - entry.length));
-    writeFileSync(join(dist, 'assets/later.js'), ' '.repeat(248_001));
+    writeFileSync(join(dist, 'assets/transitive.js'), ' '.repeat(237_000 - 150_000 - entry.length));
+    writeFileSync(join(dist, 'assets/later.js'), ' '.repeat(237_002));
     const below = verify();
     expect(below.status, below.stderr).toBe(0);
-    expect(below.stdout).toContain('247999 raw');
-    writeFileSync(join(dist, 'assets/transitive.js'), ' '.repeat(248_000 - 150_000 - entry.length));
-    expect(verify().stderr).toContain('/ entry JS exceeds its budget: 248000 raw');
+    expect(below.stdout).toContain('237000 raw');
+    writeFileSync(join(dist, 'assets/transitive.js'), ' '.repeat(237_001 - 150_000 - entry.length));
+    expect(verify().stderr).toContain('/ entry JS exceeds its budget: 237001 raw');
+  });
+}, 30_000);
+
+it('rejects deferred entry modules by chunk file and coalesced source', () => {
+  withBundle(undefined, (dist, verify) => {
+    const auditPath = join(dist, '.vite/chunk-sources.json');
+    const sources = JSON.parse(readFileSync(auditPath, 'utf8'));
+    const entry = 'assets/index-test.js';
+    writeFileSync(auditPath, JSON.stringify({ ...sources, [entry]: ['src/web/ActiveModesHost.tsx'] }));
+    expect(verify().stderr).toContain('a deferred workbench module: ' + entry + ' (src/web/ActiveModesHost.tsx)');
+
+    const lazyFile = 'assets/GuidedStart-abcdefgh.js';
+    writeFileSync(auditPath, JSON.stringify({ ...sources, [lazyFile]: [] }));
+    const manifestPath = join(dist, '.vite/manifest.json');
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    manifest['index.html'].imports = ['guided'];
+    manifest.guided = { file: lazyFile };
+    writeFileSync(manifestPath, JSON.stringify(manifest));
+    writeFileSync(join(dist, lazyFile), '// forbidden startup module');
+    expect(verify().stderr).toContain('a deferred workbench module: ' + lazyFile);
+  });
+}, 30_000);
+
+it('enforces the Nitaqat standalone entry budget separately', () => {
+  withBundle(undefined, (dist, verify) => {
+    const calculator = join(dist, 'assets/calculator-test.js');
+    writeFileSync(calculator, ' '.repeat(12_000));
+    const boundary = verify();
+    expect(boundary.status, boundary.stderr).toBe(0);
+    writeFileSync(calculator, ' '.repeat(12_001));
+    expect(verify().stderr).toContain('standalone entry JS exceeds 12000 raw bytes: 12001');
+    writeFileSync(calculator, '');
+    const shell = join(dist, 'ar/saudi-nitaqat-calculator/index.html');
+    const markup = readFileSync(shell, 'utf8');
+    const pad = 12_000 - Buffer.byteLength(markup) - '<!---->'.length;
+    writeFileSync(shell, markup + '<!--' + 'x'.repeat(pad) + '-->');
+    const shellAtBoundary = verify();
+    expect(shellAtBoundary.status, shellAtBoundary.stderr).toBe(0);
+    writeFileSync(shell, markup + '<!--' + 'x'.repeat(pad + 1) + '-->');
+    expect(verify().stderr).toContain('standalone HTML exceeds 12000 raw bytes: 12001');
   });
 }, 30_000);
 

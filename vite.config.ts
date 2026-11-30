@@ -53,9 +53,27 @@ function bundledAssets(): Plugin {
   };
 }
 
+function chunkSources(): Plugin {
+  const root = fileURLToPath(new URL('./', import.meta.url)).replaceAll('\\', '/');
+  return {
+    name: 'arabiform-chunk-sources',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      // Vite's manifest identifies chunks, but omits sources merged into an entry.
+      const sources = Object.fromEntries(Object.values(bundle).flatMap((output) => output.type !== 'chunk' ? [] : [[
+        output.fileName,
+        Object.keys(output.modules).flatMap((id) => id.startsWith(root + 'src/')
+          ? [id.slice(root.length)]
+          : id === '\0virtual:arabiform/fonts' ? [id.slice(1)] : []).sort(),
+      ]]));
+      this.emitFile({ type: 'asset', fileName: '.vite/chunk-sources.json', source: JSON.stringify(sources) });
+    },
+  };
+}
+
 export default defineConfig({
   base: normalizeBasePath(process.env.VITE_BASE),
-  plugins: [react(), tailwindcss(), bundledAssets()],
+  plugins: [react(), tailwindcss(), bundledAssets(), chunkSources()],
   worker: {
     format: 'es',
     rollupOptions: {

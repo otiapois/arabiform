@@ -18,7 +18,8 @@ function mountWorkbench(language: ReturnType<typeof translator>, initialPrepress
   const idlePanels = import.meta.env.DEV ? undefined : {
     queue: idle('queue'), exports: idle('exports'), preview: idle('preview'), glossary: idle('glossary'),
     quickstart: { fill: idle('quickstart'), extract: idle('quickstart-extract'), verify: idle('quickstart-verify') },
-    progress: idle('progress'), samples: idle('samples'), checklist: idle('checklist'),
+    progress: idle('progress'), samples: idle('samples'), checklist: idle('checklist'), fill: idle('fill'),
+    header: idle('header'), hero: idle('hero'), footer: idle('footer'),
   };
   createRoot(root).render(
     <App

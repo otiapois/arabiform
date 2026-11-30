@@ -117,7 +117,9 @@ function localAsset(asset, route, pattern) {
   return local
 }
 
-function entrySize(html, route, manifest, chunksByFile) {
+const deferredModule = /^(?:pdf|harfbuzz|seal-harfbuzz|shaping|fonts|qr|zh-CN|HrLandingShell|batch-render-worker|batch\.worker|mena-hr-starters|saudi-(?:eosb|nitaqat)-engine|hijri-date-engine|tafqeet-engine|ActiveOverlays|ActiveModesHost|PdfExtractor|ActiveFillPane|FillWorkbenchPane|DeferredFillView|GuidedStart|StarterGallerySlot|LocalCliCommand|WorkbenchStaticCopy)(?:[.-]|$)/i
+
+function entrySize(html, route, manifest, chunksByFile, sourcesByFile) {
   const scripts = tags(html, 'script').filter(tag => !['application/json', 'application/ld+json'].includes(tag.get('type')) || tag.has('src'))
   const links = tags(html, 'link')
   const preloads = links.filter(tag => tag.get('rel') === 'modulepreload' || (tag.get('rel') === 'preload' && tag.get('as') === 'script'))
@@ -148,7 +150,9 @@ function entrySize(html, route, manifest, chunksByFile) {
         route + ' needs a local calculator handoff without data in the URL')
     }
   } else {
-    for (const marker of ['data-idle-queue', 'data-idle-exports', 'data-idle-preview', 'data-idle-glossary']) {
+    const idlePanels = ['queue', 'exports', 'preview', 'glossary', 'quickstart', 'quickstart-extract',
+      'quickstart-verify', 'progress', 'samples', 'checklist', 'fill', 'header', 'hero', 'footer']
+    for (const marker of idlePanels.map(panel => 'data-idle-' + panel)) {
       requireCheck(tags(html, 'template').filter(tag => tag.has(marker)).length === 1, route + ' needs one ' + marker + ' template')
     }
   }
@@ -167,8 +171,12 @@ function entrySize(html, route, manifest, chunksByFile) {
     const chunk = chunksByFile.get(file)
     requireCheck(chunk, route + ' entry asset is missing from the Vite manifest: ' + file)
     const moduleName = file.slice('assets/'.length).replace(/-[\w-]{8}\.[^.]+$/, '')
-    requireCheck(!/^(?:pdf|harfbuzz|seal-harfbuzz|shaping|fonts|qr|zh-CN|HrLandingShell|batch-render-worker|batch\.worker|mena-hr-starters|saudi-(?:eosb|nitaqat)-engine|hijri-date-engine|tafqeet-engine)(?:[.-]|$)/i.test(moduleName),
-      route + ' eagerly loads a deferred workbench module: ' + file)
+    const sources = sourcesByFile[file]
+    requireCheck(Array.isArray(sources), route + ' entry asset has no source audit: ' + file)
+    const blocked = sources.find(source => source === 'virtual:arabiform/fonts'
+      || /^src\/core\/(?:pdf|shaping|qr)\//.test(source) || deferredModule.test(source.split('/').at(-1)))
+    requireCheck(!deferredModule.test(moduleName) && !blocked,
+      route + ' eagerly loads a deferred workbench module: ' + file + (blocked ? ' (' + blocked + ')' : ''))
     for (const id of chunk.imports ?? []) {
       const imported = manifest[id]?.file
       requireCheck(imported && scriptPath.test(imported), route + ' has an invalid static import: ' + id)
@@ -291,14 +299,20 @@ function verifyRelease() {
   const descriptions = new Set()
   const links = new Map()
   const manifest = JSON.parse(read('.vite/manifest.json'))
+  const sourcesByFile = JSON.parse(read('.vite/chunk-sources.json'))
   const chunksByFile = new Map(Object.values(manifest).map(chunk => [chunk.file, chunk]))
   const sizes = []
   for (const [index, route] of routes.entries()) {
-    const html = read(pages[index]).replace(/<!--[\s\S]*?-->/g, '')
+    const contents = read(pages[index])
+    if (route === nitaqatRoute) {
+      const rawShell = Buffer.byteLength(contents)
+      requireCheck(rawShell <= 12_000, route + ' standalone HTML exceeds 12000 raw bytes: ' + rawShell)
+    }
+    const html = contents.replace(/<!--[\s\S]*?-->/g, '')
     checkRoute(html, route, site, titles, descriptions)
     if (base !== '/') checkMountedHtml(html, route, policy)
     links.set(mountedPath(route), checkInternalLinks(html, route))
-    sizes.push({ route, ...entrySize(html, route, manifest, chunksByFile) })
+    sizes.push({ route, ...entrySize(html, route, manifest, chunksByFile, sourcesByFile) })
   }
   const homeLinks = links.get(base)
   const twoClicks = new Set([...homeLinks, ...homeLinks.flatMap(href => links.get(href) ?? [])])
@@ -316,7 +330,8 @@ function verifyRelease() {
     'robots.txt must allow the build mount and point to the canonical sitemap')
   checkLicensesAndCi()
   for (const { route, raw, gzip } of sizes) {
-    requireCheck(raw < 248_000 && gzip < 78_000, route + ' entry JS exceeds its budget: ' + raw + ' raw / ' + gzip + ' gzip bytes')
+    requireCheck(raw <= 237_000 && gzip <= 74_000, route + ' entry JS exceeds its budget: ' + raw + ' raw / ' + gzip + ' gzip bytes')
+    if (route === nitaqatRoute) requireCheck(raw <= 12_000, route + ' standalone entry JS exceeds 12000 raw bytes: ' + raw)
   }
   console.log('Verified fifteen routes, sitemap, response headers, notices and CI for ' + site.origin + (strict ? ' (strict origin)' : ''))
   const entryFree = sizes.filter(({ gzip }) => gzip === 0).map(({ route }) => mountedPath(route))
