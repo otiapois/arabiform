@@ -7,7 +7,10 @@ import { runnerImport } from 'vite'
 import { normalizeBasePath } from '../src/core/ux/base-path.mjs'
 
 const project = fileURLToPath(new URL('../', import.meta.url))
-const { module: { BidiPreflightLandingShell, bidiPreflightLandings, commercialConfig, CompetitorProofCard, ExportPanelContent, PricingComparisonSlot, QueuePanelContent, translator } } =
+const { module: {
+  BidiPreflightLandingShell, bidiPreflightLandings, MenaDocLandingShell, menaLandings, TafqeetLandingShell,
+  commercialConfig, CompetitorProofCard, ExportPanelContent, PricingComparisonSlot, QueuePanelContent, translator,
+} } =
   await runnerImport('/src/web/prerender-content.ts', { root: project })
 const base = normalizeBasePath(process.env.VITE_BASE)
 const mountedPath = (path) => base === '/' || path === '/' ? base + path.slice(1) : base + path.slice(1) + '/'
@@ -84,9 +87,23 @@ const routes = [
       ['/', 'واجهة العمل بالإنجليزية'],
       ['/privacy-and-proof', 'دليل الخصوصية والنماذج المدعومة بالإنجليزية'],
       [bidiPreflightLandings.ar.path, 'افحص اتجاه النص العربي وهوامش الطباعة'],
+      [menaLandings.tafqeet.path, 'تفقيط الأرقام بالريال السعودي وعملات أخرى'],
+      [menaLandings.receipt.path, 'نماذج سند قبض وسند صرف PDF'],
+      [menaLandings.invoice.path, 'نماذج فاتورة ضريبية وعرض سعر PDF'],
     ],
   },
-  ...Object.values(bidiPreflightLandings).map(landing => ({ ...landing, entryFree: true })),
+  ...Object.values(bidiPreflightLandings).map(landing => ({
+    ...landing,
+    render: () => renderToStaticMarkup(createElement(BidiPreflightLandingShell, { locale: landing.lang, href: mountedPath })),
+  })),
+  ...Object.entries(menaLandings).map(([kind, landing]) => ({
+    ...landing,
+    lang: 'ar',
+    script: kind === 'tafqeet' ? 'src/web/tafqeet-entry.ts' : undefined,
+    render: () => renderToStaticMarkup(kind === 'tafqeet'
+      ? createElement(TafqeetLandingShell, { href: mountedPath, engineUrl: entryAsset('src/core/tafqeet/engine.ts') })
+      : createElement(MenaDocLandingShell, { kind, href: mountedPath })),
+  })),
   {
     path: '/preserve-leading-zeros-pdf',
     title: 'Preserve Leading Zeros in PDF IDs | ArabiForm',
@@ -137,6 +154,14 @@ if (!['https:', 'http:'].includes(site.protocol) || site.href !== `${site.origin
 }
 
 const template = await readFile(join(dist, 'index.html'), 'utf8')
+const manifest = JSON.parse(await readFile(join(dist, '.vite/manifest.json'), 'utf8'))
+function entryAsset(id) {
+  const entry = manifest[id]
+  if (!entry?.isEntry || !/^assets\/[\w.-]+\.m?js$/.test(entry.file)) {
+    throw new Error('Missing local Vite entry: ' + id)
+  }
+  return base + entry.file
+}
 const metaMarker = '<!-- ARABIFORM_META -->'
 const contentMarker = '<!-- ARABIFORM_CONTENT -->'
 const defaultLanguage = '<html lang="en" dir="ltr">'
@@ -231,7 +256,7 @@ function workbenchContent(route, lang) {
 </section>`
 }
 
-// The two semantic landing shells use plain links into the workbench, local CSS only, and zero client entry JS.
+// Landing HTML uses plain workbench links and only Tafqeet has a client entry.
 const staticTemplate = template
   .replace(/<script\b[^>]*\btype="module"[^>]*>[\s\S]*?<\/script>/gi, '')
   .replace(/<link\b[^>]*\brel="(?:modulepreload|preload)"[^>]*>/gi, '')
@@ -265,14 +290,15 @@ async function writeRoute(route) {
     }),
   ].join('\n    ')
 
-  const content = route.entryFree
-    ? renderToStaticMarkup(createElement(BidiPreflightLandingShell, { locale: lang, href: mountedPath }))
-    : workbenchContent(route, lang)
-  const html = (route.entryFree ? staticTemplate : template)
+  const content = route.render ? route.render() : workbenchContent(route, lang)
+  const html = (route.render ? staticTemplate : template)
     .replace(defaultLanguage, `<html lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}">`)
     .replace(titleTag, () => `<title>${escapeHtml(route.title)}</title>`)
     .replace(metaMarker, () => metadata)
     .replace(contentMarker, () => content)
+    .replace('</body>', () => route.script
+      ? `<script type="module" src="${entryAsset(route.script)}"></script>\n  </body>`
+      : '</body>')
   const directory = join(dist, route.path.slice(1))
   await mkdir(directory, { recursive: true })
   await writeFile(join(directory, 'index.html'), html)

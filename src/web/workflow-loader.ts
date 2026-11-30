@@ -1,5 +1,5 @@
-import { decodeBase64 } from './bundled-assets';
-import { rosterViews } from './roster-source';
+import { decodeBase64, loadFonts } from './bundled-assets';
+import { loadRosterSource, rosterViews } from './roster-source';
 import type { ConditionalFieldRule } from '../core/rules/conditional-fields';
 import type { FillSample } from './useWorkbench';
 import type { SampleWorkflow } from './workbench-defaults';
@@ -7,6 +7,7 @@ import { inspectFillTemplate, type FillTemplate } from './fill-template-source';
 import type { restorePresetSettings } from './presets';
 import type { RosterSource } from './roster-source';
 import type { LookupAttachment } from './lookup-source';
+import { isMenaStarter } from './mena-routes';
 
 // The sample-* chunks contain individual fixture bytes; this module only selects one of them.
 const samples = {
@@ -43,6 +44,21 @@ export async function loadSampleWorkflow(workflow: FillSample, openedAt: Date, l
   if (workflow === 'payroll') {
     const { loadPayrollDemo } = await import('./payroll-demo');
     return loadPayrollDemo(openedAt, locale);
+  }
+  if (isMenaStarter(workflow)) {
+    const [{ generateMenaStarterTemplate }, fonts] = await Promise.all([
+      import('../core/templates/mena-starters'), loadFonts(),
+    ]);
+    const { pdfBytes, csv, filename, csvFilename } = await generateMenaStarterTemplate(workflow, fonts);
+    const [template, roster] = await Promise.all([
+      inspectFillTemplate(filename, pdfBytes),
+      loadRosterSource(new File([csv], csvFilename, { type: 'text/csv' }), openedAt),
+    ]);
+    return {
+      template,
+      roster,
+      notice: locale === 'ar' ? 'عينة اصطناعية بأسماء وأرقام خيالية.' : 'Synthetic sample with fictional names and numbers.',
+    };
   }
   const conditional = workflow === 'conditional';
   const sample = samples[conditional ? 'clinic' : workflow];

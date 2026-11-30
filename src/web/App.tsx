@@ -6,26 +6,22 @@ import { GuidedProgress, QuickStart, SourceHelp } from './GuidedStart';
 import type { translator } from './labels';
 import type { PrepressAudit } from '../core/prepress/inspector';
 import type { CommercialOfferId } from './commercial-config';
+import type { MenaStarterId } from '../core/templates/mena-starters';
 import type { FlatSource, MigratedTemplate } from './fill-template-source';
 import type { useWorkbench } from './useWorkbench';
 import { DEFAULT_FILENAME, sampleWorkflows } from './workbench-defaults';
 import type { DesignSession, UtilityMode } from './UtilityModes';
 
-const ActiveExports = lazy(() => import('./ActiveExports'));
 const ExportPanelContent = lazy(() => import('./ExportPanel'));
-const ActiveGuidedProgress = lazy(() => import('./ActiveGuidedProgress'));
-const ArchivePathStudio = lazy(() => import('./ArchivePathStudio'));
 const DeferredFillView = lazy(() => import('./DeferredFillView'));
 const LocalCliCommand = lazy(() => import('./LocalCliCommand'));
 const LookupJoinDrawer = lazy(() => import('./LookupJoinDrawer'));
-const PdfExtractor = lazy(() => import('./PdfExtractor'));
-const PrepressCheck = lazy(() => import('./PrepressCheck'));
 const PricingActionModal = lazy(() => import('./components/PricingActionModal'));
 const QueuePanelContent = lazy(() => import('./QueuePanel'));
 const ShortcutsDialog = lazy(() => import('./ShortcutsDialog'));
+const StarterGallerySlot = lazy(() => import('./components/StarterGallerySlot'));
 const UtilityModes = lazy(() => import('./UtilityModes'));
 const WorkbenchRuntime = lazy(() => import('./WorkbenchRuntime'));
-const WorkbenchSettings = lazy(() => import('./WorkbenchSettings'));
 
 type Desk = ReturnType<typeof useWorkbench>;
 type Mode = 'fill' | 'extract' | UtilityMode;
@@ -39,15 +35,17 @@ type AppProps = {
   summary?: string;
   details?: { __html: string };
   initialPrepressDemo?: boolean;
+  initialStarter?: MenaStarterId;
   idlePanels?: { queue: string; exports: string };
 };
 
-export function App({ language, heading, summary, details, initialPrepressDemo = false, idlePanels }: AppProps) {
+export function App({ language, heading, summary, details, initialPrepressDemo = false, initialStarter, idlePanels }: AppProps) {
   const { arabic, labels } = language;
   const [desk, setDesk] = useState<Desk>();
-  const [started, setStarted] = useState(initialPrepressDemo);
+  const [started, setStarted] = useState(initialPrepressDemo || Boolean(initialStarter));
+  const [starterOpen, setStarterOpen] = useState(false);
   const [coldPattern, setColdPattern] = useState(DEFAULT_FILENAME);
-  const pending = useRef<((current: Desk) => void)[]>([]);
+  const pending = useRef<((current: Desk) => void)[]>(initialStarter ? [(current) => void current.loadSample(initialStarter)] : []);
   const publishDesk = useCallback((current: Desk) => {
     setDesk(current);
     for (const action of pending.current.splice(0)) action(current);
@@ -207,7 +205,7 @@ export function App({ language, heading, summary, details, initialPrepressDemo =
           </div>
         </section>
         {prepressOpen !== undefined && <Suspense>
-          <PrepressCheck {...(initialPrepressDemo && { initialDemo: true })}
+          <DeferredFillView view="PrepressCheck" {...(initialPrepressDemo && { initialDemo: true })}
             desk={desk} language={language} open={prepressOpen} publish={setPrepressAudit}
             onClose={() => { setPrepressOpen(false); document.getElementById('check-before-export')?.focus(); }} />
         </Suspense>}
@@ -216,7 +214,8 @@ export function App({ language, heading, summary, details, initialPrepressDemo =
           <QuickStart language={language} mode={mode} open={openGoal} />
           <div className="workbench" hidden={!fillMode}>
             {desk && (desk.template || desk.roster) ? <Suspense fallback={idleProgress}>
-              <ActiveGuidedProgress desk={desk} language={language} emptySubset={emptySubset} zipEligible={zipEligible} pdfEligible={pdfEligible} />
+              <DeferredFillView view="ActiveGuidedProgress" desk={desk} language={language}
+                emptySubset={emptySubset} zipEligible={zipEligible} pdfEligible={pdfEligible} />
             </Suspense> : idleProgress}
             <div className="workbench-grid">
               <section className="panel source-panel" aria-labelledby="files-heading">
@@ -353,7 +352,7 @@ export function App({ language, heading, summary, details, initialPrepressDemo =
                       <summary>{labels.shell.printOptions}</summary>
                       {showSettings && desk && <div className="settings-fields">
                         <Suspense fallback={loadingStatus}>
-                          <WorkbenchSettings desk={desk} language={language} />
+                          <DeferredFillView view="WorkbenchSettings" desk={desk} language={language} />
                         </Suspense>
                       </div>}
                     </details>
@@ -396,7 +395,7 @@ export function App({ language, heading, summary, details, initialPrepressDemo =
                     <details className="print-options" data-testid="archive-path-studio" onToggle={startOnToggle(setArchiveOpen)}>
                       <summary>{labels.shell.archive}</summary>
                       {archiveOpen && <Suspense fallback={loadingStatus}>
-                        {desk ? <ArchivePathStudio desk={desk} arabic={arabic} /> : loadingStatus}
+                        {desk ? <DeferredFillView view="ArchivePathStudio" desk={desk} arabic={arabic} /> : loadingStatus}
                       </Suspense>}
                     </details>
                   </div>
@@ -418,6 +417,13 @@ export function App({ language, heading, summary, details, initialPrepressDemo =
                   </button>
                 ))}
               </div>
+              <details onToggle={event => setStarterOpen(event.currentTarget.open)}>
+                <summary>{arabic ? 'نماذج جاهزة للشرق الأوسط وشمال أفريقيا' : 'MENA starter templates'}</summary>
+                {starterOpen && <Suspense fallback={loadingStatus}>
+                  <StarterGallerySlot arabic={arabic} active={desk?.sample?.workflow} busy={desk?.busy.pdf || desk?.busy.roster}
+                    onSelect={id => withDesk(current => void current.loadSample(id))} />
+                </Suspense>}
+              </details>
             </section>
 
             {desk && desk.rows.length > 0 && (
@@ -435,7 +441,7 @@ export function App({ language, heading, summary, details, initialPrepressDemo =
               idlePanels && !hasExportState
                 ? { dangerouslySetInnerHTML: { __html: idlePanels.exports } }
                 : { children: <Suspense>{desk && hasExportState
-                  ? <ActiveExports desk={desk} language={language} subset={subset} emptySubset={emptySubset}
+                  ? <DeferredFillView view="ActiveExports" desk={desk} language={language} subset={subset} emptySubset={emptySubset}
                     exportCount={exportCount} zipEligible={zipEligible} pdfEligible={pdfEligible} />
                   : <ExportPanelContent language={language} />}
                 </Suspense> }
@@ -448,7 +454,7 @@ export function App({ language, heading, summary, details, initialPrepressDemo =
 
           <div id="active-mode" tabIndex={-1}>
             {extractOpened && <div hidden={mode !== 'extract'}>
-              <Suspense fallback={loadingStatus}><PdfExtractor arabic={arabic} /></Suspense>
+              <Suspense fallback={loadingStatus}><DeferredFillView view="PdfExtractor" arabic={arabic} /></Suspense>
             </div>}
             {opened && <Suspense fallback={utilityMode && loadingStatus}>
               <UtilityModes mode={utilityMode} opened={opened} design={design} language={language} onUseInFill={useTemplateInFill} />
