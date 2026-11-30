@@ -1,5 +1,6 @@
 import type { deriveGuidedStepState } from '../core/ux/guided-flow';
 import type { translator } from './labels';
+import { saveDownload } from './resources';
 
 const terms = ['AcroForm', 'DeviceGray', '4-Up Cut-and-Stack', 'Lookup Table', 'Custody SHA-256'];
 
@@ -64,12 +65,8 @@ export function SourceHelp({ language }: { language: Language }) {
   return <>
     <div className="source-tools">
       <button type="button" className="text-button" data-testid="quick-starter-csv"
-        onClick={async () => {
-          const [{ generateQuickStarterCsv }, { saveDownload }] = await Promise.all([
-            import('../core/ux/quick-starter'), import('./resources'),
-          ]);
-          saveDownload(generateQuickStarterCsv(), 'arabiform-synthetic-starter.csv', 'text/csv;charset=utf-8');
-        }}>
+        onClick={() => void import('../core/ux/quick-starter').then(({ generateQuickStarterCsv }) =>
+          saveDownload(generateQuickStarterCsv(), 'arabiform-synthetic-starter.csv', 'text/csv;charset=utf-8'))}>
         {before}<bdi dir="ltr">CSV</bdi>{after}
       </button>
       <a href="#preview">{copy.review}</a>
