@@ -72,10 +72,15 @@ Worker A 在实现前记录了下列四项失败。M2 独立验收复跑了对�
 
 ### 像素校验入口兼容两类源文件清单（2026-11-26）
 
-- **规则**　更改哈希快照检查时，用核心生成清单与真实浏览器下载清单分别复跑。对按 SHA-256 命名的快照验证文件名与字节，调用方可继续指定独立的源文件名。
+- **规则**　修改共享像素校验器时，同时复跑默认完整清单和真实浏览器下载的局部清单。按 SHA-256 命名的快照需验证文件名与字节，调用方可继续指定独立的源文件名。完整模板目录的数量与身份约束，按调用入口及清单声明验证。
 - **原因**　M2 核心像素套件已通过，原有浏览器清单使用 `before.pdf`，新加的强制命名断言却让两种视口的 CSV/XLSX 下载验收全部报错。
 - **证据**　独立 QA 在集成版本 `b420ac8` 收到 `source snapshot hash changed: before.pdf`。提交 `9722b07` 修正共享校验器后，同一套原有浏览器断言通过。[校验入口](scripts/verify-pdf-pixels.py) · [浏览器清单](tests/e2e/downloads.ts)
-- **Seen: 1**（四个失败场景对应同一原因，2026-11-26）
+- A7 首轮冻结版检查所有清单时都要求六套 MENA 模板。M11 的下载清单含 2 个像素案例，M16 的清单含 3 个，均在桌面失败。修正后默认完整套件验证 114 个案例和六个互异模板，两项局部检查在桌面、手机均通过。[两份原始清单与报错](test-results/a7-evidence/qa-main/b2f420e2d0ae/edge-interruption.json) · [重跑记录](docs/reports/A7-Infra-verification.md)
+- **Seen: 2**（M2、A7 各计一次）
+
+### 用已加载字体的模板核对 Worker 与回退导出的字节（A7-Infra）
+
+生成 HR 模板时，主线程已把它使用的 Noto 字体加入缓存。Worker 收到克隆的字体字节后从空缓存开始。原缓存只区分字体族，同一份输入在两端写出了不同的 PDF 字体名称，最终 ZIP、合并 PDF 的 SHA-256 均不同。修正后按字体族和请求的 PDF 字体名称缓存。以后变更此处时，从模板生成入口取得实际样本，在两种执行环境分别导出并逐字节比较成品。A7 的两个 HR 样本在三个挂载都通过。**Seen: 1**。[修正前](test-results/a7-evidence/worker-core/hr-font-cache-before.log) · [修正后](test-results/a7-evidence/worker-core/hr-font-cache-after.log) · [原生 Edge 下载](test-results/a7-evidence/qa-main/17c058a7e94d/parity-default-proof/)
 
 ### M3 浏览器文件名与 PDF 外观（2026-11-27）
 
