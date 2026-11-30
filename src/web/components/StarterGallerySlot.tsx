@@ -10,21 +10,24 @@ export const starterCopy = {
   'leave-request': { en: 'Leave request form', ar: 'نموذج طلب إجازة' },
 } satisfies Record<MenaStarterId, { en: string; ar: string }>;
 
-const starterMeta: Partial<Record<MenaStarterId, {
+const starterMeta: Record<MenaStarterId, {
   code: string;
   titleAr: string;
   titleEn: string;
   descEn: string;
   descAr: string;
-  chips: readonly { label: string; amber?: boolean; ltr?: boolean }[];
+  descZh: string;
+  chips: readonly { label: string; labelAr?: string; labelZh?: string; amber?: boolean; ltr?: boolean }[];
   iconPath: string;
-}>> = {
+  previewKind?: 'calendar' | 'leave';
+}> = {
   'receipt-voucher': {
     code: 'RC-001',
     titleAr: 'سند قبض أو صرف',
     titleEn: 'Cash Receipt Voucher',
     descEn: 'Bilingual A4 receipt/payment voucher with automatic Arabic amount-in-words.',
     descAr: 'سند قبض أو صرف A4 ثنائي اللغة مع تفقيط تلقائي للمبلغ بالريال أو الدينار.',
+    descZh: '双语 A4 收付款凭单，自动生成阿拉伯语大写金额并支持海湾多币种。',
     chips: [{ label: '{{Tafqeet}}', ltr: true }, { label: 'SAR · KWD', ltr: true }],
     iconPath: 'M5 4h14v16H5zM8 8h8M8 12h5M8 16h8',
   },
@@ -34,9 +37,10 @@ const starterMeta: Partial<Record<MenaStarterId, {
     titleEn: 'Tax Invoice Template',
     descEn: 'Bilingual 15% sample VAT layout with auto-recalculated totals & Tafqeet.',
     descAr: 'نموذج فاتورة ثنائية اللغة بحساب ضريبة 15% وتفقيط تلقائي للإجمالي.',
+    descZh: '双语 15% 税额排版模板，自动重算含税总额及阿拉伯语大写金额。',
     chips: [
       { label: '{{Tafqeet}}', ltr: true },
-      { label: 'Non-ZATCA Phase 2', amber: true },
+      { label: 'Non-ZATCA Phase 2', labelAr: 'قالب فقط · ليس ZATCA م2', labelZh: '仅排版 · 非 ZATCA 二期', amber: true },
     ],
     iconPath: 'M6 3h12v18l-3-2-3 2-3-2-3 2V3zM9 8h6M9 12h6M9 15h4',
   },
@@ -46,6 +50,7 @@ const starterMeta: Partial<Record<MenaStarterId, {
     titleEn: 'Bilingual Quotation',
     descEn: 'Client-ready Arabic/English price proposal supporting 2- and 3-decimal GCC currencies.',
     descAr: 'عرض سعر احترافي بالعربية والإنجليزية يدعم عملات الخليج بمنزلتين وثلاث منازل.',
+    descZh: '阿英双语客户报价单，支持 2 位及 3 位小数的海湾国家货币格式。',
     chips: [{ label: '{{Tafqeet}}', ltr: true }, { label: 'OMR · AED', ltr: true }],
     iconPath: 'M4 5h16v14H4zM8 9h8M8 13h6M14 16h2',
   },
@@ -55,8 +60,31 @@ const starterMeta: Partial<Record<MenaStarterId, {
     titleEn: 'HR Experience & Salary',
     descEn: 'Official HR letter preserving leading-zero Employee IDs & Iqama numbers.',
     descAr: 'خطاب موارد بشرية يحفظ الأصفار البادئة لرقم الموظف ورقم الإقامة بدقة.',
+    descZh: '正式双语在职与薪资证明，完整保留员工号与居留证号前导零。',
     chips: [{ label: '00123', ltr: true }, { label: '0001234567', ltr: true }],
     iconPath: 'M12 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM6 19a6 6 0 0 1 12 0M5 3h14v18H5z',
+  },
+  'attendance-sheet': {
+    code: 'ATT-31',
+    titleAr: 'سجل الحضور والانصراف الشهري',
+    titleEn: 'Employee Attendance Sheet',
+    descEn: '31-day bilingual monthly check-in/out grid preserving leading-zero IDs.',
+    descAr: 'جدول حضور وانصراف شهري لـ 31 يومًا مع حفظ الأصفار البادئة لرقم الموظف والإقامة.',
+    descZh: '31 天双语月度考勤打卡表，精准保留员工编号与居留证号前导零。',
+    chips: [{ label: '31 Days', ltr: true }, { label: '00123', ltr: true }],
+    iconPath: 'M4 6h16v14H4zM4 10h16M9 4v4M15 4v4M9 14h2M13 14h2M9 17h2',
+    previewKind: 'calendar',
+  },
+  'leave-request': {
+    code: 'LV-001',
+    titleAr: 'نموذج طلب إجازة',
+    titleEn: 'Official Leave Request',
+    descEn: 'Bilingual HR leave dates, reason & approval form with intact Iqama IDs.',
+    descAr: 'نموذج طلب إجازة ثنائي اللغة بالتواريخ والسبب والموافقة وحفظ رقم الإقامة.',
+    descZh: '双语员工请假日期、事由与审批表，完整保留居留证及工号前导零。',
+    chips: [{ label: '0001234567', ltr: true }, { label: 'A4 · HR', ltr: true }],
+    iconPath: 'M5 4h14v16H5zM8 9h8M8 13h5M13 16l2 2 4-4',
+    previewKind: 'leave',
   },
 };
 
@@ -81,18 +109,9 @@ export default function StarterGallerySlot({ language, active, busy, onSelect }:
           const meta = starterMeta[id];
           const sampleLabel = zh?.starter.open ?? (arabic ? 'حمِّل القالب + عينة اصطناعية' : 'Load Template + Synthetic Sample');
           const loadedLabel = zh?.starter.loaded ?? (arabic ? 'مُحمَّل الآن · عينة اصطناعية' : 'Loaded · Synthetic Sample');
-          if (!meta) {
-            return (
-              <li key={id}>
-                <button type="button" data-testid={'mena-starter-' + id} disabled={busy}
-                  aria-current={active === id || undefined} onClick={() => onSelect(id)}>
-                  {zh?.starter.names[id] ?? starterCopy[id][arabic ? 'ar' : 'en']} · {active === id ? loadedLabel : sampleLabel}
-                </button>
-              </li>
-            );
-          }
           const primaryTitle = zh?.starter.names[id] ?? (arabic ? meta.titleAr : meta.titleEn);
           const secondaryTitle = arabic ? meta.titleEn : meta.titleAr;
+          const description = zh ? meta.descZh : arabic ? meta.descAr : meta.descEn;
           return (
             <li key={id} className="mena-starter-card">
               <button
@@ -112,18 +131,45 @@ export default function StarterGallerySlot({ language, active, busy, onSelect }:
                     </span>
                     <span className="mena-doc-code" dir="ltr">{meta.code}</span>
                   </span>
-                  <span className="mena-doc-lines">
-                    <span className="mena-doc-line mena-doc-line-accent" />
-                    <span className="mena-doc-line" />
-                    <span className="mena-doc-line mena-doc-line-short" />
-                  </span>
+                  {meta.previewKind === 'calendar' ? (
+                    <span className="mena-doc-calendar">
+                      <span className="mena-cal-cell mena-cal-on" />
+                      <span className="mena-cal-cell mena-cal-on" />
+                      <span className="mena-cal-cell mena-cal-on" />
+                      <span className="mena-cal-cell" />
+                      <span className="mena-cal-cell mena-cal-on" />
+                      <span className="mena-cal-cell mena-cal-on" />
+                      <span className="mena-cal-cell" />
+                      <span className="mena-cal-cell mena-cal-on" />
+                      <span className="mena-cal-cell mena-cal-on" />
+                      <span className="mena-cal-cell mena-cal-on" />
+                      <span className="mena-cal-cell mena-cal-on" />
+                      <span className="mena-cal-cell" />
+                      <span className="mena-cal-cell mena-cal-on" />
+                      <span className="mena-cal-cell mena-cal-on" />
+                    </span>
+                  ) : meta.previewKind === 'leave' ? (
+                    <span className="mena-doc-lines">
+                      <span className="mena-doc-leave-bar">
+                        <span className="mena-doc-line mena-doc-line-accent" />
+                        <span className="mena-doc-stamp" />
+                      </span>
+                      <span className="mena-doc-line mena-doc-line-short" />
+                    </span>
+                  ) : (
+                    <span className="mena-doc-lines">
+                      <span className="mena-doc-line mena-doc-line-accent" />
+                      <span className="mena-doc-line" />
+                      <span className="mena-doc-line mena-doc-line-short" />
+                    </span>
+                  )}
                 </span>
                 <span className="mena-card-body">
                   <span className="mena-card-title">{primaryTitle}</span>
                   <span className="mena-card-sub">
                     <bdi lang={arabic ? 'en' : 'ar'} dir={arabic ? 'ltr' : 'rtl'}>{secondaryTitle}</bdi>
                   </span>
-                  <span className="mena-card-sub">{arabic ? meta.descAr : meta.descEn}</span>
+                  <span className="mena-card-sub">{description}</span>
                   <span className="mena-card-chips">
                     {meta.chips.map(chip => (
                       <span
@@ -133,7 +179,7 @@ export default function StarterGallerySlot({ language, active, busy, onSelect }:
                         {chip.ltr ? (
                           <bdi dir="ltr">{chip.label}</bdi>
                         ) : (
-                          arabic && chip.amber ? 'قالب فقط · ليس ZATCA م2' : chip.label
+                          zh && chip.labelZh ? chip.labelZh : arabic && chip.labelAr ? chip.labelAr : chip.label
                         )}
                       </span>
                     ))}

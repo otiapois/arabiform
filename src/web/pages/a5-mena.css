@@ -75,8 +75,8 @@
 
 .mena-starter-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: .8rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .85rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -807,5 +807,250 @@
     width: 100%;
     white-space: normal;
     text-align: center;
+  }
+}
+
+/* ==========================================================================
+   Stage A7-UI: Live EN / العربية / 简体中文 Pill Switcher, CJK Polish,
+   Calm Web Worker Batch Progress Strip & 6-Card HR Gallery Previews
+   ========================================================================== */
+
+:root[lang="zh-CN"] {
+  font-family: "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+  --editorial: "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+}
+
+:root[lang="zh-CN"] .hero h1 {
+  letter-spacing: -0.015em;
+  line-height: 1.18;
+  font-weight: 700;
+}
+
+:root[lang="zh-CN"] .hero-summary,
+:root[lang="zh-CN"] .quiet {
+  line-height: 1.56;
+}
+
+/* Live 3-Language Pill Segmented Switcher in Workbench Header */
+.header-inner > .locale {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--control-line);
+  border-radius: 999px;
+  background: #edf2eb;
+  font-size: .8rem;
+  line-height: 1.15;
+}
+
+.header-inner > .locale > a,
+.header-inner > .locale > button,
+.header-inner > .locale > b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 1.85rem;
+  padding: .22rem .62rem;
+  margin-inline-start: 0;
+  border: 0;
+  border-radius: 999px;
+  font-size: .8rem;
+  font-weight: 680;
+  line-height: 1.15;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.header-inner > .locale > a,
+.header-inner > .locale > button {
+  background: transparent;
+  color: var(--forest);
+}
+
+.header-inner > .locale > a:hover,
+.header-inner > .locale > button:hover {
+  background: #dce7da;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.header-inner > .locale > b {
+  background: var(--forest);
+  color: #ffffff;
+  box-shadow: 0 1px 3px rgba(32, 75, 57, .24);
+}
+
+/* Miniature HR Previews inside 6-Card MENA Starter Gallery */
+.mena-doc-calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+  padding-block-start: 2px;
+}
+
+.mena-cal-cell {
+  display: block;
+  block-size: .32rem;
+  border-radius: 2px;
+  background: #dbe3d8;
+}
+
+.mena-cal-on {
+  background: #7ea38a;
+}
+
+.mena-doc-leave-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .4rem;
+}
+
+.mena-doc-stamp {
+  inline-size: .85rem;
+  block-size: .42rem;
+  border-radius: 99px;
+  background: #204b39;
+  opacity: .55;
+  flex: none;
+}
+
+/* Calm Non-Blocking Web Worker Batch Progress & Cancel Strip */
+.a7-worker-card {
+  gap: .7rem 1rem;
+  padding: .8rem 1rem;
+  border-block-end: 1px solid #c5d6c7;
+  border-inline-start: 4px solid var(--forest);
+  background: linear-gradient(180deg, #f1f7f0 0%, var(--surface) 100%);
+}
+
+.a7-worker-paused {
+  border-block-end-color: #e3c898;
+  border-inline-start-color: var(--amber);
+  background: var(--amber-soft);
+}
+
+.a7-worker-paused-copy {
+  margin: 0;
+  color: var(--amber);
+  font-size: .86rem;
+  font-weight: 660;
+}
+
+.a7-worker-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .4rem .8rem;
+}
+
+.a7-worker-label-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  color: var(--forest);
+  font-weight: 700;
+}
+
+.a7-worker-dot {
+  inline-size: .5rem;
+  block-size: .5rem;
+  border-radius: 50%;
+  background: var(--forest);
+  box-shadow: 0 0 0 3px #cce0cf;
+  flex: none;
+}
+
+.a7-worker-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.a7-worker-count {
+  font-family: var(--mono);
+  font-size: .8rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.a7-worker-pct {
+  padding: .1rem .46rem;
+  border-radius: 999px;
+  background: var(--green-soft);
+  color: var(--forest);
+  font-family: var(--mono);
+  font-size: .74rem;
+  font-weight: 740;
+}
+
+.a7-worker-progress {
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  width: 100%;
+  height: .58rem;
+  margin-block-start: .42rem;
+  border: 0;
+  border-radius: 999px;
+  background: #dde7dc;
+  overflow: hidden;
+}
+
+.a7-worker-progress::-webkit-progress-bar {
+  background: #dde7dc;
+  border-radius: 999px;
+}
+
+.a7-worker-progress::-webkit-progress-value {
+  background: linear-gradient(90deg, var(--forest) 0%, #2f6c51 100%);
+  border-radius: 999px;
+  transition: width 140ms ease;
+}
+
+.a7-worker-progress::-moz-progress-bar {
+  background: linear-gradient(90deg, var(--forest) 0%, #2f6c51 100%);
+  border-radius: 999px;
+}
+
+.a7-worker-cancel,
+.a7-worker-resume {
+  min-height: 2.2rem;
+  padding: .38rem .82rem;
+  font-size: .82rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 670px) {
+  .brand {
+    font-size: 1.08rem;
+    gap: .42rem;
+  }
+
+  .brand-mark {
+    width: 1.65rem;
+    height: 1.65rem;
+  }
+
+  .header-inner > .locale {
+    padding: 2px;
+    gap: 1px;
+  }
+
+  .header-inner > .locale > a,
+  .header-inner > .locale > button,
+  .header-inner > .locale > b {
+    min-block-size: 1.6rem;
+    padding: .16rem .42rem;
+    font-size: .72rem;
+  }
+
+  .a7-worker-cancel,
+  .a7-worker-resume {
+    width: 100%;
   }
 }

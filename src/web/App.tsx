@@ -213,10 +213,9 @@ export function App({ language: initialLanguage, heading, summary, details, init
             <a href={appPath('privacy-and-proof')}>{labels.privacyGuide}</a>
           </nav>
           <span className="locale">
-            {zh && <><a className="locale" href={base} lang="en" onClick={event => localeLink(event, 'en')}>English</a>{' · '}</>}
-            <a className="locale" href={arabic ? base : arabicWorkbench} lang={arabic ? 'en' : 'ar'}
-              onClick={event => localeLink(event, arabic ? 'en' : 'ar')}>{labels.locale}</a>
-            {!zh && <>{' · '}<button className="text-button" type="button" lang="zh-CN" onClick={() => void chooseLanguage('zh-CN')}>简体中文</button></>}
+            {arabic || zh ? <a className={arabic ? 'locale' : undefined} href={base} lang="en" onClick={event => localeLink(event, 'en')}>English</a> : <b lang="en">English</b>}
+            {arabic ? <b lang="ar">العربية</b> : <a className="locale" href={arabicWorkbench} lang="ar" onClick={event => localeLink(event, 'ar')}>العربية</a>}
+            {zh ? <b lang="zh-CN">简体中文</b> : <button type="button" lang="zh-CN" onClick={() => void chooseLanguage('zh-CN')}>简体中文</button>}
           </span>
         </div>
       </header>

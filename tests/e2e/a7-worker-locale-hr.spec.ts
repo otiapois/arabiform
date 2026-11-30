@@ -5,6 +5,7 @@ import { unzipSync } from 'fflate';
 import { PDFDocument } from 'pdf-lib';
 import { normalizeBasePath } from '../../src/core/ux/base-path.mjs';
 import { canvasInk, expect, noOverflow, test } from './browser';
+import { auditPage } from './m10-accessibility';
 
 const base = normalizeBasePath(process.env.VITE_BASE);
 const mounted = (path: string) => base + path + (base === '/' ? '' : '/');
@@ -156,7 +157,7 @@ test('A7 a restricted batch worker falls back without disabling the PDF preview 
   expect(Object.keys(await readZip(page))).toEqual(['00001.pdf', '00002.pdf']);
 });
 
-test('A7 Chinese switches live with a ready batch, row subset, and filename settings', async ({ page, traffic }) => {
+test('A7 Chinese switches live with a ready batch, row subset, and filename settings', async ({ page, traffic }, info) => {
   const scripts: string[] = [];
   page.on('request', request => {
     const path = new URL(request.url()).pathname;
@@ -201,6 +202,32 @@ test('A7 Chinese switches live with a ready batch, row subset, and filename sett
   await page.goBack();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.getByRole('textbox', { name: 'PDF filename pattern' })).toHaveValue('qa-{{Employee ID}}.pdf');
+  const screenDir = process.env.ARABIFORM_A7_SCREENSHOT_DIR;
+  if (base === '/' && screenDir && info.project.name === 'desktop') {
+    await page.goto(base, { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: '简体中文' }).click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
+    const starterSummary = page.getByText('中东和北非常用模板', { exact: true });
+    await starterSummary.click();
+    await expect(page.getByTestId('mena-starter-gallery').getByRole('button')).toHaveCount(6);
+    await auditPage(page, 'idle');
+    await mkdir(screenDir, { recursive: true });
+    const height = await page.evaluate(async () => {
+      await document.fonts.ready;
+      (document.activeElement as HTMLElement | null)?.blur();
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      const gallery = document.querySelector('[data-testid="sample-gallery"]');
+      const rect = gallery?.getBoundingClientRect();
+      return rect ? Math.min(document.documentElement.scrollHeight, Math.ceil(rect.bottom + window.scrollY + 28)) : 900;
+    });
+    const viewport = page.viewportSize()!;
+    await page.screenshot({
+      path: resolve(screenDir, 'desktop-a7-6card-gallery-zh.png'),
+      fullPage: true,
+      clip: { x: 0, y: 0, width: viewport.width, height },
+      animations: 'disabled',
+    });
+  }
 });
 
 test('A7 entry-free Arabic HR guide opens both real leading-zero starter ZIPs', async ({ page, traffic }, info) => {
@@ -229,6 +256,20 @@ test('A7 entry-free Arabic HR guide opens both real leading-zero starter ZIPs', 
     expect(new URL((await page.locator('link[rel="canonical"]').getAttribute('href'))!).pathname).toBe(hrRoute);
     const structured = await page.locator('script[type="application/ld+json"]').allTextContents();
     expect(structured.some(copy => JSON.parse(copy)['@type'] === 'SoftwareApplication')).toBe(true);
+    if (id === 'attendance-sheet') {
+      await auditPage(page, 'idle');
+      const screenDir = process.env.ARABIFORM_A7_SCREENSHOT_DIR;
+      if (base === '/' && screenDir) {
+        await mkdir(screenDir, { recursive: true });
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+          (document.activeElement as HTMLElement | null)?.blur();
+          window.scrollTo({ top: 0, behavior: 'instant' });
+        });
+        const filename = info.project.name === 'mobile' ? 'mobile-a7-hr-ar-390.png' : 'ar-a7-hr-landing-desktop.png';
+        await page.screenshot({ path: resolve(screenDir, filename), fullPage: true, animations: 'disabled' });
+      }
+    }
     await noOverflow(page);
     await page.getByTestId('launch-mena-' + id).click();
     await expect(page).toHaveURL(url => url.pathname === arabicRoute && url.hash === '#mena-starter=' + id);
