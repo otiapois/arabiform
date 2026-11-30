@@ -1,5 +1,6 @@
 import { decodeBase64, loadFonts } from './bundled-assets';
 import { loadRosterSource, rosterViews } from './roster-source';
+import { HIJRI_DATE_FIELD } from '../core/calculators/hijri-fields';
 import type { ConditionalFieldRule } from '../core/rules/conditional-fields';
 import type { FillSample } from './useWorkbench';
 import type { SampleWorkflow } from './workbench-defaults';
@@ -99,7 +100,7 @@ export async function loadSampleWorkflow(workflow: FillSample, openedAt: Date, l
     const [{ generateMenaStarterTemplate }, fonts] = await Promise.all([
       import('../core/templates/mena-starters'), loadFonts(),
     ]);
-    const { pdfBytes, csv, filename, csvFilename, headers } = await generateMenaStarterTemplate(starter, fonts);
+    const { pdfBytes, csv, filename, csvFilename } = await generateMenaStarterTemplate(starter, fonts);
     const [template, roster] = await Promise.all([
       inspectFillTemplate(filename, pdfBytes),
       loadRosterSource(new File([calculatorCsv ?? csv], prefilled ? starter + '-prefilled.csv' : csvFilename, { type: 'text/csv' }), openedAt),
@@ -109,6 +110,7 @@ export async function loadSampleWorkflow(workflow: FillSample, openedAt: Date, l
       if (roster.sheet?.rows.length !== 1) throw new Error('calculator-handoff-unavailable');
       if (workflow === deliveryDateId) {
         // Offer the rest of the delivery-note fields for editing while preserving the date-only source bytes.
+        const headers = template.info.fields.map(({ name }) => name).filter((name) => name !== HIJRI_DATE_FIELD);
         roster.sheet = { ...roster.sheet, headers: [...new Set([...roster.sheet.headers, ...headers])] };
       }
       return { template: starterTemplate, roster, prefilled: true, notice: calculatorPrefillNotices[workflow] };
