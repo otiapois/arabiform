@@ -4,14 +4,14 @@
 
 **ArabiForm** 是一款阿拉伯语及多语言 PDF 表单批处理工作台，也可通过离线命令行使用。你可以在本机创建可复用的 AcroForm 模板、用 CSV 或 Excel（`.xlsx`）批量填写 PDF、把多份表单合并成每人一份可打印文档、对比批次并重印有变化的文件、提取 PDF 中已保存的数据、核对交接清单中的 PDF 字节或二维码记录，以及合并多批交接清单。浏览器和命令行都在本机处理文件。
 
-本手册对应 v3.8.0 源码。托管演示以实际部署的版本为准。[打开 GitHub Pages 托管演示](https://otiapois.github.io/arabiform/)
+本手册对应 v3.9.0 源码。托管演示以实际部署的版本为准。下方两个计算工具的链接需部署 v3.9.0 后可用。[打开 GitHub Pages 托管演示](https://otiapois.github.io/arabiform/)
 
 | | English | العربية |
 | --- | --- | --- |
 | 批量填充 PDF | [Arabic PDF Form Filler](https://otiapois.github.io/arabiform/arabic-pdf-form-filler/) | [تعبئة نماذج PDF بالعربية](https://otiapois.github.io/arabiform/ar/pdf-mail-merge/) |
 | 混排与印前检查 | [Arabic PDF BiDi Preflight](https://otiapois.github.io/arabiform/arabic-pdf-bidi-preflight/) | [فحص النص العربي والطباعة](https://otiapois.github.io/arabiform/ar/arabic-pdf-bidi-preflight/) |
 
-[静态部署](#静态部署)列出了阿语页面的挂载相对路径，包括员工考勤和请假指南。
+阿语工具页提供[沙特离职补偿估算](https://otiapois.github.io/arabiform/ar/saudi-end-of-service-calculator-pdf/)和[伊斯兰历与公历换算](https://otiapois.github.io/arabiform/ar/hijri-gregorian-date-converter-pdf/)，两项计算均在本机完成。[静态部署](#静态部署)列出页面的挂载相对路径。
 
 Free 提供本地工作台。商业配置将一次性批处理包（One-Time Batch Pack）放在付费选项首位，另设可选 Pro 和定制英阿双语 PDF 模板服务。默认未配置付款和联系方式。[商业配置说明](docs/subsystems/commercial-and-seo.md#commercial-configuration)
 
@@ -34,6 +34,7 @@ Free 提供本地工作台。商业配置将一次性批处理包（One-Time Bat
 - [首次填表](#首次填表)
 - [创建入门模板（Create template）](#创建入门模板create-template)
 - [阿语金额大写与中东和北非入门模板](#阿语金额大写与中东和北非入门模板)
+- [沙特离职补偿估算与伊斯兰历换算](#沙特离职补偿估算与伊斯兰历换算)
 - [可视化设计字段（Design fields）](#可视化设计字段design-fields)
 - [批量填充 PDF（Fill PDFs）](#批量填充-pdffill-pdfs)
   - [归档路径与文件名](#归档路径与文件名)
@@ -70,7 +71,7 @@ Free 提供本地工作台。商业配置将一次性批处理包（One-Time Bat
 
 ## 阿语金额大写与中东和北非入门模板
 
-在 PDF 填表工作台中打开中东和北非入门模板。六款 A4 英阿双语模板包括收付款凭证、税务发票、报价单、工作经历与薪资证明、月度考勤表和请假申请表。每款都会载入可填写的 AcroForm PDF 和配套合成 CSV，用于预览和批量填表。员工编号和居留证号应保存为文本，以保留前导零。
+在 PDF 填表工作台中打开中东和北非入门模板。八款 A4 英阿双语模板包括收付款凭证、税务发票、报价单、工作经历与薪资证明、月度考勤表、请假申请表、离职结算单和仓库交货单。每款都会载入可填写的 AcroForm PDF 和配套合成 CSV，用于预览和批量填表。员工编号和居留证号应保存为文本，以保留前导零。[模板 ID 与字段](docs/subsystems/pdf-engine.md#mena-starter-templates)
 
 月度考勤表按日填写到岗时间、离岗时间和出勤状态，请假申请表填写假别、起止日期、天数和原因。阿语指南 `ar/arabic-hr-attendance-leave-pdf/` 提供两个样本的入口，点击后会在阿语工作台打开对应样本。
 
@@ -82,6 +83,16 @@ Free 提供本地工作台。商业配置将一次性批处理包（One-Time Bat
 | 3 位 | `KWD`、`BHD`、`OMR` |
 
 发票模板中的 15% 增值税只用于合成示例。该模板用于 PDF 排版，未做数字签名，未获 ZATCA 认证，也不执行 ZATCA 第二阶段电子发票的签名或报送。[命令行示例](docs/subsystems/cli-automation.md#tafqeet-and-mena-starter-walkthrough) · [批量填充所用字段](docs/subsystems/roster-mapper.md#tafqeet-amount-in-words)
+
+## 沙特离职补偿估算与伊斯兰历换算
+
+在[沙特离职补偿估算页](https://otiapois.github.io/arabiform/ar/saudi-end-of-service-calculator-pdf/)输入最后一期月工资（沙特里亚尔）、公历入职和离职日期、离职原因。结果同时显示金额和阿语大写。工具按公历入职周年计整年，余下天数按当个服务年度的实际天数折算。点击「افتح المخالصة بالنتيجة」可打开已带入估算值的离职结算单（`eosb-settlement`）。补齐员工信息，核对记录和 PDF 预览后导出。
+
+本工具依据沙特《劳动法》第 84、85 条提供估算，正式应付金额请向沙特人力资源和社会发展部（HRSD）或通过 Qiwa 核实。员工主动辞职且工龄恰满五年时，A9 按基础补偿的三分之二估算。HRSD 公布的第 85 条规定工龄满两年且不超过五年时按三分之一计算，超过五年且未满十年才按三分之二计算。[HRSD 劳动关系，第 84、85 条](https://www.hrsd.gov.sa/en/%D8%B9%D9%84%D8%A7%D9%82%D8%A7%D8%AA-%D8%A7%D9%84%D8%B9%D9%85%D9%84)
+
+在[伊斯兰历与公历换算页](https://otiapois.github.io/arabiform/ar/hijri-gregorian-date-converter-pdf/)选择换算方向，以 `YYYY-MM-DD` 输入日期。结果包含 ISO 公历日期、数字及阿语伊斯兰历日期，以及英阿双语星期。工具使用固定规则的表算伊斯兰历，支持公历 1900 至 2100 年。实际观月确定的日期可能相差一天。点击「افتح سند التسليم بالتاريخ المحوّل」打开带入换算日期的仓库交货单（`delivery-note`），PDF 的 `{{HijriDate}}` 字段由该行的 `GregorianDate` 列计算得出。其他交货信息可补到本地名单后载入，也可以打开独立的合成样本查看完整单据。[模板字段](docs/subsystems/pdf-engine.md#mena-starter-templates) · [批量日期字段要求](docs/subsystems/roster-mapper.md#hijri-date-in-batch-fill)
+
+这两个操作都在同一浏览器标签页打开工作台。工作台读取并移除暂存在该标签页会话存储中的单行数据。两个工具也都可以下载本地 CSV。
 
 ---
 
@@ -264,9 +275,11 @@ npm run arabiform-cli -- --mode inspect-prepress \
   --out-dir ./arabiform-demo/prepress-inspection
 ```
 
-CLI 支持 `studio`、`tafqeet`、`preflight`、`inspect-prepress`、`fill`、`packet`、`statement-pack`、`diff-template`、`diff-batch`、`extract`、`verify` 和 `merge-ledgers`。退出码 `0` 表示正常完成，`2` 表示有待审告警或触发校验阻断，`1` 表示参数或文件读写错误。`fill --strict` 在有任一不合格行时写出零个文件。
+CLI 支持 `studio`、`tafqeet`、`saudi-eosb`、`hijri-date`、`preflight`、`inspect-prepress`、`fill`、`packet`、`statement-pack`、`diff-template`、`diff-batch`、`extract`、`verify` 和 `merge-ledgers`。退出码 `0` 表示正常完成，`2` 表示有待审告警或触发校验阻断，`1` 表示参数或文件读写错误。`fill --strict` 在有任一不合格行时写出零个文件。
 
-运行 `npm --silent run arabiform-cli -- --mode tafqeet --amount 299.50 --currency SAR`，将一笔金额转成阿语大写。金额或币种无效时，退出码为 `2`。用 `--mode studio --starter-template attendance-sheet --out-dir ./arabiform-demo/attendance` 在本机生成考勤表 PDF 和配套合成 CSV。将模板 ID 改为 `leave-request` 即可生成请假表。[六款模板的生成与批量填充命令](docs/subsystems/cli-automation.md#tafqeet-and-mena-starter-walkthrough)
+运行 `npm --silent run arabiform-cli -- --mode tafqeet --amount 299.50 --currency SAR`，将一笔金额转成阿语大写。金额或币种无效时，退出码为 `2`。用 `--mode studio --starter-template attendance-sheet --out-dir ./arabiform-demo/attendance` 在本机生成考勤表 PDF 和配套合成 CSV。该选项也接受 `leave-request`、`eosb-settlement` 和 `delivery-note`。[八款模板的生成与批量填充命令](docs/subsystems/cli-automation.md#tafqeet-and-mena-starter-walkthrough)
+
+用 `--mode saudi-eosb --monthly-wage 5000.00 --start-date 2020-01-01 --end-date 2026-01-01 --reason resignation` 估算补偿。指定 `--out-dir` 会另存一份带估算值的结算单 CSV。用 `--mode hijri-date --gregorian 2024-02-29` 从公历换算，或用 `--hijri 1448-09-15` 从伊斯兰历换算。两种模式均输出 JSON。[离线命令示例](docs/subsystems/cli-automation.md#saudi-end-of-service-and-hijri-date-walkthrough)
 
 用 `--mode merge-ledgers` 合并交接清单，重复传入 `--manifest <路径>` 2–12 次，并指定 `--out-dir <目录>`。`--require-single-template` 遇到模板哈希不一致时阻断导出，`--strict-collisions` 遇到跨批次记录碰撞时阻断导出。退出码 `0` 表示写齐四份文件，仍可能有告警。退出码 `2` 表示暂停导出，零个总账文件写出。 [离线命令与退出码](docs/subsystems/cli-automation.md#ledger-consolidation-walkthrough)
 
@@ -299,16 +312,18 @@ npm run verify:release
 npm run test:e2e
 ```
 
-本地开发用 `npm run dev`，生产构建用 `npm run preview` 预览。生成样本检查会逐字节核对仓库中的合成 PDF、CSV 和 Excel 样本。A7 验收要求至少通过 81,200 个可复现的固定种子用例，零丢弃、零崩溃。PyMuPDF 以 4 倍渲染检查六款中东和北非入门模板。Windows 上将项目、依赖、临时目录和缓存放在 `D:`。正式批量打印前，用自己的数据、PDF 阅读器和打印机试打一份。[样本说明](fixtures/README.md)
+本地开发用 `npm run dev`，生产构建用 `npm run preview` 预览。生成样本检查会逐字节核对仓库中的合成 PDF、CSV 和 Excel 样本。A9 验收要求至少通过 84,000 个可复现的固定种子用例，新增服务年限临界值和历法往返换算，零丢弃、零崩溃。PyMuPDF 以 4 倍渲染检查八款中东和北非入门模板。Windows 上将项目、依赖、临时目录和缓存放在 `D:`。正式批量打印前，用自己的数据、PDF 阅读器和打印机试打一份。[样本说明](fixtures/README.md)
 
 ## 静态部署
 
-`npm run build` 将十一条静态路由、站点地图、`robots.txt`、本地资源及许可文件写入 `dist/`。每条路由都有自己的 canonical。表单填充与混排印前两组页面各有英阿互相指向的 `hreflang`，`x-default` 指向各自的英文页。以下是阿语功能页面相对于挂载路径的地址。
+`npm run build` 将十三条静态路由、站点地图、`robots.txt`、本地资源及许可文件写入 `dist/`。每条路由都有自己的 canonical。表单填充与混排印前两组页面各有英阿互相指向的 `hreflang`，`x-default` 指向各自的英文页。以下是阿语功能页面相对于挂载路径的地址。
 
 - 阿语金额大写 `ar/tafqeet-numbers-to-arabic-words/`
 - 阿语收付款凭证 `ar/arabic-receipt-voucher-pdf/`
 - 阿语税务发票和报价单 `ar/arabic-tax-invoice-quote-pdf/`
 - 阿语员工考勤和请假 `ar/arabic-hr-attendance-leave-pdf/`
+- 沙特离职补偿估算 `ar/saudi-end-of-service-calculator-pdf/`
+- 伊斯兰历与公历换算 `ar/hijri-gregorian-date-converter-pdf/`
 
 考勤和请假指南直接呈现静态 HTML，打开时无需加载 JavaScript。样本在阿语工作台中打开。简体中文从工作台页眉选择。
 
@@ -331,4 +346,4 @@ npm.cmd run verify:release -- --strict-origin $env:SITE_URL
 
 运行 `npm run preview` 时保留相同的 `VITE_BASE`，按构建路径预览站点。子路径页面在 HTML 中声明内容安全策略。Cloudflare Pages 和本地预览还会应用 `_headers` 中的 HTTP 响应头。其他支持自定义响应头的主机也可配置等效规则。 [Cloudflare Pages 发布检查](docs/launch/cloudflare-pages-7day-launch.md)
 
-详细更新记录见 [CHANGELOG.md](CHANGELOG.md)，开源许可见 [LICENSE](LICENSE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+详细更新记录见 [CHANGELOG.md](CHANGELOG.md) 与 [v3.9.0 A9 任务书](docs/tasks/A9-arabiform-saudi-eosb-hijri-and-starters.md)，开源许可见 [LICENSE](LICENSE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

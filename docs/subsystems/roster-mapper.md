@@ -37,6 +37,12 @@
 - The one-off converter and row derivation use the same currency grammar, including dual forms, gender agreement, plural and singular forms, and major and minor units. The converter can add `فقط … لا غير` around the result.
 - In batch fill, give the editable PDF a text field named `Tafqeet` or `{{Tafqeet}}` and include `Amount` and `Currency` in the roster. Preflight derives the field separately for each row from its numeric amount and currency code. A missing or invalid source value flags that row. In ordinary templates, an explicit mapping or matching field rule takes precedence, including a deliberate blank. In the built-in tax invoice, VAT, total and amount in words are derived from the effective subtotal and currency. Review copies also mask derived values when they depend on an input protected by a redaction. Review flagged rows before export. [Starter examples](pdf-engine.md#mena-starter-templates) · [CLI examples](cli-automation.md#tafqeet-and-mena-starter-walkthrough)
 
+## Hijri date in batch fill
+
+- In an editable PDF, name a text field exactly `{{HijriDate}}`. Include a roster column named exactly `GregorianDate` with a real Gregorian date in `YYYY-MM-DD` format. The computed value is the Arabic form of the date, such as `١٥ رمضان ١٤٤٨ هـ`.
+- For an unmapped `{{HijriDate}}` field, preflight and fill resolve the date from the effective row values. A missing, empty, invalid, or out-of-range source date flags the row. An explicit mapping takes precedence, including a deliberately blank value. To target the field with a conditional rule, map it first.
+- Conversion uses the same deterministic tabular calendar as the local date tool. The Gregorian range is `1900-01-01` through `2100-12-31`, inclusive. Dates may differ by ±1 day from local moon sighting. [Synthetic delivery note](pdf-engine.md#mena-starter-templates) · [Local commands](cli-automation.md#saudi-end-of-service-and-hijri-date-walkthrough)
+
 ## Relational Lookup Join
 
 - `src/core/roster/lookup-join.ts` performs an in-memory left join before PDF mapping. Each input is a parsed CSV or a selected visible worksheet from an XLSX workbook. Callers provide the exact `primaryKeyColumn` and `lookupKeyColumn` headers. Keys match by string equality by default, preserving case, whitespace, Unicode and leading zeros. A library caller can explicitly enable `trimWhitespace` for key comparison. Source cells keep their original strings.
