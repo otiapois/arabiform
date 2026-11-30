@@ -2,6 +2,7 @@ import { isImposition, type Imposition } from '../pdf/imposition-settings';
 import { isArchiveFilenameMode, type ArchivePathSettings } from '../archive/path-settings';
 import { STUDIO_TEMPLATE_IDS, type StudioTemplateId } from '../studio/templates';
 import { MENA_STARTER_IDS, type MenaStarterId } from '../templates/mena-starters';
+import type { calculateSaudiEosb } from '../calculators/saudi-eosb';
 import { DEFAULT_WATERMARK_ANGLE, DEFAULT_WATERMARK_OPACITY, validateWatermarkSettings } from '../pdf/watermark-settings';
 import type { CustodyVariant } from '../audit/custody';
 import type { LedgerOptions } from '../custody/consolidator';
@@ -29,6 +30,8 @@ export type CliCommand =
   | { mode: 'studio'; template: StudioTemplateId; outDir: string }
   | { mode: 'studio'; starterTemplate: MenaStarterId; outDir: string }
   | { mode: 'tafqeet'; amount: string; currency: string; framed: boolean }
+  | { mode: 'saudi-eosb'; input: Parameters<typeof calculateSaudiEosb>[0]; outDir?: string }
+  | { mode: 'hijri-date'; calendar: 'gregorian' | 'hijri'; date: string }
   | { mode: 'statement-pack'; roster: string; outDir: string; sheet?: string;
     groupKey?: string; currencyColumn?: string; monochromePrint: boolean }
   | { mode: 'inspect-prepress'; template: string; data?: string; outDir: string; sheet?: string;
@@ -55,6 +58,9 @@ export const CLI_USAGE = [
   'npm run arabiform-cli -- --mode studio --starter-template <id> --out-dir <dir>',
   '  MENA starter IDs: ' + MENA_STARTER_IDS.join(', '),
   'npm run arabiform-cli -- --mode tafqeet --amount <decimal> --currency <ISO code> [--no-frame]',
+  'npm run arabiform-cli -- --mode saudi-eosb --monthly-wage <SAR decimal> --start-date YYYY-MM-DD --end-date YYYY-MM-DD',
+  '  --reason termination|resignation [--out-dir <dir>]',
+  'npm run arabiform-cli -- --mode hijri-date (--gregorian YYYY-MM-DD | --hijri YYYY-MM-DD)',
   'npm run arabiform-cli -- --mode diff-template --old <pdf> --new <pdf> [--preset <json>] [--rename-map <json>] --out-dir <dir>',
   '  Rename map is a JSON object from old field names to exact new field names. Requires --preset.',
   'npm run arabiform-cli -- --mode diff-batch --previous <zip> --next <zip> --out-dir <dir>',
@@ -100,6 +106,8 @@ const flagsByMode = {
   'merge-ledgers': ['manifest', 'out-dir', 'require-single-template', 'strict-collisions'],
   studio: ['template', 'starter-template', 'out-dir'],
   tafqeet: ['amount', 'currency', 'no-frame'],
+  'saudi-eosb': ['monthly-wage', 'start-date', 'end-date', 'reason', 'out-dir'],
+  'hijri-date': ['gregorian', 'hijri'],
   'diff-template': ['old', 'new', 'preset', 'rename-map', 'out-dir'],
   'diff-batch': ['previous', 'next', 'out-dir'],
   'statement-pack': ['roster', 'out-dir', 'sheet', 'sheet-base64url', 'group-key', 'currency-col', 'monochrome-print'],
@@ -174,8 +182,8 @@ export function parseCliArgs(args: readonly string[]): CliCommand {
   const mode = values.get('mode');
   if (mode !== 'preflight' && mode !== 'fill' && mode !== 'packet' && mode !== 'extract' && mode !== 'verify' && mode !== 'studio'
     && mode !== 'tafqeet' && mode !== 'diff-template' && mode !== 'diff-batch' && mode !== 'statement-pack' && mode !== 'inspect-prepress'
-    && mode !== 'merge-ledgers') {
-    throw new CliUsageError('Choose --mode preflight, fill, packet, extract, verify, studio, tafqeet, diff-template, diff-batch, statement-pack, inspect-prepress, or merge-ledgers.');
+    && mode !== 'merge-ledgers' && mode !== 'saudi-eosb' && mode !== 'hijri-date') {
+    throw new CliUsageError('Choose --mode ' + Object.keys(flagsByMode).join(', ') + '.');
   }
   if (mode !== 'packet' && templates.length > 1) throw new CliUsageError('Duplicate option --template.');
   if (mode !== 'merge-ledgers' && manifests.length > 1) throw new CliUsageError('Duplicate option --manifest.');
@@ -199,6 +207,15 @@ export function parseCliArgs(args: readonly string[]): CliCommand {
     return value === undefined ? undefined : pathValue(value, '--' + flag, extension);
   };
   if (mode === 'tafqeet') return { mode, amount: required('amount'), currency: required('currency'), framed: !values.has('no-frame') };
+  if (mode === 'saudi-eosb') {
+    return { mode, outDir: optionalPath('out-dir'), input: { monthlyWage: required('monthly-wage'),
+      startDate: required('start-date'), endDate: required('end-date'), reason: required('reason') } };
+  }
+  if (mode === 'hijri-date') {
+    if (values.has('gregorian') === values.has('hijri')) throw new CliUsageError('Supply either --gregorian or --hijri.');
+    const calendar = values.has('gregorian') ? 'gregorian' : 'hijri';
+    return { mode, calendar, date: required(calendar) };
+  }
   if (mode === 'verify') {
     const manifest = pathValue(required('manifest'), '--manifest', /\.json$/i);
     const qrPayload = values.get('qr-payload');
