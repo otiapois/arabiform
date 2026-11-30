@@ -2,28 +2,19 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState, type Componen
 import { flushSync } from 'react-dom';
 import { MoreToolsMenuSlot } from './components/MoreToolsMenuSlot';
 import FilePicker, { chooseLocalFile } from './FilePicker';
-import { GuidedProgress, QuickStart } from './GuidedStart';
 import type { translator, WorkbenchLocale } from './labels';
 import type { PrepressAudit } from '../core/prepress/inspector';
 import type { CommercialOfferId } from './commercial-config';
 import type { MenaStarterLaunch } from './mena-routes';
 import type { FlatSource, MigratedTemplate } from './fill-template-source';
 import type { useWorkbench } from './useWorkbench';
-import { DEFAULT_FILENAME, sampleWorkflows } from './workbench-defaults';
+import { DEFAULT_FILENAME, type SampleWorkflow } from './workbench-defaults';
 import type { DesignSession, UtilityMode } from './UtilityModes';
 
-const EmptyPreview = lazy(() => import('./IdleWorkbenchCopy').then(({ EmptyPreview }) => ({ default: EmptyPreview })));
-const SourceGlossary = lazy(() => import('./IdleWorkbenchCopy').then(({ SourceGlossary }) => ({ default: SourceGlossary })));
-const ExportPanelContent = lazy(() => import('./ExportPanel'));
-const DeferredFillView = lazy(() => import('./DeferredFillView'));
-const LocalCliCommand = lazy(() => import('./LocalCliCommand'));
-const PdfExtractor = lazy(() => import('./PdfExtractor'));
-const PricingActionModal = lazy(() => import('./components/PricingActionModal'));
-const QueuePanelContent = lazy(() => import('./QueuePanel'));
-const ShortcutsDialog = lazy(() => import('./ShortcutsDialog'));
-const StarterGallerySlot = lazy(() => import('./components/StarterGallerySlot'));
-const UtilityModes = lazy(() => import('./UtilityModes'));
 const WorkbenchRuntime = lazy(() => import('./WorkbenchRuntime'));
+const DeferredFillView = lazy(() => import('./DeferredFillView'));
+const ActiveOverlays = lazy(() => import('./ActiveOverlays'));
+const ActiveModesHost = lazy(() => import('./ActiveModesHost'));
 
 type Desk = ReturnType<typeof useWorkbench>;
 type Mode = 'fill' | 'extract' | UtilityMode;
@@ -39,7 +30,10 @@ type AppProps = {
   details?: { __html: string };
   initialPrepressDemo?: boolean;
   initialStarter?: MenaStarterLaunch;
-  idlePanels?: { queue: string; exports: string; preview: string; glossary: string };
+  idlePanels?: {
+    queue: string; exports: string; preview: string; glossary: string; progress: string; samples: string; checklist: string;
+    quickstart: Partial<Record<Mode, string>>;
+  };
 };
 
 export function App({ language: initialLanguage, heading, summary, details, initialPrepressDemo = false, initialStarter, idlePanels }: AppProps) {
@@ -135,10 +129,15 @@ export function App({ language: initialLanguage, heading, summary, details, init
     setMode(next);
   }
 
-  function openGoal(next: Mode) {
+  function openGoal(next: Mode, trigger?: HTMLButtonElement) {
+    const focused = trigger === document.activeElement ? trigger : undefined;
     flushSync(() => openMode(next));
     if (next !== 'extract' && next !== 'verify') {
       document.getElementById(next === 'fill' ? 'files-heading' : 'active-mode')?.focus();
+    } else if (focused && !focused.isConnected) {
+      const id = focused.dataset.testid;
+      const nextId = id === 'goal-verify' ? 'goal-extract-alternative' : id === 'goal-extract-alternative' ? 'goal-verify' : id;
+      document.querySelector<HTMLButtonElement>('.quick-start button[data-testid="' + nextId + '"]')?.focus();
     }
   }
 
@@ -176,16 +175,34 @@ export function App({ language: initialLanguage, heading, summary, details, init
     return () => document.removeEventListener('keydown', handleCharacterShortcut);
   }, [arabic, characterKeys, fillMode]);
 
-  const subset = desk?.exportScope.exportScope === 'selected-subset';
-  const exportCount = desk?.exportCount ?? 0;
-  const emptySubset = subset && exportCount === 0;
-  const hasExportState = Boolean(desk && (desk.template || desk.roster || subset || desk.archivePathBlocked || desk.exportError));
-  const zipEligible = Boolean(desk && exportCount && !desk.groupingBlocked && !desk.archivePathBlocked && !(desk.flattenZip && desk.printSettingsBlocked));
-  const pdfEligible = Boolean(desk && exportCount && !desk.printSettingsBlocked);
-  const idleProgress = <GuidedProgress language={language} step={1} status="idle" nextAction={labels.guided.idleAction} />;
+  const hasExportState = desk && (desk.template || desk.roster || desk.exportScope.exportScope === 'selected-subset'
+    || desk.archivePathBlocked || desk.exportError);
   const loadingStatus = <p className="quiet" role="status">{labels.loading}</p>;
   const fillView = (props: ComponentProps<typeof DeferredFillView>, fallback?: ReactNode) =>
     <Suspense fallback={fallback}><DeferredFillView {...props} /></Suspense>;
+  const idleProgress = initialPanels
+    ? <section className="guided-progress" aria-label={labels.guided.progress} data-testid="guided-progress"
+        data-step={1} data-status="idle" dangerouslySetInnerHTML={{ __html: initialPanels.progress }} />
+    : fillView({ view: 'GuidedProgress', language, step: 1, status: 'idle', nextAction: labels.guided.idleAction });
+  const staticQuickStart = (html: string) => <section className="quick-start" aria-labelledby="quick-start-heading" onClick={(event) => {
+    const goal = (event.target as Element | null)?.closest<HTMLButtonElement>('button[data-quick-goal]');
+    const next = goal?.dataset.quickGoal as Mode | undefined;
+    if (next) openGoal(next, goal ?? undefined);
+  }} dangerouslySetInnerHTML={{ __html: html }} />;
+  const quickStart = initialPanels?.quickstart[mode];
+  const activeSample = desk?.sample?.workflow;
+  const sampleBusy = Boolean(desk?.busy.pdf || desk?.busy.roster);
+  // Keep server-rendered buttons mounted while reflecting the live selection and availability.
+  const reflectSampleState = useCallback((cards: HTMLDivElement | null) => {
+    if (!cards) return;
+    for (const card of cards.querySelectorAll<HTMLButtonElement>('button[data-sample-workflow]')) {
+      card.disabled = sampleBusy;
+      if (card.dataset.sampleWorkflow === activeSample) card.setAttribute('aria-current', 'true');
+      else card.removeAttribute('aria-current');
+    }
+  }, [activeSample, sampleBusy]);
+  const selectSample = (workflow: SampleWorkflow) => withDesk((current) => void current.loadSample(workflow));
+  const downloadChecklist = () => void import('./scope-checklist').then(({ downloadScopeChecklist }) => downloadScopeChecklist(arabic));
   const [starterBefore, starterAfter] = labels.guided.starter.split('CSV');
 
   function startOnToggle(setOpen: (open: boolean) => void) {
@@ -244,17 +261,18 @@ export function App({ language: initialLanguage, heading, summary, details, init
             </button>
           </div>
         </section>
-        {prepressOpen !== undefined && fillView({
-          view: 'PrepressCheck', initialDemo: initialPrepressDemo || undefined, desk, language,
-          open: prepressOpen, publish: setPrepressAudit,
-          onClose: () => { setPrepressOpen(false); document.getElementById('check-before-export')?.focus(); },
-        })}
+        {prepressOpen !== undefined && <Suspense>
+          <ActiveOverlays view="prepress" initialDemo={initialPrepressDemo || undefined} desk={desk} language={language}
+            open={prepressOpen} publish={setPrepressAudit} onClose={() => setPrepressOpen(false)} />
+        </Suspense>}
 
         <div id="workbench" tabIndex={-1}>
-          <QuickStart language={language} mode={mode} open={openGoal} />
+          {quickStart !== undefined ? staticQuickStart(quickStart)
+            : fillView({ view: 'QuickStart', language, mode, open: openGoal },
+              initialPanels?.quickstart.fill && staticQuickStart(initialPanels.quickstart.fill))}
           <div className="workbench" hidden={!fillMode}>
             {desk && (desk.template || desk.roster)
-              ? fillView({ view: 'ActiveGuidedProgress', desk, language, emptySubset, zipEligible, pdfEligible }, idleProgress)
+              ? fillView({ view: 'ActiveGuidedProgress', desk, language }, idleProgress)
               : idleProgress}
             <div className="workbench-grid">
               <section className="panel source-panel" aria-labelledby="files-heading">
@@ -307,7 +325,7 @@ export function App({ language: initialLanguage, heading, summary, details, init
                   </div>
                   {initialPanels
                     ? <details className="source-glossary" dangerouslySetInnerHTML={{ __html: initialPanels.glossary }} />
-                    : <Suspense><SourceGlossary language={language} /></Suspense>}
+                    : fillView({ view: 'SourceGlossary', language })}
                   <details className="conditional-rules source-lookup" onToggle={startOnToggle(setLookupOpen)}>
                     <summary data-testid="lookup-join-toggle">
                       {arabic ? <>إرفاق جدول البحث <bdi dir="ltr">(CSV/XLSX)</bdi></> : (zh?.lookup ?? 'Attach lookup table (CSV/XLSX)')}
@@ -323,7 +341,7 @@ export function App({ language: initialLanguage, heading, summary, details, init
                     <div className="preview-bed"><p className="preview-message" role="status">{labels.previewBusy}</p></div>
                   </>}>{desk?.template
                     ? <DeferredFillView view="WorkbenchPreview" template={desk.template} desk={desk} language={language} prepressPages={prepressAudit?.pages} />
-                    : <EmptyPreview language={language} />}
+                    : <DeferredFillView view="EmptyPreview" language={language} />}
                   </Suspense>,
                 }
               )} />
@@ -405,9 +423,7 @@ export function App({ language: initialLanguage, heading, summary, details, init
                     </div>
                     <details className="cli-command" data-testid="cli-command-helper" onToggle={(event) => setCliOpen(event.currentTarget.open)}>
                       <summary>{labels.shell.cli}</summary>
-                      {cliOpen && <Suspense fallback={loadingStatus}>
-                        <LocalCliCommand desk={desk} arabic={arabic} />
-                      </Suspense>}
+                      {cliOpen && fillView({ view: 'LocalCliCommand', desk, arabic }, loadingStatus)}
                     </details>
                     <details className="print-options" data-testid="archive-path-studio" onToggle={startOnToggle(setArchiveOpen)}>
                       <summary>{labels.shell.archive}</summary>
@@ -421,23 +437,18 @@ export function App({ language: initialLanguage, heading, summary, details, init
 
             <section className="sample-gallery" hidden={!fillMode} aria-labelledby="sample-workflows-heading" data-testid="sample-gallery">
               <h2 id="sample-workflows-heading">{labels.sampleWorkflows}</h2>
-              <div className="sample-cards">
-                {sampleWorkflows.map(workflow => (
-                  <button key={workflow} type="button" className="button secondary sample-card" data-testid={`sample-${workflow}`}
-                    aria-label={`${labels[workflow]} · ${labels.synthetic}`}
-                    aria-current={desk?.sample?.workflow === workflow ? 'true' : undefined}
-                    disabled={desk?.busy.pdf || desk?.busy.roster} onClick={() => withDesk((current) => void current.loadSample(workflow))}>
-                    <span>{labels[workflow]}</span>
-                    <small>{labels.synthetic}{' · '}{labels[`${workflow}Feature`]}</small>
-                  </button>
-                ))}
-              </div>
+              {initialPanels
+                ? <div className="sample-cards" ref={reflectSampleState} onClick={(event) => {
+                  const card = (event.target as Element | null)?.closest<HTMLButtonElement>('button[data-sample-workflow]');
+                  if (card && !card.disabled) selectSample(card.dataset.sampleWorkflow as SampleWorkflow);
+                }} dangerouslySetInnerHTML={{ __html: initialPanels.samples }} />
+                : fillView({ view: 'SampleCards', language, active: activeSample, busy: sampleBusy, onSelect: selectSample })}
               <details onToggle={event => setStarterOpen(event.currentTarget.open)}>
                 <summary>{zh?.starter.title ?? (arabic ? 'نماذج جاهزة للشرق الأوسط وشمال أفريقيا' : 'MENA starter templates')}</summary>
-                {starterOpen && <Suspense fallback={loadingStatus}>
-                  <StarterGallerySlot language={language} active={desk?.sample?.workflow} busy={desk?.busy.pdf || desk?.busy.roster}
-                    onSelect={id => withDesk(current => void current.loadSample(id))} />
-                </Suspense>}
+                {starterOpen && fillView({
+                  view: 'StarterGallerySlot', language, active: activeSample, busy: sampleBusy,
+                  onSelect: id => withDesk(current => void current.loadSample(id)),
+                }, loadingStatus)}
               </details>
             </section>
 
@@ -449,15 +460,15 @@ export function App({ language: initialLanguage, heading, summary, details, init
             <section className="panel queue" aria-labelledby="queue-heading" {...(
               initialPanels && !desk?.template && !desk?.roster
                 ? { dangerouslySetInnerHTML: { __html: initialPanels.queue } }
-                : { children: <Suspense><QueuePanelContent desk={desk} language={language} characterKeys={characterKeys} /></Suspense> }
+                : { children: fillView({ view: 'QueuePanelContent', desk, language, characterKeys }) }
             )} />
 
             <section id="exports" tabIndex={-1} className="panel exports" aria-labelledby="export-heading" {...(
               initialPanels && !hasExportState
                 ? { dangerouslySetInnerHTML: { __html: initialPanels.exports } }
                 : { children: desk && hasExportState
-                  ? fillView({ view: 'ActiveExports', desk, language, subset, emptySubset, exportCount, zipEligible, pdfEligible })
-                  : <Suspense><ExportPanelContent language={language} /></Suspense> }
+                  ? fillView({ view: 'ActiveExports', desk, language })
+                  : fillView({ view: 'ExportPanelContent', language }) }
             )} />
           </div>
 
@@ -466,11 +477,9 @@ export function App({ language: initialLanguage, heading, summary, details, init
           </div>
 
           <div id="active-mode" tabIndex={-1}>
-            {extractOpened && <div hidden={mode !== 'extract'}>
-              <Suspense fallback={loadingStatus}><PdfExtractor arabic={arabic} /></Suspense>
-            </div>}
-            {opened && <Suspense fallback={utilityMode && loadingStatus}>
-              <UtilityModes mode={utilityMode} opened={opened} design={design} language={language} onUseInFill={useTemplateInFill} />
+            {(extractOpened || opened) && <Suspense fallback={!fillMode && loadingStatus}>
+              <ActiveModesHost extractOpened={extractOpened} showExtractor={mode === 'extract'} mode={utilityMode}
+                opened={opened} design={design} language={language} onUseInFill={useTemplateInFill} />
             </Suspense>}
           </div>
         </div>
@@ -480,12 +489,11 @@ export function App({ language: initialLanguage, heading, summary, details, init
           const offer = button?.dataset.pricingAction as CommercialOfferId | undefined;
           if (button && offer) setPricingModal({ offer, trigger: button });
         }} dangerouslySetInnerHTML={details} />}
-        <section className="checklist" aria-labelledby="checklist-heading">
-          <div><h2 id="checklist-heading">{labels.checklistTitle}</h2><p>{labels.checklistSummary}</p></div>
-          <button type="button" className="button secondary" onClick={() => void import('./scope-checklist').then(({ downloadScopeChecklist }) => downloadScopeChecklist(arabic))}>
-            {labels.checklist}
-          </button>
-        </section>
+        {initialPanels
+          ? <section className="checklist" aria-labelledby="checklist-heading" onClick={(event) => {
+            if ((event.target as Element | null)?.closest('button[data-scope-checklist]')) downloadChecklist();
+          }} dangerouslySetInnerHTML={{ __html: initialPanels.checklist }} />
+          : fillView({ view: 'ScopeChecklist', language, onDownload: downloadChecklist })}
       </main>
       <footer className="site-footer">
         <div className="shell footer-inner">
@@ -498,21 +506,14 @@ export function App({ language: initialLanguage, heading, summary, details, init
       </footer>
       {pricingModal && (
         <Suspense>
-          <PricingActionModal offerId={pricingModal.offer} arabic={arabic} onClose={() => {
-            const trigger = pricingModal.trigger;
-            flushSync(() => setPricingModal(undefined));
-            trigger.focus({ preventScroll: true });
-          }} />
+          <ActiveOverlays view="pricing" offerId={pricingModal.offer} trigger={pricingModal.trigger} arabic={arabic}
+            onClose={() => setPricingModal(undefined)} />
         </Suspense>
       )}
       {shortcutTrigger && (
         <Suspense>
-          <ShortcutsDialog arabic={arabic} characterKeys={characterKeys} onChangeCharacterKeys={setCharacterKeys}
-            onClose={() => {
-              // Clear the dismissed dialog before a new shortcut reuses the same trigger.
-              flushSync(() => setShortcutTrigger(undefined));
-              shortcutTrigger.focus({ preventScroll: true });
-            }} />
+          <ActiveOverlays view="shortcuts" arabic={arabic} trigger={shortcutTrigger} characterKeys={characterKeys}
+            onChangeCharacterKeys={setCharacterKeys} onClose={() => setShortcutTrigger(undefined)} />
         </Suspense>
       )}
     </>

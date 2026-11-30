@@ -1,6 +1,8 @@
 export { ExportPanelContent } from './ExportPanel';
 export { QueuePanelContent } from './QueuePanel';
 export { EmptyPreview, SourceGlossary } from './IdleWorkbenchCopy';
+export { GuidedProgress, QuickStart } from './GuidedStart';
+export { SampleCards, ScopeChecklist } from './WorkbenchStaticCopy';
 export { translator } from './labels';
 export { commercialConfig } from './commercial-config';
 export { CompetitorProofCard } from './components/CompetitorProofCard';

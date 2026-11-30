@@ -1,15 +1,51 @@
 import { lazy, type ComponentProps, type ComponentType } from 'react';
+import { EmptyPreview, SourceGlossary } from './IdleWorkbenchCopy';
+import ExportPanelContent from './ExportPanel';
+import QueuePanelContent from './QueuePanel';
+import type { useWorkbench } from './useWorkbench';
+
+const ActiveExports = lazy(() => import('./ActiveExports'));
+const ActiveGuidedProgress = lazy(() => import('./ActiveGuidedProgress'));
+
+function exportState(desk: ReturnType<typeof useWorkbench>) {
+  const subset = desk.exportScope.exportScope === 'selected-subset';
+  const exportCount = desk.exportCount;
+  return {
+    subset, exportCount,
+    emptySubset: subset && exportCount === 0,
+    zipEligible: Boolean(exportCount && !desk.groupingBlocked && !desk.archivePathBlocked && !(desk.flattenZip && desk.printSettingsBlocked)),
+    pdfEligible: Boolean(exportCount && !desk.printSettingsBlocked),
+  };
+}
+
+type DerivedExportProp = keyof ReturnType<typeof exportState>;
+
 
 function lazyOutput<Name extends keyof typeof import('./FillOutputExtras')>(name: Name) {
   return lazy(() => import('./FillOutputExtras').then((components) => ({ default: components[name] })));
 }
 
+function staticCopy<Name extends keyof typeof import('./WorkbenchStaticCopy')>(name: Name) {
+  return lazy(() => import('./WorkbenchStaticCopy').then((components) => ({ default: components[name] })));
+}
+
 const views = {
-  ActiveExports: lazy(() => import('./ActiveExports')),
-  ActiveGuidedProgress: lazy(() => import('./ActiveGuidedProgress')),
+  SampleCards: staticCopy('SampleCards'),
+  ScopeChecklist: staticCopy('ScopeChecklist'),
+  QuickStart: lazy(() => import('./GuidedStart').then(({ QuickStart }) => ({ default: QuickStart }))),
+  GuidedProgress: lazy(() => import('./GuidedStart').then(({ GuidedProgress }) => ({ default: GuidedProgress }))),
+  ActiveExports: (props: Omit<ComponentProps<typeof ActiveExports>, DerivedExportProp>) =>
+    <ActiveExports {...props} {...exportState(props.desk)} />,
+  ActiveGuidedProgress: (props: Omit<ComponentProps<typeof ActiveGuidedProgress>, DerivedExportProp>) =>
+    <ActiveGuidedProgress {...props} {...exportState(props.desk)} />,
+  EmptyPreview,
+  SourceGlossary,
+  ExportPanelContent,
+  QueuePanelContent,
+  LocalCliCommand: lazy(() => import('./LocalCliCommand')),
+  StarterGallerySlot: lazy(() => import('./components/StarterGallerySlot')),
   ArchivePathStudio: lazy(() => import('./ArchivePathStudio')),
   LookupJoinDrawer: lazy(() => import('./LookupJoinDrawer')),
-  PrepressCheck: lazy(() => import('./PrepressCheck')),
   WorkbenchSettings: lazy(() => import('./WorkbenchSettings')),
   MappingRows: lazy(() => import('./MappingRows')),
   ConditionalRules: lazy(() => import('./ConditionalRules')),

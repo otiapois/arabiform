@@ -66,7 +66,13 @@ export default defineConfig({
   },
   build: {
     manifest: true,
-    modulePreload: { polyfill: false },
+    modulePreload: {
+      polyfill: false,
+      resolveDependencies(_filename, dependencies, { hostType }) {
+        if (hostType === 'html') return dependencies;
+        return dependencies.filter((name) => name.endsWith('.css'));
+      },
+    },
     rollupOptions: {
       preserveEntrySignatures: 'exports-only',
       input: {
@@ -80,9 +86,12 @@ export default defineConfig({
       },
       output: {
         // Keep the local PDF intake engine identifiable when workbench features share its chunk.
-        chunkFileNames: (chunk) => chunk.moduleIds.some((id) => id.endsWith('/src/core/pdf/template.ts'))
-          ? 'assets/pdf-[hash].js'
-          : 'assets/[name]-[hash].js',
+        chunkFileNames(chunk) {
+          if (chunk.moduleIds.some((id) => id.endsWith('/src/core/pdf/template.ts'))) return 'assets/pdf-[hash].js';
+          // The modes host includes the extractor shell. Keep its existing network identifier.
+          if (chunk.moduleIds.some((id) => id.endsWith('/src/web/PdfExtractor.tsx'))) return 'assets/PdfExtractor-[hash].js';
+          return 'assets/[name]-[hash].js';
+        },
       },
     },
   },

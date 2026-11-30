@@ -11,7 +11,7 @@ const { module: {
   BidiPreflightLandingShell, bidiPreflightLandings, MenaDocLandingShell, menaLandings, TafqeetLandingShell, HrLandingShell, hrLanding,
   SaudiEosbLandingShell, eosbLanding, HijriDateLandingShell, hijriLanding,
   NitaqatLandingShell, nitaqatLanding, ProcurementPayslipLandingShell, procurementPayrollLanding,
-  commercialConfig, CompetitorProofCard, ExportPanelContent, PricingComparisonSlot, QueuePanelContent, EmptyPreview, SourceGlossary, translator,
+  commercialConfig, CompetitorProofCard, ExportPanelContent, PricingComparisonSlot, QueuePanelContent, EmptyPreview, SourceGlossary, GuidedProgress, QuickStart, SampleCards, ScopeChecklist, translator,
 } } =
   await runnerImport('/src/web/prerender-content.ts', { root: project })
 const base = normalizeBasePath(process.env.VITE_BASE)
@@ -250,6 +250,13 @@ function workbenchContent(route, lang) {
   const exports = renderToStaticMarkup(createElement(ExportPanelContent, { language }))
   const preview = renderToStaticMarkup(createElement(EmptyPreview, { language }))
   const glossary = renderToStaticMarkup(createElement(SourceGlossary, { language })).replace(/^<details[^>]*>|<\/details>$/g, '')
+  const quickstart = (mode) => renderToStaticMarkup(createElement(QuickStart, { language, mode }))
+    .replace(/^<section[^>]*>|<\/section>$/g, '')
+  const progress = renderToStaticMarkup(createElement(GuidedProgress, {
+    language, step: 1, status: 'idle', nextAction: language.labels.guided.idleAction,
+  })).replace(/^<section[^>]*>|<\/section>$/g, '')
+  const samples = renderToStaticMarkup(createElement(SampleCards, { language })).replace(/^<div[^>]*>|<\/div>$/g, '')
+  const checklist = renderToStaticMarkup(createElement(ScopeChecklist, { language })).replace(/^<section[^>]*>|<\/section>$/g, '')
   const showCommercial = route.path === '/' || route.path === '/arabic-pdf-form-filler' || route.path === '/ar/pdf-mail-merge'
   const pricing = showCommercial
     ? renderToStaticMarkup(createElement(PricingComparisonSlot, { config: commercialConfig, locale: lang }))
@@ -262,6 +269,12 @@ function workbenchContent(route, lang) {
 <template data-idle-preview>${preview}</template>
 <template data-idle-glossary>${glossary}</template>
 <template data-idle-exports>${exports}</template>
+<template data-idle-quickstart>${quickstart('fill')}</template>
+<template data-idle-quickstart-extract>${quickstart('extract')}</template>
+<template data-idle-quickstart-verify>${quickstart('verify')}</template>
+<template data-idle-progress>${progress}</template>
+<template data-idle-samples>${samples}</template>
+<template data-idle-checklist>${checklist}</template>
 <section data-route-content>
   <h1>${escapeHtml(route.heading)}</h1>
   <p data-route-summary>${escapeHtml(route.summary)}</p>
