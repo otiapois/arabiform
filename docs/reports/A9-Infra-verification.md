@@ -29,3 +29,10 @@
 与基线 `007105a7e178182249e7a958df385e2d7041f1bf` 相比，24 份受跟踪 CSS（共 123,958 B）的磁盘 SHA-256、字节数与 Git blob 全部相同，CSS 差异为空。`fixtures/.gitattributes` 为 63 B，Git blob 为 `16687c743d52cd6832cb834023e0b8160b38bf1e`，磁盘 SHA-256 为 `ae9ffd9ead7fb974cdd02e20058d126d6b789349f82a3592cc1313db5dbb6f47`。包与锁文件的根版本均为 3.9.0。正式验收使用 ArabiForm 仓库内已按 SHA-256 固定的输入。[原始基线](../../test-results/a9-evidence/lead-css-baseline.json) · [冻结版检查](../../test-results/a9-evidence/qa-main/58265dc038c9/protected-proof.json) · [输入指纹](../../test-results/m35-evidence/qa-main/pinned-inputs.json)
 
 原始验收证据位于本机 Git 忽略的 `test-results`。A9-UI 交由 Claude Opus 5.5 High 主导、Gemini 协助。正式发布和部署归 A9-QA。
+
+
+## 主分支收口
+
+独立验收提交 `64ece75924d98ea2eba2772cb7482426957f63e9` 已快进至 `main`，四个 A9 临时工作树及对应分支均已清理。默认 `/` 构建恢复后再次通过发布检查。24 份源 CSS 及 fixture 属性文件均通过逐字节核对。 [清理凭据](../../test-results/a9-evidence/lead-worktree-cleanup.json) · [默认构建复核](../../test-results/a9-evidence/lead-default-release-final.log)
+
+A9-Infra 已通过本地工程验收，可交给 Claude Opus 5.5 High UI Lead 与 Gemini Assist 开始 Stage A9-UI。
