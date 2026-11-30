@@ -4,8 +4,8 @@ Record the release commit and the preview and production origins when they are a
 
 ## Before deployment
 
-- [ ] Use Node 24 and Python 3.13. Run typecheck, unit tests, fixture byte checks, the 4× PyMuPDF sweep and at least 75,000 seeded fuzz cases with zero discards and zero crashes on the release commit. Run the full desktop and mobile Microsoft Edge suite, including selected downloads, keyboard navigation, and the English and Arabic preflight sample links. [Local verification commands](../../README.md#run-and-verify-locally)
-- [ ] Build with the intended public HTTPS origin and mount, and run the strict-origin check below. It verifies exactly seven static routes, unique titles and descriptions, self-canonicals, the two reciprocal `hreflang` pairs, JSON-LD, sitemap and robots metadata, Arabic root `lang="ar" dir="rtl"`, and zero named forms. Record the largest initial JavaScript size for that mount. Each route's entry must stay below 248,000 raw bytes and below 78,000 gzip bytes. Check that idle routes request zero PDF, HarfBuzz, and QR JavaScript. [Release contract](../subsystems/commercial-and-seo.md#static-routes-and-metadata)
+- [ ] Use Node 24 and Python 3.13. Run typecheck, unit tests, fixture byte checks, the 4× PyMuPDF sweep and at least 78,600 seeded fuzz cases with zero discards and zero crashes on the release commit. Run the full desktop and mobile Microsoft Edge suite, including selected downloads, keyboard navigation, and the English and Arabic preflight sample links. [Local verification commands](../../README.md#run-and-verify-locally)
+- [ ] Build with the intended public HTTPS origin and mount, and run the strict-origin check below. It verifies exactly ten static routes, unique titles and descriptions, self-canonicals, the two reciprocal `hreflang` pairs, JSON-LD, sitemap and robots metadata, Arabic root `lang="ar" dir="rtl"`, and zero named forms. Record the largest initial JavaScript size for that mount. Each route's entry must stay below 248,000 raw bytes and below 78,000 gzip bytes. Check that idle routes request zero PDF, HarfBuzz, and QR JavaScript. [Release contract](../subsystems/commercial-and-seo.md#static-routes-and-metadata)
 - [ ] Check the `/*` rule in `dist/_headers` for `Content-Security-Policy` with `connect-src 'none'`, `worker-src 'self'` and `form-action 'none'`, plus `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`. Confirm local font assets, the PDF.js worker, the batch worker, synthetic assets and license notices are in the build. [Cloudflare Pages headers](https://developers.cloudflare.com/pages/configuration/headers/)
 
 ## Strict-origin build
@@ -48,11 +48,12 @@ Keep the site as static Pages assets. `_headers` applies to static responses, so
 
 ## Hosted acceptance
 
-1. Fetch all seven routes by their direct URLs on the preview and again on the production origin after an authorized release. Follow any redirect and check that the final `200` response has the correct page title and expected CSP. Check the final path and canonical separately. Pages can serve the root page for a missing route, so status alone is insufficient. Check the headers on worker scripts as well. [Cloudflare Pages route matching](https://developers.cloudflare.com/pages/configuration/serving-pages/)
+1. Fetch all ten routes by their direct URLs on the preview and again on the production origin after an authorized release. Follow any redirect and check that the final `200` response has the correct page title and expected CSP. Check the final path and canonical separately. Pages can serve the root page for a missing route, so status alone is insufficient. Check the headers on worker scripts as well. [Cloudflare Pages route matching](https://developers.cloudflare.com/pages/configuration/serving-pages/)
 
    ```sh
    site='https://forms.example.org' # Use the deployed URL with any mount and trim its final slash.
-   for route in / /arabic-pdf-form-filler /ar/pdf-mail-merge /arabic-pdf-bidi-preflight /ar/arabic-pdf-bidi-preflight /preserve-leading-zeros-pdf /privacy-and-proof
+   for route in / /arabic-pdf-form-filler /ar/pdf-mail-merge /arabic-pdf-bidi-preflight /ar/arabic-pdf-bidi-preflight /preserve-leading-zeros-pdf /privacy-and-proof \
+     /ar/tafqeet-numbers-to-arabic-words /ar/arabic-receipt-voucher-pdf /ar/arabic-tax-invoice-quote-pdf
    do
      curl -fsSL -D - -o /dev/null -w 'Final URL: %{url_effective}\n' "$site$route" || exit 1
    done
@@ -84,4 +85,4 @@ Start when an approved URL is available. The suggested target is three completed
 | 6 | Ask prior testers whether they have a specific upcoming batch and what they currently do to prepare it. Record concrete requests, a repeat attempt if observed, and any differences between intended and actual use. |
 | 7 | Review attempted and completed sessions, workflow coverage, repeat intent, and open blockers. Continue a small trial once the hosted and correctness checks pass and the session target is met. Extend testing when evidence is thin. Pause on a reproducible privacy leak, wrong PDF value or incorrect print output until verified fixed. |
 
-Use counts from observed sessions and descriptions of the tested configurations in any public updates. Keep validation outside the runtime and use the seven A2 routes during the trial.
+Use counts from observed sessions and descriptions of the tested configurations in any public updates. Keep validation outside the runtime and use the ten approved A5 routes during the trial.

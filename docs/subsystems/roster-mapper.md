@@ -31,6 +31,12 @@
   - Deduplicate with a compatibility-normalized, case-insensitive key (`name.pdf`, `name-2.pdf`). ZIP independently rejects unsafe components, normalized duplicates, and names above 255 UTF-8 bytes.
   - Use the full batch filename plan in the queue, ZIP, audit, and optional merged-PDF cover index. An exported row keeps the filename and collision suffix from that plan for any subset.
 
+## Tafqeet amount in words
+
+- `src/core/tafqeet/engine.ts` converts nonnegative amounts locally using exact integer minor units. The maximum integer part is `999999999999`. `SAR`, `AED`, `EGP`, `QAR`, and `USD` allow up to two decimal places. `KWD`, `BHD`, and `OMR` allow up to three. The parser accepts ASCII, Arabic-Indic and Extended Arabic-Indic digits and `.` or `٫` as the decimal separator. Use amounts without digit grouping, scientific notation, or a negative sign.
+- The one-off converter and row derivation use the same currency grammar, including dual forms, gender agreement, plural and singular forms, and major and minor units. The converter can add `فقط … لا غير` around the result.
+- In batch fill, give the editable PDF a text field named `Tafqeet` or `{{Tafqeet}}` and include `Amount` and `Currency` in the roster. Preflight derives the field separately for each row from its numeric amount and currency code. A missing or invalid source value flags that row. Review the suggested fixes before export. [Starter examples](pdf-engine.md#mena-starter-templates) · [CLI examples](cli-automation.md#tafqeet-and-mena-starter-walkthrough)
+
 ## Relational Lookup Join
 
 - `src/core/roster/lookup-join.ts` performs an in-memory left join before PDF mapping. Each input is a parsed CSV or a selected visible worksheet from an XLSX workbook. Callers provide the exact `primaryKeyColumn` and `lookupKeyColumn` headers. Keys match by string equality by default, preserving case, whitespace, Unicode and leading zeros. A library caller can explicitly enable `trimWhitespace` for key comparison. Source cells keep their original strings.

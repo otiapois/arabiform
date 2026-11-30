@@ -43,6 +43,22 @@ npm run arabiform-cli -- --mode extract --in-dir ./arabiform-demo/editable --out
 npm run arabiform-cli -- --mode verify --manifest ./arabiform-demo/filled/custody-manifest.json --variant merged ./arabiform-demo/filled/arabiform-merged.pdf
 ```
 
+## Tafqeet and MENA starter walkthrough
+
+Convert one amount with `--mode tafqeet`. Use `npm --silent` for JSON without the npm script banner. Generate an editable bilingual PDF and matching synthetic CSV with `--mode studio --starter-template`, then use the normal fill command to check and export the sample. Use fresh output directories.
+
+حوّل مبلغًا واحدًا إلى كلمات عبر `--mode tafqeet`. استخدم `npm --silent` لقراءة JSON دون السطور التعريفية للأمر. أنشئ قالب PDF ثنائي اللغة قابلًا للتعبئة وجدول CSV اصطناعيًا مطابقًا عبر `--mode studio --starter-template`، ثم استخدم أمر التعبئة لفحص العينة وتصديرها. استخدم مجلّدات إخراج جديدة.
+
+```sh
+npm --silent run arabiform-cli -- --mode tafqeet --amount 299.50 --currency SAR
+npm run arabiform-cli -- --mode studio --starter-template receipt-voucher --out-dir ./arabiform-demo/mena-starter
+npm run arabiform-cli -- --mode fill --template ./arabiform-demo/mena-starter/receipt-voucher.pdf --roster ./arabiform-demo/mena-starter/receipt-voucher-synthetic-sample.csv --strict --out-dir ./arabiform-demo/mena-filled
+```
+
+The other starter IDs are `tax-invoice`, `quotation`, and `hr-certificate`. Substitute the ID in the generation command and both generated filenames in the fill command. The success JSON for `tafqeet` on stdout contains `status: "clean"`, `currency`, `formattedAmount`, and `text`. Add `--no-frame` to omit `فقط … لا غير`. An invalid amount or unsupported currency exits `2` and writes diagnostic JSON to stderr with `status: "blocked"`, `code`, and `message`. Argument errors such as a missing required option exit `1`. `fill --strict` exits `2` and writes zero files if any row is invalid.
+
+معرّفات القوالب الأخرى هي `tax-invoice` و`quotation` و`hr-certificate`. استبدل المعرّف في أمر الإنشاء وفي اسمَي الملفَّين المُنشَأين في أمر التعبئة. عند نجاح `tafqeet` يحتوي JSON في المخرج القياسي على `status: "clean"`، و`currency`، و`formattedAmount`، و`text`. أضف `--no-frame` لحذف عبارة `فقط … لا غير`. عند إدخال مبلغ غير صالح أو عملة غير مدعومة، يُرجع الأمر الرمز `2` ويكتب JSON إلى مخرج الأخطاء القياسي يتضمّن `status: "blocked"`، و`code`، و`message`. تُرجع أخطاء الوسائط، مثل نقص خيار مطلوب، الرمز `1`. إذا أخفق فحص أي صف، يخرج `fill --strict` بالرمز `2` دون كتابة ملفات. [Currency precision and row derivation](roster-mapper.md#tafqeet-amount-in-words) · [Starter template scope](pdf-engine.md#mena-starter-templates)
+
 ## 4-up print-shop walkthrough / تجربة الطباعة بأربعة سجلات لكل ورقة
 
 Run from the source checkout with the seven-record synthetic visitor badge fixture. Use a new output directory each time.
@@ -377,7 +393,8 @@ Exit `0` returns `status: 'ready'` with the batch and record totals and any find
 
 | `--mode` | English | العربية |
 | --- | --- | --- |
-| `studio` | Requires a starter ID in `--template` and `--out-dir`. Writes `<id>.pdf` and `<id>-synthetic-sample.csv`. The PDF is an editable AcroForm. The matching UTF-8 BOM CSV contains synthetic rows. | يتطلّب معرّف القالب في `--template` ومسار الإخراج في `--out-dir`. ينشئ قالب AcroForm قابلًا للتعبئة باسم `<id>.pdf` وجدولًا اصطناعيًا مطابقًا باسم `<id>-synthetic-sample.csv` بترميز UTF-8 وعلامة BOM. |
+| `studio` | Requires a starter ID in `--template` or `--starter-template`, plus `--out-dir`. Writes `<id>.pdf` and `<id>-synthetic-sample.csv`. The PDF is an editable AcroForm. The matching UTF-8 BOM CSV contains synthetic rows. | يتطلّب معرّف القالب في `--template` أو `--starter-template` ومسار الإخراج في `--out-dir`. ينشئ قالب AcroForm قابلًا للتعبئة باسم `<id>.pdf` وجدولًا اصطناعيًا مطابقًا باسم `<id>-synthetic-sample.csv` بترميز UTF-8 وعلامة BOM. |
+| `tafqeet` | Requires `--amount` and `--currency`. Writes the result as JSON to stdout. | يتطلّب `--amount` و`--currency`. يكتب النتيجة بصيغة JSON إلى المخرج القياسي. |
 | `diff-template` | Requires `--old`, `--new`, and `--out-dir`. A completed comparison writes `template-migration-report.csv` and `template-migration-report.json`. Adds `migrated-preset.json` when a supplied preset passes migration validation. | يتطلّب `--old` و`--new` و`--out-dir`. عند اكتمال المقارنة يكتب `template-migration-report.csv` و`template-migration-report.json`، ويضيف `migrated-preset.json` إذا اجتازت إعدادات الربط المقدّمة فحص الترحيل. |
 | `diff-batch` | Requires `--previous`, `--next`, and `--out-dir`. A completed comparison writes `delta-reprint-pdfs.zip`, `batch-diff-audit.csv`, `batch-diff-audit.json`, and `delta-reprint-summary.pdf`. | يتطلّب `--previous` و`--next` و`--out-dir`. عند اكتمال المقارنة يكتب `delta-reprint-pdfs.zip` و`batch-diff-audit.csv` و`batch-diff-audit.json` و`delta-reprint-summary.pdf`. |
 | `preflight` | Requires `--template`, `--roster`, and `--out-dir`. Checks mapping and values, including glyph fit, and writes `arabiform-preflight.csv` and `arabiform-preflight.json`. The files describe each row or the reason intake was blocked. | يتطلّب `--template` و`--roster` و`--out-dir`. يفحص الربط والقيم ومدى اتساع الحقول للحروف، ثم يكتب `arabiform-preflight.csv` و`arabiform-preflight.json` بتفاصيل كل صف أو سبب رفض المدخلات. |
@@ -406,6 +423,9 @@ Exit `0` returns `status: 'ready'` with the batch and record totals and any find
 | `--require-single-template` | In `merge-ledgers`, hold the export when source template SHA-256 hashes differ. | في `merge-ledgers`، يوقف التصدير عند اختلاف بصمات SHA-256 للقوالب المصدر. |
 | `--strict-collisions` | In `merge-ledgers`, hold the export when a record collides across batches. | في `merge-ledgers`، يوقف التصدير عند العثور على سجلّ متكرّر بين الدفعات. |
 | `--template <pdf>` / `--template <id>` | Source template for `preflight`, `inspect-prepress` or `fill`, or a built-in template ID for `studio`. For `packet`, repeat `--template <pdf>` two to four times in document order. | مسار القالب المصدر في `preflight` أو `inspect-prepress` أو `fill`، أو معرّف قالب مضمّن في `studio`. في `packet`، كرّر `--template <pdf>` من مرتين إلى أربع مرات بحسب ترتيب المستندات. |
+| `--starter-template <id>` | MENA starter ID for `studio`. Choose `receipt-voucher`, `tax-invoice`, `quotation`, or `hr-certificate`. | معرّف قالب الشرق الأوسط وشمال أفريقيا في `studio`. اختر `receipt-voucher` أو `tax-invoice` أو `quotation` أو `hr-certificate`. |
+| `--amount <decimal>` / `--currency <code>` | Pass both in `tafqeet` to convert one exact decimal amount. | مرّر الخيارَين في `tafqeet` لكتابة مبلغ عشري واحد بالحروف. |
+| `--no-frame` | In `tafqeet`, omit `فقط … لا غير` around the result. | في `tafqeet`، احذف `فقط … لا غير` من النتيجة. |
 | `--old <pdf>` / `--new <pdf>` | The original and revised AcroForm PDFs for `diff-template`. | مسارا قالبَي AcroForm القديم والجديد في `diff-template`. |
 | `--previous <zip>` / `--next <zip>` | The previous and new PDF batch ZIPs for `diff-batch`. | مسارا أرشيفَي ZIP السابق والجديد لملفات PDF في `diff-batch`. |
 | `--roster <csv-or-xlsx>` | Source table for `preflight`, `fill`, `packet`, or `statement-pack`. All templates in `packet` use the same roster. In `statement-pack`, use one line item per row. | جدول البيانات المصدر بصيغة CSV أو Excel في `preflight` أو `fill` أو `packet` أو `statement-pack`. تستخدم جميع قوالب `packet` الجدول نفسه. في `statement-pack`، ضع بندًا واحدًا في كل صف. |
