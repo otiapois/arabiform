@@ -12,7 +12,7 @@
 | Pages `/arabiform/` | 247,956 → 234,578 | 77,456 → 73,988 | 13,378 / 3,468 |
 | SmartBio `/tools/arabiform/` | 247,974 → 234,596 | 77,465 → 73,993 | 13,378 / 3,472 |
 
-三个实测 gzip 降幅均低于方案预估的约 3.8–5.5 kB，最终总量均达到 74,000 B 上限。Pages 的元数据使用 `https://otiapois.github.io`，SmartBio 使用 `https://www.smartbiocreator.top`。两个子路径和显式非占位 origin 的根挂载均通过 `--strict-origin`。真实 M31 子路径测试加载 PDF worker、绘制阿语印章，并打开下载的四页打印 PDF。恢复默认构建后，245 个文件的 SHA-256 与最终提交的首次默认构建逐个相同。[Pages 发布检查](../../test-results/a13-evidence/qa-main/cef7c5607ad8/verify-pages.log) · [SmartBio 发布检查](../../test-results/a13-evidence/qa-main/cef7c5607ad8/verify-nested.log) · [默认恢复](../../test-results/a13-evidence/qa-main/cef7c5607ad8/dist-restored.json)
+三个实测 gzip 降幅均低于方案预估的约 3.8–5.5 kB，三个最终值均符合 74,000 B 上限。Pages 的元数据使用 `https://otiapois.github.io`，SmartBio 使用 `https://www.smartbiocreator.top`。两个子路径和显式非占位 origin 的根挂载均通过 `--strict-origin`。真实 M31 子路径测试加载 PDF worker、绘制阿语印章，并打开下载的四页打印 PDF。恢复默认构建后，245 个文件的 SHA-256 与最终提交的首次默认构建逐个相同。[Pages 发布检查](../../test-results/a13-evidence/qa-main/cef7c5607ad8/verify-pages.log) · [SmartBio 发布检查](../../test-results/a13-evidence/qa-main/cef7c5607ad8/verify-nested.log) · [默认恢复](../../test-results/a13-evidence/qa-main/cef7c5607ad8/dist-restored.json)
 
 生产者按实施顺序记录了 AF-1 的 Pages 247,715 / 77,353 B，以及 AF-2 至 AF-5 默认挂载的 247,006 / 77,018、246,066 / 76,801、244,832 / 76,512、244,913 / 76,563 B。此时 gzip 仍超标。随后把填表子树预渲染到原有容器，在首次操作时接管真实节点。App 与默认展开的 More Tools 保持在入口。文件选择器先以可操作 HTML 出现，FilePicker 的 React 实现在激活后下载。最终 App 使用六个独立 lazy 声明，CLI、提取器和其他工具可各自打开。原 M14、M18、M33、M35 的首开请求断言保留。[分步实测](../../test-results/a13-evidence/producer/wt-a13-slim/af-entry-sizes.txt) · [最终实际请求与模块来源](../../test-results/a13-evidence/qa-main/cef7c5607ad8/after-action-proof.json)
 
@@ -38,3 +38,10 @@ EOSB 三问、Nitaqat 四问、采购工资单四问的可见文案与 FAQPage J
 - **312 个身份的计数口径。** 最终提交与 872ab465 之间共改三份 Web 源文件及一份 E2E 文件。最终提交实测四个独立 M34、两片固定余集各 21 项、普通 Fill 四项及 34 项关联回归。对重叠测试只取一份明确回执，最终提交计 74 个不同身份。另 238 个沿用 872ab465 的未受影响成功记录。完整保留 v4.0 的 302 个原身份，两种视口各 156 个。被计入的 312 份记录共 30,110 个本地请求，外连、WebSocket、浏览器与非预期 HTTP 错误、横向溢出、自动重试及跳过均为 0。4187、4193、4194、4196 端口均已关闭。[最后变动范围与消费者](../../test-results/a13-evidence/qa-main/cef7c5607ad8/recovery-delta.json) · [分片、时间门及跨版本覆盖](../../test-results/a13-evidence/qa-main/cef7c5607ad8/browser-coverage.json)
 
 24 份源 CSS 共 156,523 B，磁盘字节数、SHA-256 和 Git blob 与 v4.0 基线逐份相同。63 B 的 `fixtures/.gitattributes` 保留 Git blob `16687c743d52cd6832cb834023e0b8160b38bf1e`，磁盘 SHA-256 为 `ae9ffd9ead7fb974cdd02e20058d126d6b789349f82a3592cc1313db5dbb6f47`。包和锁文件版本均为 4.1.0，英阿与中文 README 已同步。本报告链接的原始回执保存在主工作区 Git 忽略的 `test-results/a13-evidence`。本次交付范围为本地 A13-Infra，发布和线上验收归后续阶段。[受保护文件证明](../../test-results/a13-evidence/qa-main/cef7c5607ad8/protected-and-article85.json)
+
+
+## 主分支收口
+
+独立验收提交 a8b3d5ec07062a40ede4cc63aebf13624ec9b01e 已快进至 main。四个临时工作树、对应分支和专用目录已清理。默认 / 构建复验通过，最重入口为 234547 B raw / 73971 B gzip。24 份 CSS 的物理字节与 Git blob 均与基线一致，fixture 属性的 Git blob 仍为 16687c743d52cd6832cb834023e0b8160b38bf1e。 [清理凭据](../../test-results/a13-evidence/lead-worktree-cleanup.json) · [默认构建复验](../../test-results/a13-evidence/lead-final-verify.log)
+
+ArabiForm v4.1.0 的 A13-Infra 已验收，可交接 A13-UI。
