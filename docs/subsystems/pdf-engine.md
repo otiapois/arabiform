@@ -183,7 +183,7 @@ The Arabic font path uses local HarfBuzz shaping for the tashkeel check. It comp
 
 ## MENA Starter Templates
 
-The builders under `src/core/templates/` generate bilingual A4 AcroForms with the bundled Noto fonts and matching synthetic CSVs. The editable templates go through the same local intake, mapping, glyph-fit preflight, and export paths as uploaded PDFs. Use the 4× PyMuPDF checks to verify actual PDF fill and appearance bounds for all eight starters. [Browser gallery](web-preview-seo.md#mena-starter-gallery-and-arabic-landing-pages) · [CLI generation and fill](cli-automation.md#tafqeet-and-mena-starter-walkthrough)
+The builders under `src/core/templates/` generate bilingual A4 AcroForms with the bundled Noto fonts and matching synthetic CSVs. The editable templates go through the same local intake, mapping, glyph-fit preflight, and export paths as uploaded PDFs. Use the 4× PyMuPDF checks to verify actual PDF fill and appearance bounds for all ten starters. [Browser gallery](web-preview-seo.md#mena-starter-gallery-and-arabic-landing-pages) · [CLI generation and fill](cli-automation.md#tafqeet-and-mena-starter-walkthrough)
 
 | Template ID | Document | Sample fields |
 | --- | --- | --- |
@@ -195,12 +195,16 @@ The builders under `src/core/templates/` generate bilingual A4 AcroForms with th
 | `leave-request` | Leave request form | Includes employee identifiers, department, leave type, start and end dates, requested days, request date, and reason. |
 | `eosb-settlement` | Final settlement voucher | Includes employee details, service dates, departure reason, monthly wage, estimated SAR `Amount`, and a `BoundaryNotice` for the five-year resignation case. The browser estimator or local CLI can supply a prefilled row. The fill engine derives Arabic Tafqeet from the row’s current `Amount` and `Currency`. |
 | `delivery-note` | Warehouse delivery note | The sample CSV includes `DeliveryNo`, `GregorianDate`, `Warehouse`, `ReceivedBy`, `ItemCode`, `Quantity`, and `Description`. The editable `{{HijriDate}}` field derives from the Gregorian date. |
+| `purchase-order` | Purchase order | Use `OrderNo` such as `PO-00123`, `IssueDate`, `SupplierName`, two item and quantity pairs, and the row total in `Amount` and `Currency`. Batch fill derives `{{Tafqeet}}`. |
+| `salary-payslip` | Salary payslip | Use `PaySlipNo`, `EmployeeID`, `EmployeeName`, `GregorianDate`, `Basic`, `Housing`, `Transport`, `GOSI`, `Deductions`, and `Currency`. Batch fill derives net pay, `{{Tafqeet}}`, and `{{HijriDate}}`. |
 
 Keep `EmployeeID` and `Iqama Number` as text in HR rosters to preserve leading zeros.
 
 Use the settlement voucher to preview and export the supplied estimate as a PDF. Confirm the official amount before using the voucher for a payout. The delivery note’s date uses the same local tabular conversion as the standalone tool. [Calculator assumptions](cli-automation.md#saudi-end-of-service-and-hijri-date-walkthrough) · [Date derivation rules](roster-mapper.md#hijri-date-in-batch-fill)
 
 The synthetic invoice uses a fixed 15% VAT example, rounded half up to the currency’s smallest unit. Its PDF is a formatting template with no digital signature or ZATCA certification. It does not sign or submit Phase 2 e-invoices. [Exact decimal handling](roster-mapper.md#tafqeet-amount-in-words)
+
+The Nitaqat estimator opens a separate bilingual HR planning summary AcroForm using the estimated row. The workbench preflights it before PDF export. The CLI estimator can generate the equivalent planning summary and its CSV. [Workbench preview and export](web-preview-seo.md#nitaqat-summary-and-starter-cli-recipes) · [Offline summary files](cli-automation.md#saudi-nitaqat-walkthrough)
 
 ## Multi-Template Packet Assembly
 

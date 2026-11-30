@@ -4,7 +4,7 @@
 
 ArabiForm creates reusable AcroForm templates, fills interactive PDFs from CSV or Excel (`.xlsx`), and combines multiple forms into a printable PDF for each person. It also compares batch exports for selective reprinting, extracts saved field values, checks delivered PDFs or QR text against supported custody manifests, and consolidates batch custody ledgers. The browser workbench and the local CLI process files on your device.
 
-This manual covers v3.9.0 from source. The hosted demo reflects the deployed build. The calculator links require a v3.9.0 deployment. [Open the hosted demo on GitHub Pages](https://otiapois.github.io/arabiform/)
+This manual covers v4.0.0 from source. The hosted demo reflects the deployed build. The Nitaqat and purchase order/payslip links become active after v4.0.0 is deployed. [Open the hosted demo on GitHub Pages](https://otiapois.github.io/arabiform/)
 
 | | English | العربية |
 | --- | --- | --- |
@@ -35,9 +35,11 @@ Open **What do these terms mean?** by the file pickers for short explanations of
 
 ## MENA starter templates and Tafqeet
 
-In **Fill PDFs**, open **MENA starter templates**. The eight bilingual A4 starters are a cash receipt and payment voucher, tax invoice, price quotation, HR experience and salary certificate, monthly attendance sheet, leave request form, final settlement voucher, and warehouse delivery note. Each opens an editable AcroForm PDF and a matching **Synthetic Sample** CSV for preview and batch filling. In the HR CSVs, keep the employee ID and Iqama number as text to preserve leading zeros. [Template IDs and fields](docs/subsystems/pdf-engine.md#mena-starter-templates)
+In **Fill PDFs**, open **MENA starter templates**. The ten bilingual A4 starters are a cash receipt and payment voucher, tax invoice, price quotation, HR experience and salary certificate, monthly attendance sheet, leave request form, final settlement voucher, warehouse delivery note, purchase order, and salary payslip. Each opens an editable AcroForm PDF and a matching **Synthetic Sample** CSV for preview and batch filling. Keep identifiers such as employee ID and Iqama number as text to preserve leading zeros. [Template IDs and fields](docs/subsystems/pdf-engine.md#mena-starter-templates)
 
 The attendance sheet has arrival, departure, and status fields for each day in the month. The leave request form records the leave type, dates, number of days, and reason. The Arabic HR guide at `ar/arabic-hr-attendance-leave-pdf/` links to both samples in the Arabic workbench.
+
+The purchase order keeps `PO-00123` as text and includes supplier and line items. It spells out the supplied total in Arabic using `{{Tafqeet}}`. The salary payslip computes net pay as basic pay plus housing and transport allowances, minus the GOSI and other deduction amounts you supply. It writes the net in Arabic words with `{{Tafqeet}}` and derives `{{HijriDate}}` from `GregorianDate`. Enter the GOSI amount from your payroll records. The [Arabic purchase order and payslip guide](https://otiapois.github.io/arabiform/ar/arabic-purchase-order-payslip-pdf/) opens either synthetic sample. [Payroll and currency inputs](docs/subsystems/roster-mapper.md#purchase-order-and-salary-payslip)
 
 Use the Arabic Tafqeet page (`ar/tafqeet-numbers-to-arabic-words/`) to write one amount in Arabic words on your device. The receipt and invoice links open a synthetic batch in the Arabic workbench. In a batch, Tafqeet derives the amount in words from each row’s `Amount` and `Currency` and fills the `Tafqeet` or `{{Tafqeet}}` text field. Each invalid amount or currency is flagged during preflight.
 
@@ -57,6 +59,12 @@ This is an estimation aid based on Saudi Labor Law Articles 84–85. Confirm the
 On the [Hijri–Gregorian converter](https://otiapois.github.io/arabiform/ar/hijri-gregorian-date-converter-pdf/), choose a direction and enter a date as `YYYY-MM-DD`. The result includes the ISO Gregorian date, numeric and Arabic Hijri dates, and the weekday in English and Arabic. It uses a deterministic tabular calendar from Gregorian 1900 through 2100. Observed lunar dates may differ by ±1 day. Choose **افتح سند التسليم بالتاريخ المحوّل** to open a warehouse delivery note (`delivery-note`) with the converted date. Its editable `{{HijriDate}}` field derives from the row’s `GregorianDate` column. To fill other delivery fields, add the details to a local roster or use the separate synthetic sample to see a complete note. [Template fields](docs/subsystems/pdf-engine.md#mena-starter-templates) · [Batch date requirements](docs/subsystems/roster-mapper.md#hijri-date-in-batch-fill)
 
 Both actions open the PDF workbench in the same tab. The workbench reads and removes the single row from tab session storage. Both calculators also let you download that row as a local CSV.
+
+## Saudi Nitaqat ratio estimator
+
+Open the [Arabic Nitaqat ratio estimator](https://otiapois.github.io/arabiform/ar/saudi-nitaqat-calculator/) and enter your Saudi and non-Saudi worker counts. For a planning scenario, enter additional worker counts at weights from 0% to 100% and set a comparison target. The result is the weighted Saudi count divided by the total weighted workforce. The displayed percentage rounds to two decimal places and the target comparison uses the exact ratio. An empty effective workforce blocks the calculation.
+
+Choose **افتح ملخص الموارد البشرية بصيغة PDF** to open the summary in the Arabic workbench, preview it, and export the PDF. The workbench receives the summary row in the same tab and reads it once. ArabiForm runs this planning estimate independently of HRSD and Qiwa. For an official establishment assessment based on its economic activity and worker data, open Qiwa through the ministry’s service page. [HRSD Nitaqat Calculator](https://www.hrsd.gov.sa/en/ministry-services/services/%D8%AD%D8%A7%D8%B3%D8%A8%D8%A9-%D9%86%D8%B7%D8%A7%D9%82%D8%A7%D8%AA) · [Offline command and summary files](docs/subsystems/cli-automation.md#saudi-nitaqat-walkthrough)
 
 ## Design fields
 
@@ -314,9 +322,13 @@ npm run arabiform-cli -- --mode studio --template certificate-bilingual --out-di
 
 `studio` creates an editable bilingual template and a matching synthetic CSV. Run `preflight` to check a CSV or Excel batch and write diagnostics, `fill` to write editable and flattened ZIPs plus a merged print PDF, `packet` to assemble two to four templates into one flattened PDF per ready recipient, `extract` to read saved form values from 1–200 PDFs, or `verify` to compare PDF bytes or a custody QR record with an unsigned batch receipt. Use `diff-template` to compare template revisions and optionally migrate a saved preset.
 
-Run `npm --silent run arabiform-cli -- --mode tafqeet --amount 299.50 --currency SAR` to convert one amount to Arabic words. An invalid amount or currency returns exit `2`. Use `--mode studio --starter-template attendance-sheet --out-dir ./arabiform-demo/attendance` to generate an attendance PDF and matching synthetic CSV locally. The same option accepts `leave-request`, `eosb-settlement`, and `delivery-note`. [Generation and fill commands for all eight MENA starters](docs/subsystems/cli-automation.md#tafqeet-and-mena-starter-walkthrough)
+Run `npm --silent run arabiform-cli -- --mode tafqeet --amount 299.50 --currency SAR` to convert one amount to Arabic words. An invalid amount or currency returns exit `2`. Use `--mode studio --starter-template attendance-sheet --out-dir ./arabiform-demo/attendance` to generate an attendance PDF and matching synthetic CSV locally. The same option accepts `leave-request`, `eosb-settlement`, `delivery-note`, `purchase-order`, and `salary-payslip`. [Generation and fill commands for all ten MENA starters](docs/subsystems/cli-automation.md#tafqeet-and-mena-starter-walkthrough)
 
 Use `--mode saudi-eosb --monthly-wage 5000.00 --start-date 2020-01-01 --end-date 2026-01-01 --reason resignation` to estimate a payout. Add `--out-dir` to write a prefilled settlement CSV. Use `--mode hijri-date --gregorian 2024-02-29` for date conversion, or pass `--hijri 1448-09-15` to convert from Hijri. Both modes print JSON. [Offline calculator commands](docs/subsystems/cli-automation.md#saudi-end-of-service-and-hijri-date-walkthrough)
+
+For a Nitaqat planning estimate, run `npm --silent run arabiform-cli -- --mode saudi-nitaqat --saudi-count 8 --non-saudi-count 12 --target-bps 3000 --out-dir ./arabiform-demo/nitaqat`. This writes a summary PDF and CSV and prints the estimate as JSON. [Weighted inputs, output names and exit codes](docs/subsystems/cli-automation.md#saudi-nitaqat-walkthrough)
+
+With a MENA starter loaded, open **Starter CLI recipe** under **Local CLI command**. Choose your shell, review the template, roster path, supported field tokens and output name, then copy or save the command. Run it from your local source checkout using the installed dependencies and supply the local roster. Export a mapping preset for a job that uses browser-specific mappings or settings. [Recipe setup, limitations and runnable examples](docs/subsystems/cli-automation.md#starter-cli-recipes)
 
 Use `--mode statement-pack --roster <csv-or-xlsx> --out-dir <dir>` for itemized, bilingual statements. Exit `0` writes all three outputs. Exit `2` reports a held pack with zero files written. Exit `1` indicates invalid arguments or a file I/O error. [Synthetic statement command and optional flags](docs/subsystems/cli-automation.md#statement-pack-walkthrough--تجربة-حزمة-الكشوف-المفصلة)
 
@@ -360,13 +372,13 @@ The committed synthetic PDFs, CSV, and workbook support offline testing after in
 
 For a local run, use `npm run dev`. Use `npm run preview` after a build to serve the production headers at `http://127.0.0.1:4173`. Run `npm run test:e2e` with Microsoft Edge installed. The Edge suite is separate from the CI checks above and uses the installed browser.
 
-The seeded fuzz tests cover roster parsing, worksheet selection, field design, form filling and extraction, mixed-direction text, archive paths, fonts, print layout, stamps, custody hashes and consolidation, CLI input and failure paths, statement grouping and pagination, exact Tafqeet amounts, service-year thresholds, and Hijri date round trips. A9 acceptance requires at least 84,000 accepted deterministic cases with zero discards or crashes. The 4× PyMuPDF checks cover all eight MENA starters. Inspect a test export with your own data, PDF viewer and printer before printing a batch.
+The seeded fuzz tests cover roster parsing, worksheet selection, field design, form filling and extraction, mixed-direction text, archive paths, fonts, print layout, stamps, custody hashes and consolidation, CLI input and failure paths, statement grouping and pagination, exact Tafqeet amounts, service-year thresholds, and Hijri date round trips. A11 acceptance requires at least 87,000 accepted deterministic cases with zero discards or crashes, including weighted ratio boundaries and CLI recipe quoting. The 4× PyMuPDF check covers all ten MENA starters. Inspect a test export with your own data, PDF viewer and printer before printing a batch.
 
 For Windows development, keep the checkout, worktrees, dependencies, and Python environment on `D:`. Direct npm and pip caches to `D:\cache\arabiform\npm` and `D:\cache\arabiform\pip` with their `--cache` and `--cache-dir` flags. Point the local session’s `TEMP` and `TMP` to an existing `D:` directory. If you need a Playwright browser cache, set `PLAYWRIGHT_BROWSERS_PATH=D:\cache\ms-playwright`.
 
 ## Static build
 
-`npm run build` writes thirteen static routes to `dist/` along with local assets, a sitemap, `robots.txt`, Cloudflare Pages `_headers` and `_redirects`, and license notices. Cloudflare Pages and local production preview redirect `/ar` and `/ar/` to `/ar/pdf-mail-merge`.
+`npm run build` writes fifteen static routes to `dist/` along with local assets, a sitemap, `robots.txt`, Cloudflare Pages `_headers` and `_redirects`, and license notices. Cloudflare Pages and local production preview redirect `/ar` and `/ar/` to `/ar/pdf-mail-merge`.
 
 - `/`
 - `/arabic-pdf-form-filler`
@@ -376,7 +388,7 @@ For Windows development, keep the checkout, worktrees, dependencies, and Python 
 - `/preserve-leading-zeros-pdf`
 - `/privacy-and-proof`
 
-Use these six Arabic feature page paths relative to the mount.
+Use these eight Arabic feature page paths relative to the mount.
 
 - Tafqeet amount converter `ar/tafqeet-numbers-to-arabic-words/`
 - Cash receipt and payment voucher `ar/arabic-receipt-voucher-pdf/`
@@ -384,6 +396,8 @@ Use these six Arabic feature page paths relative to the mount.
 - Employee attendance and leave requests `ar/arabic-hr-attendance-leave-pdf/`
 - Saudi end-of-service estimator `ar/saudi-end-of-service-calculator-pdf/`
 - Hijri–Gregorian date converter `ar/hijri-gregorian-date-converter-pdf/`
+- Saudi Nitaqat ratio estimator `ar/saudi-nitaqat-calculator/`
+- Purchase order and salary payslip `ar/arabic-purchase-order-payslip-pdf/`
 
 The Arabic HR guide is static HTML with no entry JavaScript. The samples open in the Arabic workbench. Simplified Chinese is a workbench language selected in the header.
 
@@ -403,7 +417,7 @@ In the `otiapois/arabiform` repository, set **Settings → Pages → Source** to
 
 Keep `VITE_BASE` set for `npm run preview` to serve the bundle at its configured mount. Subpath pages declare a content security policy in their HTML. Cloudflare Pages and local preview apply the additional HTTP response-header protections from `_headers`. Configure equivalent response headers on any other host that supports them. [PowerShell and POSIX release commands](docs/launch/cloudflare-pages-7day-launch.md#strict-origin-build)
 
-See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md), [bilingual changelog](CHANGELOG.md), [project instructions](AGENTS.md), [subsystems](docs/subsystems/README.md), [code standards](docs/code-standards.md), [lessons](LESSONS.md), [v3.9.0 A9 brief](docs/tasks/A9-arabiform-saudi-eosb-hijri-and-starters.md), [v3.8.0 A7 brief](docs/tasks/A7-arabiform-worker-batch-and-trilingual-ui.md), [v3.7.0 A5 brief](docs/tasks/A5-arabiform-tafqeet-and-mena-starter-templates.md), [v3.6.0 A2 brief](docs/tasks/A2-arabiform-seo-slimdown-monetization.md), and [earlier milestone briefs](docs/tasks/). [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md), [bilingual changelog](CHANGELOG.md), [project instructions](AGENTS.md), [subsystems](docs/subsystems/README.md), [code standards](docs/code-standards.md), [lessons](LESSONS.md), [v4.0.0 A11 brief](docs/tasks/A11-arabiform-nitaqat-10templates-and-cli-recipes.md), [v3.9.0 A9 brief](docs/tasks/A9-arabiform-saudi-eosb-hijri-and-starters.md), [v3.8.0 A7 brief](docs/tasks/A7-arabiform-worker-batch-and-trilingual-ui.md), [v3.7.0 A5 brief](docs/tasks/A5-arabiform-tafqeet-and-mena-starter-templates.md), [v3.6.0 A2 brief](docs/tasks/A2-arabiform-seo-slimdown-monetization.md), and [earlier milestone briefs](docs/tasks/). [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## العربية
 
@@ -411,7 +425,7 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 
 تنشئ أداة ArabiForm قوالب AcroForm قابلة لإعادة الاستخدام، وتملأ النماذج التفاعلية من جدول CSV أو Excel (`.xlsx`)، وتجمع عدة نماذج في ملف PDF قابل للطباعة لكل شخص. ويمكنك مقارنة دفعات التصدير لطباعة الملفات المتغيّرة، واستخراج قيم الحقول المحفوظة، والتحقّق من ملفات PDF المستلمة أو نص رمز QR بالرجوع إلى بيانات الحيازة المدعومة، ودمج بيانات حيازة عدّة دفعات. تُعالَج الملفات على جهازك سواء استخدمت واجهة المتصفح أو الطرفية.
 
-يشرح هذا الدليل الإصدار v3.9.0 من الشفرة المصدرية. تعرض النسخة التجريبية الإصدار المنشور على الموقع. تتطلّب روابط الحاسبتين نشر الإصدار v3.9.0. [افتح النسخة التجريبية المستضافة على GitHub Pages](https://otiapois.github.io/arabiform/)
+يشرح هذا الدليل الإصدار v4.0.0 من الشفرة المصدرية. تعرض النسخة التجريبية الإصدار المنشور على الموقع. تعمل روابط حاسبة نطاقات ودليل أمر الشراء وكشف الراتب بعد نشر الإصدار v4.0.0. [افتح النسخة التجريبية المستضافة على GitHub Pages](https://otiapois.github.io/arabiform/)
 
 | | العربية | English |
 | --- | --- | --- |
@@ -442,9 +456,11 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 
 ### التفقيط والنماذج الجاهزة
 
-في «تعبئة ملفات PDF»، افتح «نماذج جاهزة للشرق الأوسط وشمال أفريقيا». ستجد ثمانية نماذج بمقاس A4 بالعربية والإنجليزية، وهي سند قبض وصرف، وفاتورة ضريبية، وعرض سعر، وشهادة خبرة وتعريف بالراتب، وسجلّ الحضور والانصراف الشهري، ونموذج طلب إجازة، ومخالصة نهاية خدمة، وسند تسليم مخازن. يفتح كل خيار نموذج AcroForm قابلًا للتعبئة وجدول CSV مطابقًا موسومًا بعبارة «عينة اصطناعية». اكتب الرقم الوظيفي ورقم الإقامة كنص للحفاظ على الأصفار البادئة. [معرّفات النماذج وحقولها](docs/subsystems/pdf-engine.md#mena-starter-templates)
+في «تعبئة ملفات PDF»، افتح «نماذج جاهزة للشرق الأوسط وشمال أفريقيا». ستجد عشرة نماذج بمقاس A4 بالعربية والإنجليزية، وهي سند قبض وصرف، وفاتورة ضريبية، وعرض سعر، وشهادة خبرة وتعريف بالراتب، وسجلّ الحضور والانصراف الشهري، ونموذج طلب إجازة، ومخالصة نهاية خدمة، وسند تسليم مخازن، وأمر شراء، وكشف راتب. يفتح كل خيار نموذج AcroForm قابلًا للتعبئة وجدول CSV مطابقًا موسومًا بعبارة «عينة اصطناعية». اكتب المعرّفات مثل الرقم الوظيفي ورقم الإقامة كنص للحفاظ على الأصفار البادئة. [معرّفات النماذج وحقولها](docs/subsystems/pdf-engine.md#mena-starter-templates)
 
 يحتوي سجلّ الحضور على خانات لوقت الحضور والانصراف والحالة لكل يوم من الشهر. يتضمّن طلب الإجازة نوعها وتواريخها وعدد أيامها وسببها. تجد رابطَي العينتين في الدليل العربي على `ar/arabic-hr-attendance-leave-pdf/`.
+
+يحتفظ أمر الشراء بالرقم `PO-00123` كنص، ويضم بيانات المورد والأصناف. يكتب الإجمالي الذي أدخلته بالحروف في `{{Tafqeet}}`. يحسب كشف الراتب الصافي بجمع الأساسي وبدلَي السكن والنقل وطرح مبلغ التأمينات الاجتماعية والاستقطاعات الأخرى التي تدخلها. يكتب الصافي بالحروف في `{{Tafqeet}}` ويحوّل `GregorianDate` إلى التاريخ الهجري في `{{HijriDate}}`. أدخل مبلغ التأمينات من سجل الرواتب. يمكنك فتح كلتا العينتين من [دليل أمر الشراء وكشف الراتب](https://otiapois.github.io/arabiform/ar/arabic-purchase-order-payslip-pdf/). [أعمدة الرواتب والعملات](docs/subsystems/roster-mapper.md#purchase-order-and-salary-payslip)
 
 استخدم صفحة التفقيط (`ar/tafqeet-numbers-to-arabic-words/`) لكتابة مبلغ واحد بالحروف العربية على جهازك. يفتح رابط السند أو الفاتورة دفعة اصطناعية في واجهة العمل العربية. عند تعبئة دفعة، يكتب البرنامج مبلغ كل صف بالحروف في الحقل `Tafqeet` أو `{{Tafqeet}}` استنادًا إلى عمودَي `Amount` و`Currency`. تظهر المبالغ أو العملات غير الصالحة في الفحص المسبق.
 
@@ -464,6 +480,12 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 في [محوّل التاريخ الهجري والميلادي](https://otiapois.github.io/arabiform/ar/hijri-gregorian-date-converter-pdf/)، اختر اتجاه التحويل وأدخل التاريخ بصيغة `YYYY-MM-DD`. تظهر النتيجة بالتاريخ الميلادي بصيغة ISO والهجري بالأرقام وبالصيغة العربية، مع يوم الأسبوع بالعربية والإنجليزية. يستخدم المحوّل التقويم الهجري الحسابي من سنة 1900 إلى 2100 ميلادية. قد يختلف التاريخ المعتمد بحسب رؤية الهلال بيوم واحد زيادةً أو نقصانًا. اختر «افتح سند التسليم بالتاريخ المحوّل» لفتح سند تسليم المخازن (`delivery-note`) بالتاريخ المحوّل. يُملأ حقل PDF المسمّى `{{HijriDate}}` من عمود `GregorianDate` في الصفّ. أضف بقية بيانات التسليم إلى جدول محلي، أو افتح العيّنة الاصطناعية المنفصلة لترى سندًا مكتملًا. [حقول النماذج](docs/subsystems/pdf-engine.md#mena-starter-templates) · [متطلبات تعبئة التواريخ على دفعات](docs/subsystems/roster-mapper.md#hijri-date-in-batch-fill)
 
 يفتح الخياران واجهة العمل في التبويب نفسه. تقرأ الواجهة الصفّ من ذاكرة جلسة التبويب ثم تحذفه منها. يمكنك أيضًا تنزيل الصفّ بصيغة CSV من كلتا الحاسبتين.
+
+### تقدير نسبة التوطين في نطاقات
+
+افتح [حاسبة تقدير نسبة التوطين](https://otiapois.github.io/arabiform/ar/saudi-nitaqat-calculator/) وأدخل عدد العاملين السعوديين وغير السعوديين. يمكنك إضافة أعداد منفصلة بأوزان تختارها من ٠٪ إلى ١٠٠٪ وتحديد نسبة مستهدفة للتخطيط. تُحسب النسبة بقسمة العدد الموزون للسعوديين على العدد الموزون لجميع العاملين. تُعرض النسبة بمنزلتين عشريتين وتُقارَن بالهدف قبل التقريب. إذا كان إجمالي العدد الموزون صفرًا، يتوقف الحساب.
+
+اضغط «افتح ملخص الموارد البشرية بصيغة PDF» لمعاينة الملخص وتصديره من واجهة العمل العربية. يُنقل صف الملخص إلى التبويب نفسه وتقرأه واجهة العمل مرة واحدة. يعمل تقدير ArabiForm محليًا وباستقلال عن الوزارة ومنصة قوى. لتقييم المنشأة رسميًا بحسب نشاطها الاقتصادي وبيانات العاملين، افتح قوى عبر خدمة الوزارة. [خدمة حاسبة نطاقات لدى الوزارة](https://www.hrsd.gov.sa/en/ministry-services/services/%D8%AD%D8%A7%D8%B3%D8%A8%D8%A9-%D9%86%D8%B7%D8%A7%D9%82%D8%A7%D8%AA) · [الأمر المحلي وملفات الملخص](docs/subsystems/cli-automation.md#saudi-nitaqat-walkthrough)
 
 ### تصميم حقول النموذج
 
@@ -721,9 +743,13 @@ npm run arabiform-cli -- --mode studio --template certificate-bilingual --out-di
 
 ينشئ `studio` قالبًا ثنائي اللغة قابلًا للتعبئة وجدول CSV اصطناعيًا مطابقًا. يفحص `preflight` دفعة CSV أو Excel ويكتب تقارير الفحص. ينتج `fill` أرشيفَي ZIP للملفات القابلة للتعديل والمسطّحة وملف PDF مدمجًا للطباعة. يجمع `packet` من قالبين إلى أربعة في ملف PDF مسطّح لكل شخص جاهز. يستخرج `extract` قيم الحقول المحفوظة من ملف PDF واحد إلى 200 ملف. يقارن `verify` بايتات الملف أو سجلّ رمز QR ببيان دفعة غير موقّع. يقارن `diff-template` إصدارَي قالب ويتيح ترحيل إعدادات الربط المحفوظة.
 
-شغّل `npm --silent run arabiform-cli -- --mode tafqeet --amount 299.50 --currency SAR` لكتابة مبلغ واحد بالحروف العربية. يؤدي إدخال مبلغ غير صالح أو عملة غير مدعومة إلى رمز الخروج `2`. استخدم `--mode studio --starter-template attendance-sheet --out-dir ./arabiform-demo/attendance` لإنشاء سجلّ الحضور وجدول CSV اصطناعي مطابق على جهازك. يقبل الخيار أيضًا `leave-request` و`eosb-settlement` و`delivery-note`. [أوامر إنشاء النماذج الثمانية وتعبئتها](docs/subsystems/cli-automation.md#tafqeet-and-mena-starter-walkthrough)
+شغّل `npm --silent run arabiform-cli -- --mode tafqeet --amount 299.50 --currency SAR` لكتابة مبلغ واحد بالحروف العربية. يؤدي إدخال مبلغ غير صالح أو عملة غير مدعومة إلى رمز الخروج `2`. استخدم `--mode studio --starter-template attendance-sheet --out-dir ./arabiform-demo/attendance` لإنشاء سجلّ الحضور وجدول CSV اصطناعي مطابق على جهازك. يقبل الخيار أيضًا `leave-request` و`eosb-settlement` و`delivery-note` و`purchase-order` و`salary-payslip`. [أوامر إنشاء النماذج العشرة وتعبئتها](docs/subsystems/cli-automation.md#tafqeet-and-mena-starter-walkthrough)
 
 استخدم `--mode saudi-eosb --monthly-wage 5000.00 --start-date 2020-01-01 --end-date 2026-01-01 --reason resignation` لتقدير المكافأة. أضف `--out-dir` لحفظ صفّ التقدير في ملف CSV لتعبئة المخالصة. استخدم `--mode hijri-date --gregorian 2024-02-29` لتحويل تاريخ ميلادي، أو مرّر `--hijri 1448-09-15` للتحويل من الهجري. يطبع الأمران النتيجة بصيغة JSON. [أوامر الحاسبتين دون اتصال](docs/subsystems/cli-automation.md#saudi-end-of-service-and-hijri-date-walkthrough)
+
+لتقدير نسبة التوطين لأغراض التخطيط، شغّل `npm --silent run arabiform-cli -- --mode saudi-nitaqat --saudi-count 8 --non-saudi-count 12 --target-bps 3000 --out-dir ./arabiform-demo/nitaqat`. يكتب الأمر الملخّص بصيغتَي PDF وCSV ويطبع التقدير بصيغة JSON. [الأوزان وأسماء الملفات ورموز الخروج](docs/subsystems/cli-automation.md#saudi-nitaqat-walkthrough)
+
+بعد فتح نموذج جاهز، اختر «وصفة سطر الأوامر للقالب الجاهز» ضمن «أمر التشغيل المحلي». اختر واجهة الأوامر، وراجع معرّف النموذج ومسار الجدول والحقول المحسوبة ونمط اسم الملف، ثم انسخ الأمر أو احفظه. نفّذه من مجلد الشفرة المصدرية بعد تثبيت الحزم وحدّد مسار جدولك المحلي. صدّر إعدادات الربط إذا أردت إعادة استخدام ربط الحقول أو إعدادات الطباعة. [متطلبات الأمر وحدوده وأمثلة جاهزة للتشغيل](docs/subsystems/cli-automation.md#starter-cli-recipes)
 
 استخدم `--mode statement-pack --roster <csv-or-xlsx> --out-dir <dir>` لإعداد كشوف مفصّلة باللغتين. يعني رمز الخروج `0` أن الأداة كتبت الملفات الثلاثة. يعني `2` توقّف الحزمة دون كتابة أي ملف. ويشير `1` إلى خطأ في صيغة الأمر أو في التعامل مع الملفات. [أمر تجربة الكشوف وخياراته](docs/subsystems/cli-automation.md#statement-pack-walkthrough--تجربة-حزمة-الكشوف-المفصلة)
 
@@ -749,13 +775,13 @@ npm run arabiform-cli -- --mode studio --template certificate-bilingual --out-di
 
 ### التحقق محليًا
 
-بعد تثبيت الحزم، يمكن تنفيذ الاختبارات بالملفات الاصطناعية المرفقة دون اتصال بالإنترنت. يشغّل `npm run test:fuzz` حالات قابلة للتكرار تشمل قراءة الجداول وتعبئة النماذج واستخراج قيمها، وفحص مسارات الأرشيف والخطوط والطباعة والأختام وبصمات الملفات والطرفية، ودمج بيانات الحيازة، وتجميع بنود الكشوف وتوزيعها على الصفحات، والتفقيط، وحدود سنوات الخدمة، والتحويل ذهابًا وإيابًا بين التاريخين الهجري والميلادي. يتطلّب قبول A9 اجتياز 84,000 حالة على الأقل دون استبعاد أي حالة أو انهيار الاختبار. تُفحَص النماذج الثمانية في PyMuPDF بتكبير 4 أضعاف. افحص ملفًا تجريبيًا ببياناتك وبرنامج عرض PDF والطابعة قبل طباعة الدفعة.
+بعد تثبيت الحزم، يمكن تنفيذ الاختبارات بالملفات الاصطناعية المرفقة دون اتصال بالإنترنت. يشغّل `npm run test:fuzz` حالات قابلة للتكرار تشمل قراءة الجداول وتعبئة النماذج واستخراج قيمها، وفحص مسارات الأرشيف والخطوط والطباعة والأختام وبصمات الملفات والطرفية، ودمج بيانات الحيازة، وتجميع بنود الكشوف وتوزيعها على الصفحات، والتفقيط، وحدود سنوات الخدمة، والتحويل ذهابًا وإيابًا بين التاريخين الهجري والميلادي. يتطلّب قبول A11 اجتياز 87,000 حالة على الأقل دون استبعاد أي حالة أو انهيار الاختبار. تشمل الحالات الجديدة حدود النسب الموزونة واقتباس الوسائط في أوامر التعبئة. تُفحَص النماذج العشرة في PyMuPDF بتكبير 4 أضعاف. افحص ملفًا تجريبيًا ببياناتك وبرنامج عرض PDF والطابعة قبل طباعة الدفعة.
 
 استخدم [أوامر التحقق المحلية](#run-and-verify-locally) مع Node.js 24 وPython 3.13. يتطلب `npm run test:e2e` تثبيت Microsoft Edge. على Windows، احتفظ بملفات العمل والملفات المؤقتة وذاكرات التخزين المؤقت على القرص `D:`.
 
 ### بناء الموقع ونشره
 
-تُحفَظ صفحات الموقع الثابتة الثلاث عشرة وأصولها وخريطة الموقع وتراخيص الحزم في `dist/`. لكل صفحة رابط أساسي خاص بها. تربط صفحتا تعبئة النماذج وصفحتا فحص النص والطباعة بين النسختين العربية والإنجليزية في كل زوج، وتُستخدَم الإنجليزية للإحالة `x-default`. مسارات الأدوات والأدلّة العربية التالية نسبةً إلى مسار نشر الموقع. [قائمة المسارات الكاملة](docs/subsystems/commercial-and-seo.md#static-routes-and-metadata)
+تُحفَظ صفحات الموقع الثابتة الخمس عشرة وأصولها وخريطة الموقع وتراخيص الحزم في `dist/`. لكل صفحة رابط أساسي خاص بها. تربط صفحتا تعبئة النماذج وصفحتا فحص النص والطباعة بين النسختين العربية والإنجليزية في كل زوج، وتُستخدَم الإنجليزية للإحالة `x-default`. مسارات الأدوات والأدلّة العربية التالية نسبةً إلى مسار نشر الموقع. [قائمة المسارات الكاملة](docs/subsystems/commercial-and-seo.md#static-routes-and-metadata)
 
 - التفقيط `ar/tafqeet-numbers-to-arabic-words/`
 - سند القبض والصرف `ar/arabic-receipt-voucher-pdf/`
@@ -763,6 +789,8 @@ npm run arabiform-cli -- --mode studio --template certificate-bilingual --out-di
 - الحضور والإجازات `ar/arabic-hr-attendance-leave-pdf/`
 - تقدير مكافأة نهاية الخدمة `ar/saudi-end-of-service-calculator-pdf/`
 - تحويل التاريخ الهجري والميلادي `ar/hijri-gregorian-date-converter-pdf/`
+- تقدير نسبة التوطين في نطاقات `ar/saudi-nitaqat-calculator/`
+- أمر الشراء وكشف الراتب `ar/arabic-purchase-order-payslip-pdf/`
 
 يظهر دليل الحضور والإجازات مباشرةً في HTML دون تحميل JavaScript عند فتحه. تفتح روابطه العينات في واجهة العمل العربية، ويمكن اختيار الصينية المبسّطة من واجهة العمل.
 
