@@ -16,6 +16,7 @@ export const starterCopy = {
 
 const starterMeta: Record<MenaStarterId, {
   code: string;
+  group: 'finance' | 'hr' | 'ops';
   titleAr: string;
   titleEn: string;
   descEn: string;
@@ -27,6 +28,7 @@ const starterMeta: Record<MenaStarterId, {
 }> = {
   'receipt-voucher': {
     code: 'RC-001',
+    group: 'finance',
     titleAr: 'سند قبض أو صرف',
     titleEn: 'Cash Receipt Voucher',
     descEn: 'Bilingual A4 receipt/payment voucher with automatic Arabic amount-in-words.',
@@ -37,6 +39,7 @@ const starterMeta: Record<MenaStarterId, {
   },
   'tax-invoice': {
     code: 'INV-001',
+    group: 'finance',
     titleAr: 'فاتورة ضريبية',
     titleEn: 'Tax Invoice Template',
     descEn: 'Bilingual 15% sample VAT layout with auto-recalculated totals & Tafqeet.',
@@ -50,6 +53,7 @@ const starterMeta: Record<MenaStarterId, {
   },
   quotation: {
     code: 'QT-001',
+    group: 'finance',
     titleAr: 'عرض سعر',
     titleEn: 'Bilingual Quotation',
     descEn: 'Client-ready Arabic/English price proposal supporting 2- and 3-decimal GCC currencies.',
@@ -60,6 +64,7 @@ const starterMeta: Record<MenaStarterId, {
   },
   'hr-certificate': {
     code: '00123',
+    group: 'hr',
     titleAr: 'شهادة خبرة وتعريف بالراتب',
     titleEn: 'HR Experience & Salary',
     descEn: 'Official HR letter preserving leading-zero Employee IDs & Iqama numbers.',
@@ -70,6 +75,7 @@ const starterMeta: Record<MenaStarterId, {
   },
   'attendance-sheet': {
     code: 'ATT-31',
+    group: 'hr',
     titleAr: 'سجل الحضور والانصراف الشهري',
     titleEn: 'Employee Attendance Sheet',
     descEn: '31-day bilingual monthly check-in/out grid preserving leading-zero IDs.',
@@ -81,6 +87,7 @@ const starterMeta: Record<MenaStarterId, {
   },
   'leave-request': {
     code: 'LV-001',
+    group: 'hr',
     titleAr: 'نموذج طلب إجازة',
     titleEn: 'Official Leave Request',
     descEn: 'Bilingual HR leave dates, reason & approval form with intact Iqama IDs.',
@@ -92,6 +99,7 @@ const starterMeta: Record<MenaStarterId, {
   },
   'eosb-settlement': {
     code: 'EOSB-01',
+    group: 'hr',
     titleAr: starterCopy['eosb-settlement'].ar,
     titleEn: starterCopy['eosb-settlement'].en,
     descEn: 'Bilingual voucher for estimated Saudi end-of-service benefits with Arabic amount-in-words.',
@@ -103,6 +111,7 @@ const starterMeta: Record<MenaStarterId, {
   },
   'delivery-note': {
     code: 'DN-001',
+    group: 'ops',
     titleAr: starterCopy['delivery-note'].ar,
     titleEn: starterCopy['delivery-note'].en,
     descEn: 'Bilingual delivery note that derives the Hijri date from the Gregorian date in each row.',
@@ -114,16 +123,19 @@ const starterMeta: Record<MenaStarterId, {
   },
   'purchase-order': {
     code: 'PO-00123',
+    group: 'finance',
     titleAr: starterCopy['purchase-order'].ar,
     titleEn: starterCopy['purchase-order'].en,
     descEn: 'Bilingual purchase order with supplier, items, quantities and Arabic amount-in-words.',
     descAr: 'أمر شراء ثنائي اللغة ببيانات المورد والبنود والكميات وتفقيط الإجمالي.',
     descZh: '双语采购订单，包含供应商、采购项、数量和阿拉伯语大写金额。',
-    chips: [{ label: '{{Tafqeet}}', ltr: true }],
+    chips: [{ label: '{{Tafqeet}}', ltr: true }, { label: 'SAR · KWD', ltr: true }],
     iconPath: 'M5 4h14v16H5zM8 8h8M8 12h5M8 16h8',
+    previewKind: 'delivery',
   },
   'salary-payslip': {
     code: 'PS-00123',
+    group: 'hr',
     titleAr: starterCopy['salary-payslip'].ar,
     titleEn: starterCopy['salary-payslip'].en,
     descEn: 'Bilingual payslip with earnings, deductions, net pay and a calculated Hijri date.',
@@ -131,6 +143,7 @@ const starterMeta: Record<MenaStarterId, {
     descZh: '双语工资单，含收入、扣款、实发额和换算后的伊斯兰教历日期。',
     chips: [{ label: '{{Tafqeet}}', ltr: true }, { label: '{{HijriDate}}', ltr: true }],
     iconPath: 'M5 4h14v16H5zM8 8h8M8 12h5M8 16h8',
+    previewKind: 'settlement',
   },
 };
 
@@ -159,7 +172,7 @@ export default function StarterGallerySlot({ language, active, busy, onSelect }:
           const secondaryTitle = arabic ? meta.titleEn : meta.titleAr;
           const description = zh ? meta.descZh : arabic ? meta.descAr : meta.descEn;
           return (
-            <li key={id} className="mena-starter-card">
+            <li key={id} className="mena-starter-card" data-group={meta.group}>
               <button
                 type="button"
                 className="mena-starter-btn"
@@ -175,7 +188,7 @@ export default function StarterGallerySlot({ language, active, busy, onSelect }:
                         <path d={meta.iconPath} />
                       </svg>
                     </span>
-                    <span className="mena-doc-code" dir="ltr">{meta.code}</span>
+                    <bdi className="mena-doc-code" dir="ltr">{meta.code}</bdi>
                   </span>
                   {meta.previewKind === 'calendar' ? (
                     <span className="mena-doc-calendar">
@@ -227,10 +240,10 @@ export default function StarterGallerySlot({ language, active, busy, onSelect }:
                 </span>
                 <span className="mena-card-body">
                   <span className="mena-card-title">{primaryTitle}</span>
-                  <span className="mena-card-sub">
+                  <span className="mena-card-sub mena-card-alt-title">
                     <bdi lang={arabic ? 'en' : 'ar'} dir={arabic ? 'ltr' : 'rtl'}>{secondaryTitle}</bdi>
                   </span>
-                  <span className="mena-card-sub">{description}</span>
+                  <span className="mena-card-sub mena-card-desc">{description}</span>
                   <span className="mena-card-chips">
                     {meta.chips.map(chip => (
                       <span

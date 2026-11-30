@@ -1634,3 +1634,1001 @@
     inline-size: 100%;
   }
 }
+
+
+/* ===== A11-UI ===== */
+
+/* 1. Shared A11 Semantic Tokens & Landing Shell (.a11-landing) */
+.a11-landing,
+.mena-starter-wrap,
+.cli-command-content .a11-cli {
+  --a11-safe-ink: #0b5e45;
+  --a11-safe-bg: #e3f5ec;
+  --a11-safe-accent: #2f9b74;
+
+  --a11-err-ink: #8f2a20;
+  --a11-err-bg: #fdecea;
+  --a11-err-accent: #c4473a;
+
+  --a11-warn-ink: #7a4e00;
+  --a11-warn-bg: #fff4dc;
+  --a11-warn-accent: #c58a14;
+
+  --a11-neutral-ink: #4c5f5d;
+  --a11-neutral-bg: #eef2f1;
+  --a11-neutral-accent: #9aaba8;
+
+  --a11-code-bg: #14261e;
+  --a11-code-ink: #e8efe9;
+  --a11-code-line: #2c4a3c;
+}
+
+.a11-landing :focus-visible,
+.mena-starter-wrap :focus-visible,
+.cli-command-content [data-testid="starter-cli-recipe"] :focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: 2px;
+}
+
+.a11-landing h1,
+.a11-landing h2,
+.a11-landing h3 {
+  letter-spacing: 0;
+}
+
+.a11-landing .ltr-token {
+  display: inline-block;
+  direction: ltr;
+  unicode-bidi: isolate;
+  max-inline-size: 100%;
+  padding: .05rem .38rem;
+  border-radius: .3rem;
+  background: var(--a11-neutral-bg);
+  color: var(--a11-neutral-ink);
+  font-family: var(--mono);
+  font-size: .85em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.a11-landing .a11-hero {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.a11-landing .a11-note {
+  margin: 0;
+  padding: .85rem 1.05rem;
+  border: 1px solid #e3c894;
+  border-inline-start: 4px solid var(--a11-warn-accent);
+  border-radius: .5rem;
+  background: var(--a11-warn-bg);
+  color: var(--a11-warn-ink);
+  font-size: .88rem;
+  font-weight: 450;
+  line-height: 1.65;
+}
+
+/* Shared FAQ & Bottom Navigation across A11 Landings */
+.a11-landing .a11-faq {
+  padding: 1.1rem 1.2rem;
+}
+
+.a11-landing .a11-faq-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+}
+
+.a11-landing .a11-faq-list > div {
+  display: grid;
+  gap: .3rem;
+  padding-block: .85rem;
+  border-block-end: 1px solid var(--line);
+}
+
+.a11-landing .a11-faq-list > div:last-child {
+  border-block-end: 0;
+  padding-block-end: 0;
+}
+
+.a11-landing .a11-faq-list dt {
+  color: var(--ink);
+  font-size: .96rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.a11-landing .a11-faq-list dd {
+  margin: 0;
+  color: var(--muted);
+  font-size: .9rem;
+  line-height: 1.72;
+  max-inline-size: 68ch;
+}
+
+.a11-landing .a11-nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.a11-landing .a11-nav a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2.55rem;
+  padding: .42rem 1rem;
+  border: 1px solid var(--control-line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--forest);
+  font-size: .88rem;
+  font-weight: 660;
+  text-decoration: none;
+  transition: background-color .14s ease, border-color .14s ease;
+}
+
+.a11-landing .a11-nav a:hover {
+  background: var(--green-soft);
+  border-color: var(--forest);
+}
+
+/* 2. Saudi Nitaqat Calculator (.a11-nitaqat) */
+.a11-nitaqat .a11-nitaqat-card {
+  gap: 1rem;
+  padding: 1.15rem 1.25rem;
+  border-radius: .52rem;
+}
+
+.a11-nitaqat .a11-form-lead {
+  margin: 0;
+  color: var(--muted);
+  font-size: .88rem;
+  line-height: 1.68;
+  max-inline-size: 72ch;
+}
+
+.a11-nitaqat .a11-fieldset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .95rem;
+  align-items: start;
+}
+
+.a11-nitaqat .a11-fieldset {
+  display: grid;
+  gap: .75rem;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 1rem 1.05rem;
+  border: 1px solid var(--control-line);
+  border-radius: .5rem;
+  background: var(--paper);
+}
+
+.a11-nitaqat .a11-fieldset > legend {
+  padding-inline: .45rem;
+  color: var(--forest);
+  font-size: .95rem;
+  font-weight: 700;
+}
+
+.a11-nitaqat .a11-field {
+  display: grid;
+  gap: .32rem;
+  margin: 0;
+  min-inline-size: 0;
+}
+
+.a11-nitaqat .a11-field label {
+  color: var(--ink);
+  font-size: .88rem;
+  font-weight: 660;
+  line-height: 1.45;
+}
+
+.a11-nitaqat .a11-field input[type="text"] {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 2.6rem;
+  padding: .45rem .75rem;
+  border: 1.5px solid var(--control-line);
+  border-radius: .45rem;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: .96rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+}
+
+.a11-nitaqat .a11-field input[type="text"][aria-invalid="true"] {
+  border-color: var(--a11-err-accent);
+  background: var(--a11-err-bg);
+  color: var(--a11-err-ink);
+}
+
+.a11-nitaqat .a11-target-row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 16rem) auto;
+  align-items: end;
+  gap: .8rem 1rem;
+  padding-block-start: .2rem;
+}
+
+.a11-nitaqat .a11-submit {
+  justify-self: start;
+  min-block-size: 2.6rem;
+  padding-inline: 1.4rem;
+  font-size: .95rem;
+  font-weight: 700;
+}
+
+.a11-nitaqat .a11-status {
+  margin: 0;
+  color: var(--a11-err-ink);
+  font-size: .88rem;
+  font-weight: 660;
+  line-height: 1.6;
+}
+
+.a11-nitaqat .a11-status:empty {
+  display: none;
+}
+
+/* Result Readout & CSSOM Gauge */
+.a11-nitaqat .a11-nitaqat-result {
+  gap: .7rem;
+  padding: 1.1rem 1.2rem;
+  border-radius: .52rem;
+  border: 1.5px solid #b5cdb8;
+  border-inline-start: 4px solid var(--a11-safe-accent);
+  background: #f2f9f5;
+}
+
+.a11-nitaqat .a11-nitaqat-result[data-band="below-target"] {
+  border-color: #e3c894;
+  border-inline-start-color: var(--a11-warn-accent);
+  background: #fffaf0;
+}
+
+.a11-nitaqat .a11-result-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem .75rem;
+}
+
+.a11-nitaqat .a11-result-label {
+  color: var(--ink);
+  font-size: .9rem;
+  font-weight: 700;
+}
+
+.a11-nitaqat .a11-band-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: .22rem .75rem;
+  border-radius: 999px;
+  border: 1px solid var(--a11-safe-accent);
+  background: var(--a11-safe-bg);
+  color: var(--a11-safe-ink);
+  font-size: .82rem;
+  font-weight: 740;
+  white-space: nowrap;
+}
+
+.a11-nitaqat .a11-nitaqat-result[data-band="below-target"] .a11-band-pill {
+  border-color: var(--a11-warn-accent);
+  background: var(--a11-warn-bg);
+  color: var(--a11-warn-ink);
+}
+
+.a11-nitaqat .a11-pct {
+  justify-self: start;
+  color: var(--forest);
+  font-family: var(--editorial);
+  font-size: clamp(2rem, 5vw, 2.8rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.a11-nitaqat .a11-nitaqat-result[data-band="below-target"] .a11-pct {
+  color: var(--a11-warn-ink);
+}
+
+.a11-nitaqat .a11-gauge {
+  position: relative;
+  display: block;
+  inline-size: 100%;
+  block-size: .62rem;
+  margin-block: .2rem .1rem;
+  border: 1px solid var(--a11-neutral-accent);
+  border-radius: 999px;
+  background: var(--a11-neutral-bg);
+}
+
+.a11-nitaqat .a11-gauge-fill {
+  position: absolute;
+  inset-block: -1px;
+  inset-inline-start: -1px;
+  inline-size: calc(clamp(0, var(--ratio, 0), 100) * 1%);
+  border-radius: 999px;
+  background: var(--a11-safe-accent);
+  transition: inline-size 160ms ease;
+}
+
+.a11-nitaqat .a11-nitaqat-result[data-band="below-target"] .a11-gauge-fill {
+  background: var(--a11-warn-accent);
+}
+
+.a11-nitaqat .a11-gauge-target {
+  position: absolute;
+  inset-block: -.26rem;
+  inset-inline-start: calc(clamp(0, var(--target, 30), 100) * 1%);
+  inline-size: 2.5px;
+  border-radius: 2px;
+  background: var(--ink);
+  transform: translateX(50%);
+}
+
+/* Static Neutral 5-Band Reference Legend (Never Highlighted by Engine Output) */
+.a11-nitaqat .a11-legend {
+  display: grid;
+  gap: .45rem;
+  padding: .75rem .9rem;
+  border: 1px solid var(--line);
+  border-radius: .48rem;
+  background: var(--paper);
+}
+
+.a11-nitaqat .a11-legend-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .38rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.a11-nitaqat .a11-legend-pills li {
+  padding: .14rem .58rem;
+  border: 1px solid var(--a11-neutral-accent);
+  border-radius: 999px;
+  background: var(--a11-neutral-bg);
+  color: var(--a11-neutral-ink);
+  font-size: .76rem;
+  font-weight: 660;
+  white-space: nowrap;
+}
+
+.a11-nitaqat .a11-legend p {
+  margin: 0;
+  color: var(--muted);
+  font-size: .8rem;
+  line-height: 1.55;
+}
+
+/* Export Buttons */
+.a11-nitaqat .a11-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+}
+
+.a11-nitaqat .a11-actions .button {
+  min-block-size: 2.65rem;
+  padding-inline: 1.15rem;
+}
+
+.a11-nitaqat .a11-actions [hidden],
+.a11-nitaqat .a11-actions:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
+/* 3. Procurement & Payslip Zero-JS Guide (.a11-procure) */
+.a11-procure .a11-compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  align-items: stretch;
+}
+
+.a11-procure .a11-compare-card {
+  display: flex;
+  flex-direction: column;
+  gap: .9rem;
+  min-inline-size: 0;
+  padding: 1.1rem 1.2rem;
+  border: 1px solid #c6d4c6;
+  border-block-start: 3px solid var(--forest);
+  border-radius: .52rem;
+  background: var(--surface);
+  box-shadow: 0 2px 8px rgba(32, 75, 57, .05);
+}
+
+.a11-procure .a11-compare-card[data-group="hr"] {
+  border-block-start-color: var(--a11-safe-accent);
+}
+
+@supports (grid-template-rows: subgrid) {
+  .a11-procure .a11-compare-card {
+    display: grid;
+    grid-row: span 4;
+    grid-template-rows: subgrid;
+    row-gap: .85rem;
+    align-content: start;
+  }
+}
+
+.a11-procure .a11-thumb {
+  block-size: 4.6rem;
+  overflow: hidden;
+  align-content: start;
+}
+
+.a11-procure .a11-thumb-tag {
+  color: var(--muted);
+  font-size: .74rem;
+  font-weight: 660;
+}
+
+.a11-procure .a11-compare-head {
+  display: grid;
+  gap: .4rem;
+  align-content: start;
+  min-inline-size: 0;
+}
+
+.a11-procure .a11-compare-head h2 {
+  margin: 0;
+  font-family: var(--editorial);
+  font-size: clamp(1.2rem, 2vw, 1.45rem);
+  font-weight: 650;
+  color: var(--ink);
+  line-height: 1.35;
+}
+
+.a11-procure .a11-compare-head p {
+  margin: 0;
+  color: var(--muted);
+  font-size: .92rem;
+  line-height: 1.85;
+  max-inline-size: 62ch;
+}
+
+.a11-procure .a11-spec {
+  display: grid;
+  gap: .42rem;
+  margin: 0;
+  padding: .75rem .85rem;
+  border: 1px solid var(--line);
+  border-radius: .46rem;
+  background: var(--paper);
+  align-content: start;
+}
+
+.a11-procure .a11-spec > div {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: .3rem .75rem;
+}
+
+.a11-procure .a11-spec dt {
+  color: var(--muted);
+  font-size: .8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.a11-procure .a11-spec dd {
+  margin: 0;
+  color: var(--ink);
+  font-size: .85rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.a11-procure .a11-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 100%;
+  min-block-size: 2.75rem;
+  margin-block-start: auto;
+  padding: .55rem 1rem;
+  border-radius: .46rem;
+  text-decoration: none;
+  font-weight: 700;
+  text-align: center;
+  align-self: end;
+}
+
+/* 4. 10-Card MENA Starter Gallery (Container Query 5 / 2 / 1 + Subgrid Baseline) */
+.mena-starter-wrap {
+  container-type: inline-size;
+}
+
+.mena-starter-wrap .mena-starter-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: .75rem;
+  row-gap: .85rem;
+}
+
+@container (min-width: 560px) {
+  .mena-starter-wrap .mena-starter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 1060px) {
+  .mena-starter-wrap .mena-starter-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+.mena-starter-wrap .mena-starter-card {
+  display: flex;
+  min-inline-size: 0;
+}
+
+.mena-starter-wrap .mena-starter-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: .58rem;
+  inline-size: 100%;
+  min-inline-size: 0;
+  padding: .75rem;
+  border: 1px solid var(--control-line);
+  border-radius: .52rem;
+  background: var(--paper);
+  color: var(--ink);
+  text-align: start;
+}
+
+.mena-starter-wrap .mena-starter-btn:disabled {
+  opacity: .6;
+  border-color: var(--control-line);
+}
+
+.mena-starter-wrap .mena-starter-btn[aria-current="true"] {
+  border: 2px solid var(--forest);
+  background: #edf5ed;
+}
+
+.mena-starter-wrap .mena-starter-btn[aria-current="true"] .mena-card-cta {
+  background: var(--green-soft);
+  border-color: var(--forest);
+  color: var(--forest);
+}
+
+.mena-starter-wrap .mena-doc-thumb {
+  block-size: 4.6rem;
+  overflow: hidden;
+  border-block-start: 3px solid var(--forest);
+}
+
+.mena-starter-wrap .mena-starter-card[data-group="hr"] .mena-doc-thumb {
+  border-block-start-color: var(--a11-safe-accent);
+}
+
+.mena-starter-wrap .mena-starter-card[data-group="ops"] .mena-doc-thumb {
+  border-block-start-color: var(--a11-warn-accent);
+}
+
+.mena-starter-wrap .mena-doc-code,
+.mena-starter-wrap .mena-chip bdi[dir="ltr"] {
+  white-space: nowrap;
+}
+
+.mena-starter-wrap .mena-card-body {
+  display: grid;
+  gap: .3rem;
+  align-content: start;
+  min-inline-size: 0;
+}
+
+.mena-starter-wrap .mena-card-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: .9rem;
+  font-weight: 740;
+  line-height: 1.32;
+}
+
+.mena-starter-wrap .mena-card-alt-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: .77rem;
+}
+
+.mena-starter-wrap .mena-card-desc {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: .78rem;
+  line-height: 1.42;
+}
+
+.mena-starter-wrap .mena-card-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .28rem;
+  margin-block-start: .1rem;
+}
+
+.mena-starter-wrap .mena-card-cta {
+  margin-block-start: auto;
+  align-self: end;
+  inline-size: 100%;
+  min-block-size: 2.3rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  line-height: 1.25;
+}
+
+@supports (grid-template-rows: subgrid) {
+  .mena-starter-wrap .mena-starter-card {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+  }
+
+  .mena-starter-wrap .mena-starter-btn {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+    row-gap: .55rem;
+    align-items: stretch;
+  }
+
+  .mena-starter-wrap .mena-card-cta {
+    margin-block-start: 0;
+    align-self: stretch;
+  }
+}
+
+/* 5. Offline CLI Recipe Builder (.a11-cli inside .cli-command-content) */
+.cli-command-content [data-testid="starter-cli-recipe"] {
+  display: grid;
+  gap: .65rem;
+  min-inline-size: 0;
+  margin-block-start: .35rem;
+  padding-block-start: .75rem;
+  border-block-start: 1px solid var(--line);
+}
+
+.cli-command-content [data-testid="starter-cli-recipe"] > button[aria-controls="starter-cli-recipe-fields"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .65rem;
+  inline-size: 100%;
+  min-block-size: 2.45rem;
+  padding: .42rem .85rem;
+  border: 1px solid var(--control-line);
+  border-radius: .46rem;
+  background: #f2f7f1;
+  color: var(--forest);
+  font-size: .88rem;
+  font-weight: 700;
+  text-align: start;
+}
+
+.cli-command-content [data-testid="starter-cli-recipe"] > button[aria-controls="starter-cli-recipe-fields"]::after {
+  content: "+";
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1.35rem;
+  block-size: 1.35rem;
+  border-radius: .3rem;
+  border: 1px solid var(--control-line);
+  background: var(--surface);
+  color: var(--forest);
+  font: 700 .92rem/1 system-ui, sans-serif;
+  flex: none;
+}
+
+.cli-command-content [data-testid="starter-cli-recipe"] > button[aria-expanded="true"]::after {
+  content: "−";
+  background: var(--forest);
+  border-color: var(--forest);
+  color: #ffffff;
+}
+
+.cli-command-content #starter-cli-recipe-fields {
+  min-inline-size: 0;
+}
+
+.cli-command-content .a11-cli-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: .86rem;
+  line-height: 1.55;
+}
+
+.cli-command-content .a11-cli {
+  display: grid;
+  gap: .75rem;
+  min-inline-size: 0;
+}
+
+.cli-command-content .a11-cli-setup {
+  margin: 0;
+  color: var(--muted);
+  font-size: .86rem;
+  line-height: 1.58;
+}
+
+.cli-command-content .a11-cli-paths {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .65rem;
+  min-inline-size: 0;
+}
+
+.cli-command-content .a11-cli .a11-cli-input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 2.35rem;
+  padding: .35rem .58rem;
+  border: 1px solid var(--control-line);
+  border-radius: .42rem;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: .84rem;
+  text-align: left;
+  unicode-bidi: isolate;
+}
+
+.cli-command-content .a11-cli-meta {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  gap: .4rem .75rem;
+  margin: 0;
+  padding: .68rem .8rem;
+  border: 1px solid var(--line);
+  border-radius: .46rem;
+  background: var(--paper);
+  font-size: .82rem;
+}
+
+.cli-command-content .a11-cli-meta dt {
+  color: var(--muted);
+  font-weight: 680;
+}
+
+.cli-command-content .a11-cli-meta dd {
+  margin: 0;
+  min-inline-size: 0;
+}
+
+.cli-command-content .a11-cli-meta dd bdi {
+  display: inline-block;
+  max-inline-size: 100%;
+  padding: .08rem .46rem;
+  border: 1px solid #cbd6d3;
+  border-radius: .34rem;
+  background: var(--a11-neutral-bg);
+  color: var(--a11-neutral-ink);
+  font-size: .8rem;
+  font-weight: 660;
+  overflow-wrap: break-word;
+}
+
+.cli-command-content .a11-cli-meta dd bdi[dir="ltr"] {
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+
+.cli-command-content .a11-cli-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .6rem .75rem;
+  min-inline-size: 0;
+}
+
+.cli-command-content .a11-cli-shell {
+  flex: 1 1 11rem;
+  min-inline-size: 0;
+}
+
+.cli-command-content .a11-cli select[data-testid="starter-recipe-shell"] {
+  inline-size: auto;
+  min-inline-size: 11rem;
+  max-inline-size: 100%;
+  min-block-size: 2.5rem;
+  padding-block: .36rem;
+  padding-inline: .9rem 1.85rem;
+  border: 1.5px solid var(--forest);
+  border-radius: 999px;
+  background-color: var(--surface);
+  color: var(--forest);
+  font-size: .86rem;
+  font-weight: 700;
+}
+
+.cli-command-content .a11-cli-btn {
+  min-block-size: 2.5rem;
+  padding-inline: 1rem;
+  font-size: .86rem;
+  font-weight: 680;
+  white-space: nowrap;
+}
+
+.cli-command-content .a11-cli-code-label {
+  min-inline-size: 0;
+  overflow: hidden;
+}
+
+.cli-command-content .a11-cli textarea[data-testid="starter-recipe-command"] {
+  display: block;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 6.5rem;
+  padding: .75rem .85rem;
+  border: 1px solid var(--a11-code-line);
+  border-radius: .48rem;
+  background: var(--a11-code-bg);
+  color: var(--a11-code-ink);
+  font-family: var(--mono);
+  font-size: .84rem;
+  line-height: 1.6;
+  white-space: pre;
+  overflow-x: auto;
+  overflow-wrap: normal;
+  resize: vertical;
+  field-sizing: fixed;
+  text-align: left;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.cli-command-content .a11-cli textarea[data-testid="starter-recipe-command"]::selection {
+  background: rgba(47, 155, 116, .4);
+}
+
+.cli-command-content .a11-cli textarea[data-testid="starter-recipe-command"]:focus-visible {
+  outline: 2px solid #8fd3b4;
+  outline-offset: -3px;
+}
+
+.cli-command-content .a11-cli-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .55rem;
+}
+
+.cli-command-content .a11-cli button[data-testid="starter-recipe-copy"][data-copied="true"] {
+  background: var(--a11-safe-bg);
+  border: 1.5px solid var(--a11-safe-accent);
+  color: var(--a11-safe-ink);
+}
+
+.cli-command-content .a11-cli button[data-testid="starter-recipe-copy"][data-copied="true"]::before {
+  content: "✓" / "";
+  display: inline-block;
+  margin-inline-end: .36rem;
+  font-weight: 800;
+}
+
+.cli-command-content .a11-cli button[data-testid="starter-recipe-copy"][data-copied="false"] {
+  border: 1.5px solid var(--a11-warn-accent);
+}
+
+.cli-command-content .a11-cli-status {
+  margin: 0;
+  min-block-size: 1.4em;
+  font-size: .83rem;
+  font-weight: 660;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.cli-command-content .a11-cli-status[data-tone="safe"] {
+  color: var(--a11-safe-ink);
+}
+
+.cli-command-content .a11-cli-status[data-tone="warn"] {
+  color: var(--a11-warn-ink);
+}
+
+.cli-command-content .a11-cli-status[data-tone="error"] {
+  color: var(--a11-err-ink);
+}
+
+/* 6. A11 Responsive Breakpoints (Zero Horizontal Overflow @ 390px) */
+@media (max-width: 920px) {
+  .a11-nitaqat .a11-fieldset-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .a11-procure .a11-compare {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cli-command-content .a11-cli-paths {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 670px) {
+  .a11-landing .ltr-token {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .a11-nitaqat .a11-nitaqat-card,
+  .a11-procure .a11-compare-card,
+  .a11-landing .a11-faq {
+    padding: 1rem;
+  }
+
+  .a11-nitaqat .a11-target-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .a11-nitaqat .a11-submit,
+  .a11-nitaqat .a11-actions .button,
+  .a11-landing .a11-nav li,
+  .a11-landing .a11-nav a {
+    inline-size: 100%;
+  }
+
+  .a11-landing .a11-nav ul {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .cli-command-content .a11-cli-meta {
+    grid-template-columns: minmax(0, 1fr);
+    gap: .22rem;
+  }
+
+  .cli-command-content .a11-cli-meta dd + dt {
+    margin-block-start: .38rem;
+  }
+
+  .cli-command-content .a11-cli-controls {
+    flex-wrap: nowrap;
+    align-items: end;
+  }
+
+  .cli-command-content .a11-cli-shell {
+    flex: 1 1 auto;
+  }
+
+  .cli-command-content .a11-cli select[data-testid="starter-recipe-shell"] {
+    inline-size: 100%;
+    min-inline-size: 0;
+  }
+
+  .cli-command-content .a11-cli-actions .a11-cli-btn {
+    flex: 1 1 100%;
+    white-space: normal;
+  }
+}

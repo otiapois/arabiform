@@ -53,7 +53,7 @@ export default function CliRecipeSlot({ locale, starter, desk }: {
   const [copied, setCopied] = useState<{ command: string; ok: boolean }>();
   const commandField = useRef<HTMLTextAreaElement>(null);
 
-  if (!starter || !desk?.roster || !desk.rows.length) return <p>{labels.choose}</p>;
+  if (!starter || !desk?.roster || !desk.rows.length) return <p className="a11-cli-empty">{labels.choose}</p>;
 
   const { automaticTokens, supportedCurrencies } = getCliRecipeDefaults(starter);
   const allowedCurrencies: readonly string[] = supportedCurrencies;
@@ -64,6 +64,21 @@ export default function CliRecipeSlot({ locale, starter, desk }: {
   const key = JSON.stringify([starter, rosterPath, outDir, filenamePattern, currency, invalidCurrency]);
   const current = generated?.key === key ? generated : undefined;
   const command = current?.recipe?.[shell];
+  const copiedState = command && copied?.command === command ? String(copied.ok) : undefined;
+  const statusText = invalidCurrency
+    ? labels.invalidCurrency
+    : current?.failed
+      ? labels.invalid
+      : command && copied?.command === command
+        ? (copied.ok ? labels.copied : labels.manual)
+        : '';
+  const statusTone = invalidCurrency || current?.failed
+    ? 'error'
+    : copiedState === 'true'
+      ? 'safe'
+      : copiedState === 'false'
+        ? 'warn'
+        : undefined;
 
   function build(templateId: MenaStarterId) {
     if (invalidCurrency) return;
@@ -90,40 +105,47 @@ export default function CliRecipeSlot({ locale, starter, desk }: {
   }
 
   return (
-    <form onSubmit={event => { event.preventDefault(); build(starter); }}>
-      <p>{labels.setup}</p>
-      <label className="full-control">{labels.roster}
-        <input data-testid="starter-recipe-roster" dir="ltr" value={rosterPath} onChange={event => setRosterPath(event.target.value)} required />
-      </label>
-      <label className="full-control">{labels.directory}
-        <input data-testid="starter-recipe-output-dir" dir="ltr" value={outDir} onChange={event => setOutDir(event.target.value)} required />
-      </label>
-      <dl>
+    <form className="a11-cli" onSubmit={event => { event.preventDefault(); build(starter); }}>
+      <p className="a11-cli-setup">{labels.setup}</p>
+      <div className="a11-cli-paths">
+        <label className="full-control">{labels.roster}
+          <input className="a11-cli-input" type="text" data-testid="starter-recipe-roster" dir="ltr" value={rosterPath} onChange={event => setRosterPath(event.target.value)} required />
+        </label>
+        <label className="full-control">{labels.directory}
+          <input className="a11-cli-input" type="text" data-testid="starter-recipe-output-dir" dir="ltr" value={outDir} onChange={event => setOutDir(event.target.value)} required />
+        </label>
+      </div>
+      <dl className="a11-cli-meta">
         <dt>{labels.naming}</dt><dd><bdi dir="ltr">{filenamePattern}</bdi></dd>
         <dt>{labels.tokens}</dt><dd><bdi dir="ltr">{automaticTokens.join(', ') || labels.none}</bdi></dd>
         <dt>{labels.currency}</dt><dd><bdi dir="auto">{currency ?? (supportedCurrencies.length ? labels.perRow : labels.none)}</bdi></dd>
       </dl>
-      <label className="full-control">{labels.shell}
-        <select data-testid="starter-recipe-shell" value={shell} onChange={event => {
-          setShell(event.target.value === 'powershell' ? 'powershell' : 'posix');
-          setCopied(undefined);
-        }}>
-          <option value="posix">POSIX</option>
-          <option value="powershell">PowerShell</option>
-        </select>
-      </label>
-      <button type="submit" data-testid="starter-recipe-build" disabled={invalidCurrency}>{labels.build}</button>
-      {command && <>
-        <label className="full-control">{labels.command}
-          <textarea ref={commandField} data-testid="starter-recipe-command" readOnly spellCheck={false} dir="ltr" lang="en" rows={4} value={command} />
+      <div className="a11-cli-controls">
+        <label className="full-control a11-cli-shell">{labels.shell}
+          <select data-testid="starter-recipe-shell" value={shell} onChange={event => {
+            setShell(event.target.value === 'powershell' ? 'powershell' : 'posix');
+            setCopied(undefined);
+          }}>
+            <option value="posix">Bash / zsh</option>
+            <option value="powershell">PowerShell</option>
+          </select>
         </label>
-        <button type="button" data-testid="starter-recipe-copy" onClick={() => void copyCommand()}>{labels.copy}</button>{' '}
-        <button type="button" data-testid="starter-recipe-download" onClick={() => saveDownload(command, starter + '-' + shell + '-command.txt', 'text/plain;charset=utf-8')}>
-          {labels.download}
-        </button>
+        <button type="submit" className="button secondary a11-cli-btn" data-testid="starter-recipe-build" disabled={invalidCurrency}>{labels.build}</button>
+      </div>
+      {command && <>
+        <label className="full-control a11-cli-code-label">{labels.command}
+          <textarea ref={commandField} data-testid="starter-recipe-command" readOnly spellCheck={false} wrap="off" dir="ltr" lang="en" rows={4} value={command} />
+        </label>
+        <div className="a11-cli-actions">
+          <button type="button" className="button primary a11-cli-btn" data-testid="starter-recipe-copy" data-copied={copiedState} onClick={() => void copyCommand()}>
+            {labels.copy}
+          </button>
+          <button type="button" className="button secondary a11-cli-btn" data-testid="starter-recipe-download" onClick={() => saveDownload(command, starter + '-' + shell + '-command.txt', 'text/plain;charset=utf-8')}>
+            {labels.download}
+          </button>
+        </div>
       </>}
-      <p role="status">{invalidCurrency ? labels.invalidCurrency : current?.failed ? labels.invalid
-        : command && copied?.command === command ? (copied.ok ? labels.copied : labels.manual) : ''}</p>
+      <p className="a11-cli-status" role="status" data-tone={statusTone}>{statusText}</p>
     </form>
   );
 }

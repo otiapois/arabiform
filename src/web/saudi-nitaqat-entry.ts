@@ -26,6 +26,9 @@ export function connectNitaqatEstimator(form: HTMLFormElement) {
     revision++;
     status.textContent = '';
     result.hidden = true;
+    delete result.dataset.band;
+    result.style.removeProperty('--ratio');
+    result.style.removeProperty('--target');
     for (const field of Object.values(fields)) field.removeAttribute('aria-invalid');
     setHandoff();
   }
@@ -61,6 +64,9 @@ export function connectNitaqatEstimator(form: HTMLFormElement) {
         setHandoff({ csv, filename: csvFilename });
         percentage.textContent = estimate.percentage + '%';
         band.textContent = estimate.planningBand === 'meets-target' ? 'يحقق هدف التخطيط' : 'أقل من هدف التخطيط';
+        result.dataset.band = estimate.planningBand;
+        result.style.setProperty('--ratio', estimate.percentage);
+        result.style.setProperty('--target', String(input.targetBps / 100));
         result.hidden = false;
       } catch (error) {
         if (!(error instanceof engine.SaudiNitaqatError)) throw error;
