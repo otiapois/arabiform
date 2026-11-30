@@ -256,7 +256,7 @@ function workbenchContent(route, lang) {
     language, step: 1, status: 'idle', nextAction: language.labels.guided.idleAction,
   })).replace(/^<section[^>]*>|<\/section>$/g, '')
   const samples = renderToStaticMarkup(createElement(SampleCards, { language })).replace(/^<div[^>]*>|<\/div>$/g, '')
-  const checklist = renderToStaticMarkup(createElement(ScopeChecklist, { language })).replace(/^<section[^>]*>|<\/section>$/g, '')
+  const checklist = renderToStaticMarkup(createElement(ScopeChecklist, { language }))
   const fill = renderToString(createElement(FillWorkbenchPane, {
     language, characterKeys: true, initialPanels: { queue, exports, preview, glossary, progress, samples },
   }))

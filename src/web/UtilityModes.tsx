@@ -14,7 +14,7 @@ export type UtilityMode = 'design' | 'create' | 'verify' | 'packet' | 'compare' 
 export type DesignSession = { revision: number; source?: FlatSource };
 
 export default function UtilityModes({ mode, opened, design, language, onUseInFill }: {
-  mode?: UtilityMode;
+  mode: UtilityMode | 'fill' | 'extract';
   opened: Partial<Record<UtilityMode, true>>;
   design?: DesignSession;
   language: ReturnType<typeof translator>;

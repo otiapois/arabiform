@@ -106,8 +106,6 @@ export default defineConfig({
         // Keep the local PDF intake engine identifiable when workbench features share its chunk.
         chunkFileNames(chunk) {
           if (chunk.moduleIds.some((id) => id.endsWith('/src/core/pdf/template.ts'))) return 'assets/pdf-[hash].js';
-          // The modes host includes the extractor shell. Keep its existing network identifier.
-          if (chunk.moduleIds.some((id) => id.endsWith('/src/web/PdfExtractor.tsx'))) return 'assets/PdfExtractor-[hash].js';
           return 'assets/[name]-[hash].js';
         },
       },

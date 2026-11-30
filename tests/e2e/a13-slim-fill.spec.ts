@@ -103,3 +103,60 @@ for (const route of [base, arabicPath]) {
     }
   });
 }
+
+test('A13 modes load independently and retain Extract and Statement controls when revisited', async ({ page }, info) => {
+  const scripts: string[] = [];
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (/\.m?js$/.test(path)) scripts.push(path);
+  });
+  await page.goto(base, { waitUntil: 'networkidle' });
+  const idle = scripts.length;
+
+  const statement = page.getByTestId('statement-workbench');
+  const statementInput = statement.getByTestId('statement-upload');
+  const monochrome = statement.getByRole('checkbox');
+  await page.getByTestId('mode-statement').click();
+  await expect(statementInput).toBeVisible();
+  await monochrome.check();
+  await page.waitForLoadState('networkidle');
+  const statementScripts = scripts.slice(idle);
+  expect(statementScripts.some(path => /\/StatementWorkbench-/.test(path))).toBe(true);
+  expect(statementScripts.filter(path => /\/PdfExtractor-/.test(path))).toEqual([]);
+  const statementNode = await statementInput.elementHandle();
+
+  const extract = page.getByTestId('pdf-extractor');
+  const extractInput = extract.getByTestId('extract-pdf-upload');
+  const extractStart = scripts.length;
+  await page.getByTestId('mode-extract').click();
+  await expect(extractInput).toBeVisible();
+  await expect(statement).toBeHidden();
+  await page.waitForLoadState('networkidle');
+  const extractScripts = scripts.slice(extractStart);
+  expect(extractScripts).toContainEqual(expect.stringMatching(/\/PdfExtractor-[\w-]+\.js$/));
+  expect(extractScripts.filter(path => !/\/(PdfExtractor|Filename)-/.test(path))).toEqual([]);
+  const extractNode = await extractInput.elementHandle();
+  await extractInput.setInputFiles({ name: 'not-a-pdf.txt', mimeType: 'text/plain', buffer: Buffer.from('test') });
+  await expect(extract.getByRole('alert')).toBeVisible();
+
+  await page.getByTestId('mode-statement').click();
+  await expect(statementInput).toBeVisible();
+  await expect(monochrome).toBeChecked();
+  expect(await statementNode!.evaluate(node => node === document.getElementById('statement-upload'))).toBe(true);
+  await expect(extract).toBeHidden();
+
+  await page.getByTestId('mode-extract').click();
+  await expect(extractInput).toBeVisible();
+  await expect(extract.getByRole('alert')).toBeVisible();
+  expect(await extractNode!.evaluate(node => node === document.querySelector('[data-testid="extract-pdf-upload"]'))).toBe(true);
+  const reopenedScripts = scripts.slice(extractStart + extractScripts.length);
+  expect(reopenedScripts.filter(path => /\/(PdfExtractor|StatementWorkbench)-/.test(path))).toEqual([]);
+
+  await page.getByTestId('goal-verify').press('Enter');
+  await expect(page.getByTestId('goal-extract-alternative')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('goal-verify')).toBeFocused();
+  const [checklist] = await Promise.all([page.waitForEvent('download'), page.locator('.checklist button').press('Enter')]);
+  expect(checklist.suggestedFilename()).toBe('arabiform-scope-checklist.txt');
+  await writeFile(info.outputPath('mode-scripts.json'), JSON.stringify({ statementScripts, extractScripts, reopenedScripts }, null, 2));
+});

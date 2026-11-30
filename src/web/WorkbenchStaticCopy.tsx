@@ -21,11 +21,11 @@ export function SampleCards({ language: { labels }, active, busy, onSelect }: {
   </div>;
 }
 
-export function ScopeChecklist({ language: { labels }, onDownload }: { language: Language; onDownload?: () => void }) {
-  return <section className="checklist" aria-labelledby="checklist-heading">
+export function ScopeChecklist({ language: { labels } }: { language: Language }) {
+  return <>
     <div><h2 id="checklist-heading">{labels.checklistTitle}</h2><p>{labels.checklistSummary}</p></div>
-    <button type="button" className="button secondary" data-scope-checklist onClick={onDownload}>{labels.checklist}</button>
-  </section>;
+    <button type="button" className="button secondary" data-scope-checklist>{labels.checklist}</button>
+  </>;
 }
 
 

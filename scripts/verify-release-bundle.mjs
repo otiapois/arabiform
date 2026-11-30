@@ -117,7 +117,7 @@ function localAsset(asset, route, pattern) {
   return local
 }
 
-const deferredModule = /^(?:pdf|harfbuzz|seal-harfbuzz|shaping|fonts|qr|zh-CN|HrLandingShell|batch-render-worker|batch\.worker|mena-hr-starters|saudi-(?:eosb|nitaqat)-engine|hijri-date-engine|tafqeet-engine|ActiveOverlays|ActiveModesHost|PdfExtractor|ActiveFillPane|FillWorkbenchPane|DeferredFillView|GuidedStart|StarterGallerySlot|LocalCliCommand|WorkbenchStaticCopy)(?:[.-]|$)/i
+const deferredModule = /^(?:pdf|harfbuzz|seal-harfbuzz|shaping|fonts|qr|zh-CN|HrLandingShell|batch-render-worker|batch\.worker|mena-hr-starters|saudi-(?:eosb|nitaqat)-engine|hijri-date-engine|tafqeet-engine|ActiveOverlays|ActiveModesHost|UtilityModes|PdfExtractor|ActiveFillPane|FillWorkbenchPane|DeferredFillView|GuidedStart|StarterGallerySlot|LocalCliCommand|WorkbenchStaticCopy)(?:[.-]|$)/i
 
 function entrySize(html, route, manifest, chunksByFile, sourcesByFile) {
   const scripts = tags(html, 'script').filter(tag => !['application/json', 'application/ld+json'].includes(tag.get('type')) || tag.has('src'))

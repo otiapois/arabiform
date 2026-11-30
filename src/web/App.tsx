@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { MoreToolsMenuSlot } from './components/MoreToolsMenuSlot';
 import type { translator, WorkbenchLanguageSession, WorkbenchLocale } from './labels';
@@ -14,8 +14,13 @@ import type { DesignSession, UtilityMode } from './UtilityModes';
 const WorkbenchRuntime = lazy(() => import('./WorkbenchRuntime'));
 const DeferredFillView = lazy(() => import('./DeferredFillView'));
 const ActiveOverlays = lazy(() => import('./ActiveOverlays'));
-const ActiveModesHost = lazy(() => import('./ActiveModesHost'));
 const LocalCliCommand = lazy(() => import('./LocalCliCommand'));
+const PdfExtractor = lazy(() => import('./PdfExtractor'));
+const UtilityModes = lazy(() => import('./UtilityModes'));
+
+function closest<T extends Element>(event: MouseEvent, selector: string) {
+  return (event.target as Element | null)?.closest<T>(selector);
+}
 
 type Desk = ReturnType<typeof useWorkbench>;
 type Mode = 'fill' | 'extract' | UtilityMode;
@@ -83,22 +88,21 @@ export function App({ language: initialLanguage, details, initialPrepressDemo = 
 
   const [mode, setMode] = useState<Mode>('fill');
   const fillMode = mode === 'fill';
-  const utilityMode = mode === 'fill' || mode === 'extract' ? undefined : mode;
   const activeMode = useRef(mode);
   const [extractOpened, setExtractOpened] = useState(false);
-  const [opened, setOpened] = useState<Partial<Record<UtilityMode, true>>>();
+  const [opened, setOpened] = useState<Partial<Record<Mode, true>>>();
   const [design, setDesign] = useState<DesignSession>();
   const [shortcutTrigger, setShortcutTrigger] = useState<HTMLElement>();
   const [pricingModal, setPricingModal] = useState<{ offer: CommercialOfferId; trigger: HTMLElement }>();
   const [characterKeys, setCharacterKeys] = useState(true);
   const [prepressOpen, setPrepressOpen] = useState<boolean | undefined>(initialPrepressDemo || undefined);
   const [prepressAudit, setPrepressAudit] = useState<PrepressAudit>();
-  const modeLabels = useMemo(() => Object.fromEntries(Object.entries(labels.modeLabels).map(([mode, label]) => [
+  const modeLabels = Object.fromEntries(Object.entries(labels.modeLabels).map(([mode, label]) => [
     mode, Array.isArray(label) ? label.map((part, index) => index % 2 ? <bdi key={index} dir="ltr">{part}</bdi> : part) : label,
-  ])) as Record<Mode, ReactNode>, [labels.modeLabels]);
+  ])) as Record<Mode, ReactNode>;
 
   function localeLink(event: MouseEvent<HTMLElement>) {
-    const link = (event.target as Element | null)?.closest<HTMLElement>('[data-workbench-locale]');
+    const link = closest<HTMLElement>(event, '[data-workbench-locale]');
     const locale = link?.dataset.workbenchLocale as WorkbenchLocale | undefined;
     if (!locale) return;
     if (locale === 'zh-CN') {
@@ -126,9 +130,8 @@ export function App({ language: initialLanguage, details, initialPrepressDemo = 
     if (next !== 'extract' && next !== 'verify') {
       document.getElementById(next === 'fill' ? 'files-heading' : 'active-mode')?.focus();
     } else if (focused && !focused.isConnected) {
-      const id = focused.dataset.testid;
-      const nextId = id === 'goal-verify' ? 'goal-extract-alternative' : id === 'goal-extract-alternative' ? 'goal-verify' : id;
-      document.querySelector<HTMLButtonElement>('.quick-start button[data-testid="' + nextId + '"]')?.focus();
+      const control = focused.closest('.goal-description') ? '.goal-description button' : '[data-testid="goal-extract"]';
+      document.querySelector<HTMLButtonElement>('.quick-start ' + control)?.focus();
     }
   }
 
@@ -170,12 +173,11 @@ export function App({ language: initialLanguage, details, initialPrepressDemo = 
   const fillView = (props: ComponentProps<typeof DeferredFillView>, fallback?: ReactNode) =>
     <Suspense fallback={fallback}><DeferredFillView {...props} /></Suspense>;
   const staticQuickStart = (html: string) => <section className="quick-start" aria-labelledby="quick-start-heading" onClick={(event) => {
-    const goal = (event.target as Element | null)?.closest<HTMLButtonElement>('button[data-quick-goal]');
+    const goal = closest<HTMLButtonElement>(event, 'button[data-quick-goal]');
     const next = goal?.dataset.quickGoal as Mode | undefined;
     if (next) openGoal(next, goal ?? undefined);
   }} dangerouslySetInnerHTML={{ __html: html }} />;
   const quickStart = initialPanels?.[fillMode ? 'quickstart' : `quickstart-${mode}` as const];
-  const downloadChecklist = () => void import('./scope-checklist').then(({ downloadScopeChecklist }) => downloadScopeChecklist(arabic));
   const severity = prepressAudit?.severity;
   const sampleBusy = desk?.busy.pdf && desk.busy.roster;
   const shortcuts = characterKeys ? (arabic ? '? ؟' : '?') : undefined;
@@ -258,7 +260,7 @@ export function App({ language: initialLanguage, details, initialPrepressDemo = 
 
       <main className="shell">
         <section className="hero" aria-labelledby="studio-title" ref={initialPanels && syncHero} onClick={(event) => {
-          const button = (event.target as Element | null)?.closest('button');
+          const button = closest(event, 'button');
           if (button?.id === 'check-before-export') { setStarted(true); setPrepressOpen(true); }
           else if (button?.classList.contains('sample-button')) withDesk(current => void current.loadSample());
         }} {...copyShell(initialPanels?.hero, fillView({ view: 'HeroCopy', language, fillMode, sampleBusy, prepressOpen, severity }))} />
@@ -274,7 +276,7 @@ export function App({ language: initialLanguage, details, initialPrepressDemo = 
               initialPanels && staticQuickStart(initialPanels.quickstart))}
           <div className="workbench" ref={setFillHost} hidden={!fillMode}
             dangerouslySetInnerHTML={idlePanels ? { __html: idlePanels.fill } : undefined} />
-          {fillHost && (started || fillOpened || !initialCopy || !idlePanels) && fillView({
+          {fillHost && (started || fillOpened || !idlePanels) && fillView({
             view: 'ActiveFillPane', host: fillHost, coldDrawers: coldDrawers.current, onReady: markFillReady,
             initialLanguage, idlePanels, language, initialPanels, desk, characterKeys,
             hidden: !fillMode, prepressPages: prepressAudit?.pages, withDesk, start: () => setStarted(true),
@@ -292,26 +294,28 @@ export function App({ language: initialLanguage, details, initialPrepressDemo = 
           </div>
 
           <div id="active-mode" tabIndex={-1}>
-            {(extractOpened || opened) && <Suspense fallback={!fillMode && loadingStatus}>
-              <ActiveModesHost extractOpened={extractOpened} showExtractor={mode === 'extract'} mode={utilityMode}
-                opened={opened} design={design} language={language} onUseInFill={useTemplateInFill} />
+            {extractOpened && <div hidden={mode !== 'extract'}>
+              <Suspense fallback={loadingStatus}><PdfExtractor arabic={arabic} /></Suspense>
+            </div>}
+            {opened && <Suspense fallback={opened[mode] && loadingStatus}>
+              <UtilityModes mode={mode} opened={opened} design={design} language={language} onUseInFill={useTemplateInFill} />
             </Suspense>}
           </div>
         </div>
 
         {details && <div className="route-details" lang={initialLanguage.locale} dir={initialLanguage.arabic ? 'rtl' : 'ltr'} onClick={(event) => {
-          const button = (event.target as Element | null)?.closest<HTMLButtonElement>('button[data-pricing-action]');
+          const button = closest<HTMLButtonElement>(event, 'button[data-pricing-action]');
           const offer = button?.dataset.pricingAction as CommercialOfferId | undefined;
           if (button && offer) setPricingModal({ offer, trigger: button });
         }} dangerouslySetInnerHTML={details} />}
-        {initialPanels
-          ? <section className="checklist" aria-labelledby="checklist-heading" onClick={(event) => {
-            if ((event.target as Element | null)?.closest('button[data-scope-checklist]')) downloadChecklist();
-          }} dangerouslySetInnerHTML={{ __html: initialPanels.checklist }} />
-          : fillView({ view: 'ScopeChecklist', language, onDownload: downloadChecklist })}
+        <section className="checklist" aria-labelledby="checklist-heading" onClick={(event) => {
+          if (closest(event, 'button[data-scope-checklist]')) {
+            void import('./scope-checklist').then(({ downloadScopeChecklist }) => downloadScopeChecklist(arabic));
+          }
+        }} {...copyShell(initialPanels?.checklist, fillView({ view: 'ScopeChecklist', language }))} />
       </main>
       <footer className="site-footer" ref={initialPanels && syncFooter} onClick={(event) => {
-        const button = (event.target as Element | null)?.closest<HTMLButtonElement>('[data-testid="shortcuts-open"]');
+        const button = closest<HTMLButtonElement>(event, '[data-testid="shortcuts-open"]');
         if (button) setShortcutTrigger(button);
       }} {...copyShell(initialPanels?.footer, fillView({ view: 'SiteFooterCopy', language, shortcuts }))} />
       {pricingModal && (
