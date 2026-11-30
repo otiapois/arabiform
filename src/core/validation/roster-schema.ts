@@ -1,4 +1,5 @@
 import { isSingleMailbox } from './mailbox';
+import { parseGregorianDate } from '../roster/iso-date';
 
 type SimpleRuleKind = 'required' | 'iban-mod97' | 'iso-date' | 'email-format';
 export type RosterSchemaRule = { column: string } & (
@@ -77,15 +78,6 @@ function ibanIssue(value: string) {
   }
 }
 
-function realIsoDate(value: string): boolean {
-  if (value.length !== 10 || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value)) return false;
-  const [year, month, day] = value.split('-').map(Number) as [number, number, number];
-  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
-  const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
-  const monthDays = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-  return day <= monthDays[month - 1]!;
-}
-
 export function readRosterSchemaRules(value: unknown): RosterSchemaRule[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const rules: RosterSchemaRule[] = [];
@@ -132,7 +124,7 @@ function prepareRule(rule: RosterSchemaRule): RuleCheck {
   switch (rule.kind) {
     case 'required': return (value) => value.trim() ? undefined : 'required';
     case 'iban-mod97': return ibanIssue;
-    case 'iso-date': return (value) => realIsoDate(value) ? undefined : 'iso-date';
+    case 'iso-date': return (value) => parseGregorianDate(value) ? undefined : 'iso-date';
     case 'email-format': return (value) => isSingleMailbox(value) ? undefined : 'email-format';
     case 'exact-digits': return (value) => value.length === rule.digits && !/[^0-9]/.test(value) ? undefined : 'exact-digits';
     case 'allowed-values': {

@@ -31,7 +31,7 @@ export { getWidgetOverlays, type WidgetOverlay } from './widget-overlays';
 export type DiagnosticCode = 'too-narrow' | 'too-low' | 'exceeds-maxlen' | 'unsupported-glyph' | 'widget-rotated-unsupported'
   | 'missing-required' | 'unknown-field' | 'no-widget' | 'readonly-field' | 'unsupported-field-mode' | 'unsupported-line-break'
   | 'unsupported-widget' | 'unsupported-bidi' | 'invalid-checkbox-value' | 'unsupported-checkbox-appearance' | 'missing-glyphs'
-  | 'invalid-choice' | 'unsupported-radio-appearance' | 'invalid-conditional-rule' | TafqeetErrorCode;
+  | 'invalid-choice' | 'unsupported-radio-appearance' | 'invalid-conditional-rule' | 'hijri-invalid-gregorian-date' | TafqeetErrorCode;
 
 export interface FieldDiagnostic {
   field: string;

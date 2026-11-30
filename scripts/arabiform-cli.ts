@@ -120,7 +120,12 @@ async function loadFonts() {
 }
 
 async function loadJob(command: Exclude<CliCommand, { mode: 'help' }>, date: string): Promise<{ job: CliJob; outDir?: string }> {
-  if (command.mode === 'tafqeet') return { job: command };
+  if (command.mode === 'tafqeet' || command.mode === 'hijri-date') return { job: command };
+  if (command.mode === 'saudi-eosb') {
+    const { outDir, mode, input } = command;
+    if (outDir !== undefined) nativePath(outDir);
+    return { outDir, job: { mode, input, includeHandoff: outDir !== undefined } };
+  }
   if (command.mode === 'merge-ledgers') {
     nativePath(command.outDir);
     return { outDir: command.outDir, job: { mode: command.mode, sources: await readLedgerSources(command.manifests),

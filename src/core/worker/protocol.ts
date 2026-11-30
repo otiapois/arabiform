@@ -1,6 +1,7 @@
 import type { CustodyEntry, CustodyLookupInput, CustodySources, GroupedCustodyEntry } from '../audit/custody';
 import type { ArchivePathPlan, ArchivePathReport } from '../archive/path-contract';
 import type { CustodyQrRecord } from '../custody/records';
+import type { HijriSourceRow } from '../calculators/hijri-fields';
 import type { DispatchPackResult, DispatchSettings } from '../dispatch/eml-pack';
 import type { GroupingPlan } from '../export/grouping';
 import type { PrintEstimateRequest, PrintJobEstimate } from '../export/print-estimator';
@@ -27,6 +28,8 @@ export interface BatchInput {
   rows: readonly Record<string, string>[];
   tafqeetRows?: readonly TafqeetSourceRow[];
   tafqeetProtectedInputs?: readonly (keyof TafqeetSourceRow)[];
+  hijriRows?: readonly HijriSourceRow[];
+  hijriProtectedInput?: boolean;
   conditional?: { rules: readonly ConditionalFieldRule[]; columns: readonly string[]; rows: readonly Record<string, string>[] };
   schema?: { rules: readonly RosterSchemaRule[]; columns: readonly string[]; rows: readonly Record<string, string>[] };
   options: PreflightOptions;
