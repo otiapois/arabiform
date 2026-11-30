@@ -2,18 +2,28 @@
 
 [English](README.md) · [العربية](README.md#العربية) · **简体中文**
 
-**ArabiForm** 是一款阿拉伯语及多语言 PDF 表单批处理工作台，也可通过离线命令行使用。你可以在本机创建可复用的 AcroForm 模板、用 CSV 或 Excel（`.xlsx`）批量填写 PDF、把多份表单合并成每人一份可打印文档、对比批次并重印有变化的文件、提取 PDF 中已保存的数据、核对交接清单中的 PDF 字节或二维码记录，以及合并多批交接清单。浏览器和命令行都在本机处理文件。
+**在浏览器本地解决阿语 PDF 断字/截字、用 Excel/CSV 批量填充英阿双语人事财务表单，并运行沙特 HR/金额大写本地计算器——100% 本地运行（`connect-src 'none'`，零上传，MIT 开源）。**
 
-本手册对应 v4.0.0 源码。托管演示以实际部署的版本为准。Nitaqat 估算页和采购单、工资单指南的链接将在 v4.0.0 部署后生效。[打开 GitHub Pages 托管演示](https://otiapois.github.io/arabiform/)
+[打开 GitHub Pages 托管工作台](https://otiapois.github.io/arabiform/) · [SmartBio 国内镜像](https://www.smartbiocreator.top/tools/arabiform/)
 
-| | English | العربية |
+### 5 秒按需直达
+
+| 你当前的紧急需求 | 一键本地打开 | 本机直接完成 |
 | --- | --- | --- |
-| 批量填充 PDF | [Arabic PDF Form Filler](https://otiapois.github.io/arabiform/arabic-pdf-form-filler/) | [تعبئة نماذج PDF بالعربية](https://otiapois.github.io/arabiform/ar/pdf-mail-merge/) |
-| 混排与印前检查 | [Arabic PDF BiDi Preflight](https://otiapois.github.io/arabiform/arabic-pdf-bidi-preflight/) | [فحص النص العربي والطباعة](https://otiapois.github.io/arabiform/ar/arabic-pdf-bidi-preflight/) |
+| **沙特离职金 / 金额大写 / 伊历换算 / Nitaqat 比例估算** | [离职金估算](https://otiapois.github.io/arabiform/ar/saudi-end-of-service-calculator-pdf/) · [8 币种大写](https://otiapois.github.io/arabiform/ar/tafqeet-numbers-to-arabic-words/) · [伊历↔公历](https://otiapois.github.io/arabiform/ar/hijri-gregorian-date-converter-pdf/) · [Nitaqat 估算](https://otiapois.github.io/arabiform/ar/saudi-nitaqat-calculator/) | 独立本地估算工具（非 HRSD/Qiwa 官方），一键带入双语 PDF 凭证或导出单行 CSV。 |
+| **从 Excel/CSV 批量填英阿双语 HR 与财务 PDF** | [英文工作台](https://otiapois.github.io/arabiform/arabic-pdf-form-filler/) · [阿语工作台](https://otiapois.github.io/arabiform/ar/pdf-mail-merge/) · [考勤与请假](https://otiapois.github.io/arabiform/ar/arabic-hr-attendance-leave-pdf/) · [采购单与工资单](https://otiapois.github.io/arabiform/ar/arabic-purchase-order-payslip-pdf/) | 10 款内置 A4 双语 AcroForm 模板，自动 `{{Tafqeet}}` 与 `{{HijriDate}}`，保护 `00123` / `PO-00123` 前导零，Web Worker 导出 ZIP/PDF。 |
+| **排查阿语音符裁剪、BiDi 混排错乱与打印边距** | [EN 混排预检](https://otiapois.github.io/arabiform/arabic-pdf-bidi-preflight/) · [AR 混排预检](https://otiapois.github.io/arabiform/ar/arabic-pdf-bidi-preflight/) · [前导零指南](https://otiapois.github.io/arabiform/preserve-leading-zeros-pdf/) | HarfBuzz 字形边界预检（PyMuPDF 4× 实测 0 像素裁剪）、10 项 BiDi 检查、隐藏控制符安全清理与 5 mm 印前检查。 |
 
-阿语工具页提供[沙特离职补偿估算](https://otiapois.github.io/arabiform/ar/saudi-end-of-service-calculator-pdf/)和[伊斯兰历与公历换算](https://otiapois.github.io/arabiform/ar/hijri-gregorian-date-converter-pdf/)，两项计算均在本机完成。[静态部署](#静态部署)列出页面的挂载相对路径。
+<details>
+<summary>展开完整技术能力清单（浏览器工作台 + 离线 CLI）</summary>
 
-Free 提供本地工作台。商业配置将一次性批处理包（One-Time Batch Pack）放在付费选项首位，另设可选 Pro 和定制英阿双语 PDF 模板服务。默认未配置付款和联系方式。[商业配置说明](docs/subsystems/commercial-and-seo.md#commercial-configuration)
+ArabiForm 还支持从零创建或在扁平/扫描 PDF 上手动绘制 AcroForm 字段（Design fields）、多模板按人组包并生成双语目录、分项明细单、模板/批次差异对比与选择性重印、已填 PDF 反向提取 CSV/XLSX、SHA-256/二维码交接清单验真、跨批次台账合并，以及一键生成 POSIX/PowerShell 离线 CLI 配方命令。全部 15 条静态路由见[静态部署](#静态部署)。
+
+</details>
+
+**免费自助使用 vs. 可选定制模板服务**：
+- **免费自助（MIT 开源）**：可无限制使用完整本地工作台、全部 10 款中东双语模板、4 个离线计算器与命令行工具，免登录、零上传。
+- **需要团队专属英阿双语 PDF 模板或映射定制？** 参阅[商业与定制服务说明](docs/subsystems/commercial-and-seo.md#commercial-configuration)，或在本仓库提交脱敏表头说明的 Issue。
 
 ---
 
