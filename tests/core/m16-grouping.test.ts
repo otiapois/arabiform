@@ -106,7 +106,7 @@ it('exports grouped ZIP and split print packs with selected-row custody, indepen
   const split = await worker({ phase: 'split', grouping, rowSelection, coverSheet, watermark, qrStamp, imposition: '2-up' },
     (event) => { expect(event.phase).toBe('split'); expect(event.total).toBe(3); progress.push(event.completed); });
   if (!split || !('groups' in split)) throw new Error('Missing split ZIP');
-  expect(progress).toEqual([0, 1, 2, 2, 3]);
+  expect(progress).toEqual([0, 1, 2, 3]);
   const members = unzipSync(split.bytes);
   expect(Object.keys(members)).toEqual(['A-merged.pdf', 'B-merged.pdf', 'batch-custody.json']);
   expect(JSON.parse(decode.decode(members['batch-custody.json']))).toEqual({

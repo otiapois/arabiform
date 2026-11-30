@@ -5,9 +5,10 @@ import { unzipSync } from 'fflate';
 import { PDFDocument, PDFName } from 'pdf-lib';
 import { expect, it, vi } from 'vitest';
 import { createCustodyManifest } from '../../src/core/audit/custody';
+import { planGroupedOutput } from '../../src/core/export/grouping';
 import { createZip, preflightRow } from '../../src/core/pdf';
 import { BATCH_CHUNK_SIZE, createBatchProcessor } from '../../src/core/worker/batch';
-import type { BatchProgress } from '../../src/core/worker/protocol';
+import type { BatchCommand, BatchProgress } from '../../src/core/worker/protocol';
 
 const asset = (filename: string) => readFile(resolve(process.env.ARABIFORM_ASSET_ROOT ?? '.', filename));
 const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
@@ -85,6 +86,60 @@ it('checks 500 real bilingual mapped rows in 25-row chunks without serializing a
     embed.mockRestore();
   }
 }, 180_000);
+
+it('stops fallback preflight after the first chunk and leaves no ready batch', async () => {
+  const template = await asset('fixtures/golden/template.pdf');
+  const rows = Array.from({ length: BATCH_CHUNK_SIZE + 2 }, () => ({ Name: 'سَلْمَى', ID: '00123' }));
+  const input = { template, rows, roster: new Uint8Array(), options: { fonts: await fonts() } };
+  const processBatch = createBatchProcessor();
+  const cancel = new AbortController();
+  const completed: number[] = [];
+  await expect(processBatch({ phase: 'preflight', input }, (progress) => {
+    completed.push(progress.completed);
+    if (progress.completed === BATCH_CHUNK_SIZE) setTimeout(() => cancel.abort(), 0);
+  }, cancel.signal)).rejects.toMatchObject({ name: 'AbortError' });
+  expect(completed).toEqual([0, BATCH_CHUNK_SIZE]);
+  await expect(processBatch({ phase: 'preview', rowIndex: 0 }, () => {})).rejects.toThrow('batch-not-ready');
+});
+
+it('stops fallback exports after one row and reuses the ready batch for byte-identical retry', async () => {
+  const template = await asset('fixtures/golden/template.pdf');
+  const rows = [{ Name: 'سَلْمَى', ID: '00123' }, { Name: 'Samir', ID: '00007' }];
+  const input = { template, rows, roster: new Uint8Array(), options: { fonts: await fonts() }, localDate: '2026-11-30' };
+  const processBatch = createBatchProcessor();
+  const notify = () => {};
+  await processBatch({ phase: 'preflight', input }, notify);
+  const filenames = ['first.pdf', 'second.pdf'];
+  const grouping = planGroupedOutput(rows, 'ID');
+  const commands = [
+    { phase: 'zip', filenames },
+    { phase: 'zip', filenames, flattenZip: true },
+    { phase: 'merged' },
+    { phase: 'split', grouping },
+  ] satisfies BatchCommand[];
+  for (const command of commands) {
+    const cancel = new AbortController();
+    const completed: number[] = [];
+    await expect(processBatch(command, (progress) => {
+      completed.push(progress.completed);
+      if (progress.completed === 1) setTimeout(() => cancel.abort(), 0);
+    }, cancel.signal)).rejects.toMatchObject({ name: 'AbortError' });
+    expect(completed).toEqual([0, 1]);
+
+    const successful = new AbortController();
+    const retried: number[] = [];
+    const withoutWorker = await processBatch(command, (progress) => retried.push(progress.completed), successful.signal);
+    expect(retried).toEqual([0, 1, 2]);
+    const workerPath = await processBatch(command, notify);
+    if (!withoutWorker || !('bytes' in withoutWorker) || !workerPath || !('bytes' in workerPath)) {
+      throw new Error('Expected completed export bytes');
+    }
+    const { bytes: fallbackBytes, ...fallbackReport } = withoutWorker;
+    const { bytes: workerBytes, ...workerReport } = workerPath;
+    expect(Buffer.compare(fallbackBytes, workerBytes)).toBe(0);
+    expect(fallbackReport).toEqual(workerReport);
+  }
+}, 30_000);
 
 it('isolates batches, preserves editable bytes, stages one row at a time and recovers after export errors', async () => {
   const template = await asset('fixtures/golden/template.pdf');

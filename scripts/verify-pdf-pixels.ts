@@ -1567,13 +1567,15 @@ const m34Proof = {
   tokens: m34Tokens.map(([, token]) => token), rotatedPage: m34Audit.pages[1]!.rotation,
 };
 const m35Proof = await proveCustodyLedger(root, settings.fonts);
-const a5Headers = {
+const menaHeaders = {
   'receipt-voucher': ['Cash Receipt & Payment Voucher', 'سند قبض وصرف نقدي', 'Record a cash receipt or payment and its purpose.'],
   'tax-invoice': ['Tax Invoice', 'فاتورة ضريبية', 'The example applies a fixed 15% VAT to the subtotal.'],
   quotation: ['Price Quotation', 'عرض سعر', 'Quote a price and specify how long it remains valid.'],
   'hr-certificate': ['Experience & Salary Certificate', 'شهادة خبرة وتعريف بالراتب', 'Certify the employee’s role, service period and salary.'],
+  'attendance-sheet': ['Monthly Attendance Sheet', 'سجلّ الحضور والانصراف الشهري', 'Enter days for the selected month. Leave other days blank.'],
+  'leave-request': ['Leave Request Form', 'نموذج طلب إجازة', 'Enter the leave type, requested days and reason.'],
 };
-const a5Expected: Readonly<Record<string, readonly Record<string, string>[]>> = {
+const menaExpected: Readonly<Record<string, readonly Record<string, string>[]>> = {
   'receipt-voucher': [
     { Tafqeet: 'فقط مئتان وتسعة وتسعون ريالًا سعوديًا وخمسون هللةً لا غير' },
     { Tafqeet: 'فقط ديناران كويتيان وخمسة عشر فلسًا لا غير' },
@@ -1587,49 +1589,76 @@ const a5Expected: Readonly<Record<string, readonly Record<string, string>[]>> = 
     { Tafqeet: 'فقط تسعمئة وتسعة وتسعون مليارًا وتسعمئة وتسعة وتسعون مليونًا وتسعمئة وتسعة وتسعون ألفًا وتسعمئة وتسعة وتسعون درهمًا إماراتيًا وتسعة وتسعون فلسًا لا غير' },
   ],
   'hr-certificate': [{ EmployeeID: '00123', 'Iqama Number': '0001234567' }, { EmployeeID: '00007', 'Iqama Number': '0007654321' }],
+  'attendance-sheet': [
+    { EmployeeID: '00123', 'Iqama Number': '0001234567', Month: '2026-11', Day01Arrival: '08:00', Day01Status: 'حَاضِرٌ', Day31Status: '' },
+    { EmployeeID: '00007', 'Iqama Number': '0007654321', Month: '2026-12', Day01Arrival: '08:00', Day01Status: 'Present', Day31Status: 'Present' },
+  ],
+  'leave-request': [
+    { EmployeeID: '00123', 'Iqama Number': '0001234567', RequestedDays: '3', LeaveType: 'إِجَازَةٌ سَنَوِيَّةٌ' },
+    { EmployeeID: '00007', 'Iqama Number': '0007654321', RequestedDays: '2', LeaveType: 'Personal leave' },
+  ],
 };
-const a5StarterProofs = [];
-const a5Progress = () => {};
+const menaStarterProofs = [];
+const starterProgress = () => {};
 for (const id of MENA_STARTER_IDS) {
   const { pdfBytes: template, filename, csv, csvFilename } = await generateMenaStarterTemplate(id, settings.fonts);
   const roster = new TextEncoder().encode(csv);
   assert.deepEqual([...roster.subarray(0, 3)], [0xef, 0xbb, 0xbf], id);
-  const rows = (await readRoster(roster, csvFilename)).sheets[0]!.rows.map(({ values }) => values);
+  const { headers, rows: parsed } = (await readRoster(roster, csvFilename)).sheets[0]!;
+  const rows = parsed.map(({ values }) => values);
   const before = await snapshotSource(template);
   const pdf = await PDFDocument.load(template);
   const { width, height } = pdf.getPage(0).getSize();
   assert.deepEqual([width, height], [595.28, 841.89], id);
   const fields = pdf.getForm().getFields();
   const tafqeet = fields.find((field) => field.getName() === 'Tafqeet');
-  if (id !== 'hr-certificate') {
+  if (id === 'receipt-voucher' || id === 'tax-invoice' || id === 'quotation') {
     assert(tafqeet instanceof PDFTextField && tafqeet.isMultiline(), id);
     assert.equal(tafqeet.acroField.dict.lookup(key('Q'), PDFNumber).asNumber(), 2, id);
+  } else {
+    assert.deepEqual(headers, fields.map((field) => field.getName()), id);
+    assert.equal(tafqeet, undefined, id);
+  }
+  if (id === 'leave-request') {
+    assert(pdf.getForm().getTextField('Reason').isMultiline(), id);
   }
   const worker = createBatchProcessor();
-  const checked = await worker({ phase: 'preflight', input: { template, roster, rows, tafqeetRows: rows.map(tafqeetSourceRow), options: settings } }, a5Progress) as BatchPreflightResult;
+  const checked = await worker({ phase: 'preflight', input: { template, roster, rows, tafqeetRows: rows.map(tafqeetSourceRow), options: settings } }, starterProgress) as BatchPreflightResult;
   assert.equal(checked.rows.length, 2, id);
   assert(checked.rows.every(({ status }) => status === 'pass'), JSON.stringify(checked.rows));
-  const after = rows.map((_, index) => `a5-${id}-${index + 1}.pdf`);
-  const zip = await worker({ phase: 'zip', filenames: after }, a5Progress) as BatchZipResult;
+  const after = rows.map((_, index) => `mena-${id}-${index + 1}.pdf`);
+  const previews = after.map((name) => name.replace('.pdf', '-preview.pdf'));
+  const zip = await worker({ phase: 'zip', filenames: after }, starterProgress) as BatchZipResult;
   const zipBytes = unzipSync(zip.bytes);
-  const printed = `a5-${id}-merged.pdf`;
-  const merged = await worker({ phase: 'merged' }, a5Progress) as BatchMergedResult;
+  const printed = `mena-${id}-merged.pdf`;
+  const merged = await worker({ phase: 'merged' }, starterProgress) as BatchMergedResult;
   await writeFile(resolve(root, printed), merged.bytes);
   for (const [index, row] of rows.entries()) {
     const name = after[index]!;
-    const expected = { ...row, ...a5Expected[id]![index]! };
+    const controls = menaExpected[id]![index]!;
+    if (id === 'attendance-sheet' || id === 'leave-request') {
+      for (const [field, value] of Object.entries(controls)) assert.equal(row[field], value, `${id} CSV ${field}`);
+    }
+    const expected = { ...row, ...controls };
     const bytes = zipBytes[name]!;
-    const preview = await worker({ phase: 'preview', rowIndex: index }, a5Progress) as Uint8Array;
+    const preview = await worker({ phase: 'preview', rowIndex: index }, starterProgress) as Uint8Array;
     await compareRawPdf(template, bytes, expected, {});
     await compareRawPdf(template, preview, expected, {});
-    const previewName = `a5-${id}-${index + 1}-preview.pdf`;
     await writeFile(resolve(root, name), bytes);
-    await writeFile(resolve(root, previewName), preview);
-    cases.push({ before, after: name, values: expected, label: `A5 ${id} row ${index + 1}` });
+    await writeFile(resolve(root, previews[index]!), preview);
+    const alignments: ExpectedAlignment = {};
+    if (id === 'attendance-sheet' || id === 'leave-request') {
+      alignments.EmployeeID = { mode: 'ltr', anchor: 'ltr' };
+      alignments['Iqama Number'] = { mode: 'ltr', anchor: 'ltr' };
+      alignments.EmployeeName = { mode: 'auto', anchor: index ? 'ltr' : 'rtl' };
+    }
+    if (id === 'attendance-sheet') alignments.Day01Arrival = { mode: 'center', anchor: 'center' };
+    if (id === 'leave-request') alignments.RequestedDays = { mode: 'center', anchor: 'center' };
+    cases.push({ before, after: name, values: expected, alignments, label: `MENA ${id} row ${index + 1}` });
   }
-  a5StarterProofs.push({ id, before, after, printed, sizePt: [width, height],
-    header: ['Sample Organization / مؤسسة نموذجية', ...a5Headers[id]], filename });
+  menaStarterProofs.push({ id, before, after, previews, printed, sizePt: [width, height],
+    header: ['Sample Organization / مؤسسة نموذجية', ...menaHeaders[id]], filename });
 }
 
-await writeFile(resolve(root, 'manifest.json'), JSON.stringify({ cases, merged: { pdf: mergedName, rows: staged.map(({ filename }) => filename) }, mixedMerged, m4Merged, coveredMerged, choiceZip, watermarkProofs, qrProofs, impositionProofs, studioProofs, m20Proof, packetProof, m24Proofs, m27Summary, m28Proofs, m29Proof, m30Proof, m32Proof, m33Proof, m34Proof, m35Proof, a5StarterProofs, leadingZeros: { csv: ids, xlsx: ids }, m2Templates: m2TemplateResults, publicTemplates: templateResults }, null, 2));
+await writeFile(resolve(root, 'manifest.json'), JSON.stringify({ cases, merged: { pdf: mergedName, rows: staged.map(({ filename }) => filename) }, mixedMerged, m4Merged, coveredMerged, choiceZip, watermarkProofs, qrProofs, impositionProofs, studioProofs, m20Proof, packetProof, m24Proofs, m27Summary, m28Proofs, m29Proof, m30Proof, m32Proof, m33Proof, m34Proof, m35Proof, menaStarterProofs, leadingZeros: { csv: ids, xlsx: ids }, m2Templates: m2TemplateResults, publicTemplates: templateResults }, null, 2));
 console.log(`pdf-lib: ${cases.length} fills verified, 4 protections rejected, CSV/XLSX IDs and ZIP verified (${root}).`);

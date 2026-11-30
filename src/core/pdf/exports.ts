@@ -331,9 +331,10 @@ export async function createSplitMergedZip(
   const qrIndices = new Map(scope.selectedRowNumbers.map((number, index) => [number, index]));
   const entries: GroupedCustodyEntry[] = [];
   let completed = 0;
+  onProgress?.(completed, total);
   for (const [index, { groupValue, folder, rowNumbers, rows, cover }] of groups.entries()) {
     const filename = paths[index]!;
-    const { bytes } = await buildMergedPdf(rows, (count) => onProgress?.(completed + count, total), cover, stamp,
+    const { bytes } = await buildMergedPdf(rows, (count) => { if (count) onProgress?.(completed + count, total); }, cover, stamp,
       qr && ((pages, ordinal) => qr(pages, qrIndices.get(rowNumbers[ordinal]!)!)), imposition, seal, options, colorMode);
     entries.push({ groupValue, folder, zipPath: filename, rowNumbers, filename, sha256: await sha256(bytes), bytes: bytes.byteLength });
     zip.add(bytes);

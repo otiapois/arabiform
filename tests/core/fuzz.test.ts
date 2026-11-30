@@ -23,6 +23,7 @@ import { makeSpreadsheets } from '../../src/core/extractor/spreadsheets';
 import { parseBatchDraft, serializeBatchDraft, type BatchDraft } from '../../src/core/draft/batch-draft';
 import { validateMappingPreset } from '../../src/core/draft/mapping-preset';
 import { isSafeGroupedPdfPath, planGroupedOutput, validateGroupingPlan } from '../../src/core/export/grouping';
+import { planSplitPrint } from '../../src/core/export/print-job';
 import { preflightPacket, type PacketManifest, type PacketTemplate } from '../../src/core/packet/assembler';
 import { estimatePrintJob, type PrintSheetTotals } from '../../src/core/export/print-estimator';
 import { authorFlatPdf, inspectFlatPdf, type FieldDraftSpec } from '../../src/core/designer/author';
@@ -38,7 +39,7 @@ import { applyNumeralPolicy } from '../../src/core/shaping/numerals';
 import { maskText } from '../../src/core/shaping/redaction';
 import { suggestBatchFontSize } from '../../src/core/pdf/batch-font-suggestion';
 import { CAPACITY_SAMPLE_LIMIT, inspectTemplateCapacities } from '../../src/core/pdf/capacity-inspector';
-import { createGeneratedZip } from '../../src/core/pdf/exports';
+import { createGeneratedZip, createSplitMergedZip } from '../../src/core/pdf/exports';
 import { fourUpLayout, imposeRecordPages, impositionLayout, TRIM_MARK_WEIGHT, trimMarkLines } from '../../src/core/pdf/imposition';
 import { recordAtSlot, sheetForRecord, type FourUpOptions } from '../../src/core/pdf/imposition-settings';
 import { createPrintCertificate } from '../../src/core/pdf/print-certificate';
@@ -64,8 +65,10 @@ import { joinLookup } from '../../src/core/roster/lookup-join';
 import { localVirtualDate, resolveVirtualColumn, resolveVirtualMapping, VIRTUAL_COLUMNS, virtualFilenameToken } from '../../src/core/roster/virtual-columns';
 import { generateStudioTemplate, STUDIO_ACCENT_PALETTES, STUDIO_HEADER_LANGUAGES, STUDIO_TEMPLATE_IDS } from '../../src/core/studio/templates';
 import { convertTafqeet, TAFQEET_CURRENCIES } from '../../src/core/tafqeet/engine';
+import { generateMenaStarterTemplate } from '../../src/core/templates/mena-starters';
 import { inspectTemplateDiff, migrateTemplatePreset } from '../../src/core/template/diff-migrator';
 import { prepareRosterSchema } from '../../src/core/validation/roster-schema';
+import type { BatchMergedResult, BatchPreflightResult, BatchSplitResult, BatchZipResult, MergeCoverSheet } from '../../src/core/worker/protocol';
 
 import { proveQrMatrix } from './qr-proof';
 import { chromaticOperator, monochromeFixture, pageOperators, pdfOperators, textWidgetStream } from './m29-proof';
@@ -222,7 +225,100 @@ async function verify<T extends unknown[]>(property: IAsyncProperty<T>, numRuns:
 afterAll(() => {
   console.info(`fast-check seed ${seed}: ${acceptedCases} total accepted cases, ${discardedCases} discarded, ${failedProperties} failed properties.`);
   expect(discardedCases).toBe(0);
-  expect(acceptedCases).toBeGreaterThanOrEqual(78_600);
+  expect(acceptedCases).toBeGreaterThanOrEqual(81_200);
+});
+
+describe('seeded A7 HR starters and deterministic PDF batch exports', () => {
+  const ids = ['attendance-sheet', 'leave-request'] as const;
+  const fontsReady = Promise.all([readFile('public/fonts/NotoNaskhArabic-Regular.ttf'), readFile('public/fonts/NotoSans-Regular.ttf')])
+    .then(([arabic, latin]) => ({ arabic, latin }));
+  const starters = fontsReady.then((fonts) => Promise.all(ids.map(async (id) => {
+    const { filename, pdfBytes, csv, csvFilename } = await generateMenaStarterTemplate(id, fonts);
+    const { headers, rows } = (await readRoster(encoder.encode(csv), csvFilename)).sheets[0]!;
+    return { id, filename, pdfBytes, csvFilename, headers, rows: rows.map(({ values }) => values) };
+  })));
+  const employeeId = fc.nat(9_999).map((id) => String(id).padStart(6, '0'));
+  const iqama = fc.nat(9_999_999).map((id) => String(id).padStart(10, '0'));
+  const names = fc.constantFrom('يُوسُفُ بْنُ عُمَر', 'سَلْمَى بِنْتُ يَاسِين', 'Maryam Salem', 'Alex Taylor');
+
+  it('roundtrips 2,568 edits to real HR CSVs without changing any leading zeros or field bindings', async () => {
+    const templates = await starters;
+    for (const { headers, pdfBytes } of templates) {
+      const form = (await PDFDocument.load(pdfBytes)).getForm();
+      expect(headers).toEqual(form.getFields().map((field) => field.getName()));
+    }
+    await verify(fc.asyncProperty(fc.boolean(), fc.boolean(), employeeId, iqama, names, fc.integer({ min: 1, max: 31 }),
+      async (leave, english, EmployeeID, iqamaNumber, EmployeeName, day) => {
+        const { headers, rows, csvFilename } = templates[Number(leave)]!;
+        const edited = { ...rows[Number(english)]!, EmployeeID, 'Iqama Number': iqamaNumber, EmployeeName,
+          ...(leave ? { RequestedDays: String(day), Reason: english ? 'Time away, with notice' : 'زِيَارَةٌ عَائِلِيَّةٌ' }
+            : { [`Day${String(day).padStart(2, '0')}Status`]: english ? 'Present' : 'حَاضِرٌ' }) };
+        const csv = '\uFEFF' + Papa.unparse([edited], { columns: headers }) + '\r\n';
+        const roster = await readRoster(encoder.encode(csv), csvFilename);
+        expect(roster.sheets[0]?.headers).toEqual(headers);
+        expect(roster.sheets[0]?.rows[0]).toMatchObject({ values: edited, warnings: [] });
+      }), 2_568);
+  });
+
+  it('matches 32 fixed-date HR jobs across CLI, batch processor and staged split export, with exact member values and SHA-256', async () => {
+    const [fonts, templates] = await Promise.all([fontsReady, starters]);
+    await verify(fc.asyncProperty(fc.boolean(), fc.boolean(), employeeId, iqama, fc.integer({ min: 1, max: 28 }),
+      async (leave, covered, EmployeeID, iqamaNumber, day) => {
+        const { filename, pdfBytes: template, csvFilename, headers, rows: sample } = templates[Number(leave)]!;
+        const rows = sample.map((row, index) => index ? row : { ...row, EmployeeID, 'Iqama Number': iqamaNumber });
+        const roster = encoder.encode('\uFEFF' + Papa.unparse(rows, { columns: headers }));
+        const date = `2027-01-${String(day).padStart(2, '0')}`;
+        const command = parseCliArgs(['--mode', 'fill', '--template', filename, '--roster', csvFilename, '--strict',
+          '--date', date, '--out-dir', 'out', '--group-by', 'EmployeeName', ...(covered ? ['--cover'] : [])]);
+        if (command.mode !== 'fill') throw new Error('missing fill mode');
+        const cli = await dispatchCli({ mode: 'fill', command, sources: {
+          template, roster, templateName: filename, rosterName: csvFilename, fonts, date: '2026-11-30',
+        } });
+        expect(cli).toMatchObject({ exitCode: 0, report: { status: 'clean', ready: 2, flagged: 0 } });
+        const options = { fonts };
+        const runner = createBatchProcessor();
+        const idle = () => {};
+        // Web primes its shared fonts with the starter builder, then a real Worker
+        // receives a new font object through structured cloning.
+        const checked = await runner({ phase: 'preflight', input: structuredClone({ template, roster, rows, options, localDate: date }) },
+          idle) as BatchPreflightResult;
+        const filenames = makeFilenames(rows);
+        const grouping = planGroupedOutput(rows, 'EmployeeName');
+        const coverSheet: MergeCoverSheet | undefined = covered ? { templateName: filename, filenames, locale: 'en', exportedAt: date } : undefined;
+        const editable = await runner({ phase: 'zip', filenames, grouping }, idle) as BatchZipResult;
+        const flattened = await runner({ phase: 'zip', filenames, grouping, flattenZip: true }, idle) as BatchZipResult;
+        const merged = await runner({ phase: 'merged', coverSheet }, idle) as BatchMergedResult;
+        for (const [index, bytes] of [editable.bytes, flattened.bytes, merged.bytes].entries()) {
+          expect(Buffer.compare(cli.artifacts[index]!.data as Uint8Array, bytes)).toBe(0);
+        }
+        const receipt = await parseCustodyManifest(cli.artifacts[3]!.data as string);
+        expect(await sha256(merged.bytes)).toBe(merged.mergedPdfSha256);
+        expect(receipt.outputs.map(({ sha256 }) => sha256)).toEqual([
+          ...editable.entries.map(({ sha256 }) => sha256), ...flattened.entries.map(({ sha256 }) => sha256), merged.mergedPdfSha256,
+        ]);
+        const editableMembers = unzipSync(editable.bytes);
+        const flattenedMembers = unzipSync(flattened.bytes);
+        for (const [index, { zipPath }] of grouping.rows.entries()) {
+          const saved = (await PDFDocument.load(editableMembers[zipPath]!)).getForm();
+          expect(Object.fromEntries(headers.map((name) => [name, saved.getTextField(name).getText()]))).toEqual(rows[index]);
+          expect(await sha256(editableMembers[zipPath]!)).toBe(editable.entries[index]!.sha256);
+          expect(await sha256(flattenedMembers[zipPath]!)).toBe(flattened.entries[index]!.sha256);
+        }
+        const { custody, rows: results } = checked;
+        const scope = resolveRowSelection(results);
+        const groups = planSplitPrint({ rows: results, rowNumbers: scope.selectedRowNumbers, coverSheet,
+          exportedAt: date, preflight: options, custody }, grouping).map(({ filenames: names, ...group }) => ({
+          ...group, rows: group.rowNumbers.map((row, index) => ({
+            filename: names[index]!, getPdfBytes: async () => editableMembers[grouping.rows[row - 1]!.zipPath]!,
+          })),
+        }));
+        const split = await runner({ phase: 'split', grouping, coverSheet }, idle) as BatchSplitResult;
+        const staged = await createSplitMergedZip(groups, custody, scope, grouping.groupByColumn);
+        expect(Buffer.compare(staged.bytes, split.bytes)).toBe(0);
+        const splitMembers = unzipSync(split.bytes);
+        for (const group of split.groups) expect(await sha256(splitMembers[group.zipPath!]!)).toBe(group.sha256);
+      }), 32);
+  }, 180_000);
 });
 
 describe('seeded A5 exact Tafqeet', () => {

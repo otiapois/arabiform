@@ -23,7 +23,11 @@ type ProgressListener = (progress: BatchProgress) => void;
 
 type RowInputs = Omit<BatchInput, 'roster' | 'sheetName' | 'lookup'>;
 
-async function preflightBatch(input: RowInputs, progress: (completed: number, total: number) => void) {
+function yieldEventLoop() {
+  return new Promise<void>((resolve) => setTimeout(resolve, 0));
+}
+
+async function preflightBatch(input: RowInputs, progress: (completed: number, total: number) => void, signal?: AbortSignal) {
   const { rows, template, options, conditional, schema, tafqeetRows, tafqeetProtectedInputs } = input;
   const results: BatchRowResult[] = [];
   progress(0, rows.length);
@@ -43,6 +47,7 @@ async function preflightBatch(input: RowInputs, progress: (completed: number, to
   const evaluatedRows = evaluate ? conditional!.rows.map((row, index) => evaluate(rows[index]!, row)) : undefined;
   const renderRows = evaluatedRows?.map(({ values }) => values) ?? [...rows];
   for (let start = 0; start < rows.length; start += BATCH_CHUNK_SIZE) {
+    signal?.throwIfAborted();
     const end = Math.min(start + BATCH_CHUNK_SIZE, rows.length);
     for (let index = start; index < end; index++) {
       const schemaDiagnostics = validate?.(schema!.rows[index]!, index + 1);
@@ -68,8 +73,9 @@ async function preflightBatch(input: RowInputs, progress: (completed: number, to
       }
     }
     progress(results.length, rows.length);
-    if (results.length < rows.length) await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    if (results.length < rows.length) await yieldEventLoop();
   }
+  signal?.throwIfAborted();
   const spotlightRows = maskPolicies ? renderRows.map((row) => Object.fromEntries(Object.entries(row).map(([field, value]) =>
     [field, maskText(value, Object.hasOwn(maskPolicies, field) ? maskPolicies[field] : undefined)]))) : renderRows;
   return { rows: results, spotlight: selectBoundaryRows(spotlightRows, results, fields), renderRows, renderOptions };
@@ -93,9 +99,10 @@ export function createBatchProcessor() {
   let lastMergedReceipt: PrintPreflightReceipt | undefined;
   let pending: Promise<unknown> = Promise.resolve();
 
-  async function handle(command: BatchCommand, notify: ProgressListener): Promise<BatchResult> {
+  async function handle(command: BatchCommand, notify: ProgressListener, signal?: AbortSignal): Promise<BatchResult> {
     const { phase } = command;
     const progress = (completed: number, total: number) => {
+      signal?.throwIfAborted();
       if (phase !== 'preview' && phase !== 'estimate' && phase !== 'certificate') notify({ phase, completed, total });
     };
     if (phase === 'preflight') {
@@ -103,8 +110,9 @@ export function createBatchProcessor() {
       preflightStarted = true;
       const { roster, sheetName, lookup, ...input } = command.input;
       if (lookup && lookup.unmatchedKeysCount > 0 && lookup.unmatchedPolicy !== 'allow-blank') throw new Error('unmatched-primary-key');
-      const { renderRows, renderOptions, ...preflight } = await preflightBatch(input, progress);
+      const { renderRows, renderOptions, ...preflight } = await preflightBatch(input, progress, signal);
       const custody = await hashCustodySources(input.template, roster, sheetName, lookup);
+      signal?.throwIfAborted();
       const checked = { ...preflight, custody, ...(custody.lookupJoin && { lookupJoin: custody.lookupJoin }) };
       retained = { input: { template: input.template, options: renderOptions, rows: renderRows,
         archiveProtectedColumns: input.archiveProtectedColumns,
@@ -130,7 +138,13 @@ export function createBatchProcessor() {
     }
     const { colorMode = input.options.colorMode } = command;
     const getPdfBytes = async (index: number) => {
+      if (signal) {
+        // A direct caller on the UI thread needs an event-loop turn to handle Cancel.
+        await yieldEventLoop();
+        signal.throwIfAborted();
+      }
       const { pdfBytes } = await preflightRow(input.template, input.rows[index]!, { ...input.options, colorMode });
+      signal?.throwIfAborted();
       if (!pdfBytes) throw new Error('batch-render-failed');
       return pdfBytes;
     };
@@ -218,6 +232,7 @@ export function createBatchProcessor() {
     const { bytes, coverPages, pageCount, recordScales, ...proof } = await createMergedPrint(outputRows(combined.rowNumbers, combined.filenames),
       progress, combined.cover, watermark, qrStamp, imposition, approvalSeal, command.fourUp, colorMode);
     const mergedPdfSha256 = await sha256(bytes);
+    signal?.throwIfAborted();
     let minimum = Infinity;
     let mappedInkOutsidePrint = false;
     for (const [index, rowNumber] of selectedRowNumbers.entries()) {
@@ -231,9 +246,15 @@ export function createBatchProcessor() {
     return { bytes, mergedPdfSha256, ...proof, ...(qrRecords && { qrRecords }), ...(redactedFields && { redactedFields }) };
   }
 
-  return (command: BatchCommand, notify: ProgressListener) => {
+  return (command: BatchCommand, notify: ProgressListener, signal?: AbortSignal) => {
     // Serialize requests so previews, estimates and exports share one prepared batch.
-    const current = pending.then(() => handle(command, notify));
+    const current = pending.then(async () => {
+      signal?.throwIfAborted();
+      const result = await handle(command, notify, signal);
+      if (signal) await yieldEventLoop();
+      signal?.throwIfAborted();
+      return result;
+    });
     pending = current.then(() => undefined, () => undefined);
     return current;
   };

@@ -7,6 +7,7 @@ from decimal import Decimal, ROUND_HALF_UP
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import re
 import sys
@@ -927,25 +928,99 @@ def check_studio(spec, directory):
             "verticalPrintMarginPt": 9, "editableAndPrintedPixelIdentical": equal_pages}
 
 
+def check_mena_grid(page):
+    widgets = {widget.field_name: widget.rect for widget in page.widgets()}
+    cells = [[widgets[f"Day{day:02}{column}"] for column in ("Arrival", "Departure", "Status")]
+             for day in range(1, 32)]
+    assert len(widgets) == 4 + 31 * 3 and all(len({rect.y0 for rect in row}) == 1 for row in cells)
+    first = cells[0]
+    assert all([rect.x0 for rect in row] == [rect.x0 for rect in first] for row in cells)
+    assert all(abs(row[0].y0 - first[0].y0 - day * 17) < 0.01 for day, row in enumerate(cells))
+    left, right = widgets["EmployeeName"].x0 - 1, first[-1].x1 + 1
+    top, bottom = first[0].y0 - 27, cells[-1][0].y1 + 1
+    width, _, pixels = render(page, False)
+
+    def dark_run(positions, vertical):
+        def dark(primary, secondary):
+            x, y = (secondary, primary) if vertical else (primary, secondary)
+            return pixels[(y * width + x) * CHANNELS] < 128
+
+        start, end = (top, bottom) if vertical else (left, right)
+        primary_range = range(round(start * 4) + 2, round(end * 4) - 2)
+        for position in positions:
+            center = round(position * 4)
+            assert sum(any(dark(point, axis) for axis in range(center - 1, center + 2))
+                       for point in primary_range) >= len(primary_range) * 0.98, (position, "missing printed grid rule")
+
+    dark_run([top, *(row[0].y0 - 1 for row in cells), bottom], vertical=False)
+    dark_run([left, *(rect.x0 - 1 for rect in first), right], vertical=True)
+    return {"days": len(cells), "editableCells": sum(map(len, cells)), "horizontalRulesAt4x": 33, "verticalRulesAt4x": 5}
+
+
+def check_mena_original_text(path, expected):
+    positions = {}
+    def remove_verified_span(match):
+        text = bytes.fromhex(match[1].decode("ascii")).decode("utf-16")
+        if text not in expected:
+            return match[0]
+        operators = match[2]
+        matrices = re.findall(rb"1 0 0 1 ([\d.]+) ([\d.]+) Tm", operators)
+        assert text not in positions and matrices and b" Tj" in operators, text
+        positions[text] = list(zip(*[(float(x), float(y)) for x, y in matrices], strict=True))
+        return b""
+
+    with fitz.open(path) as original, fitz.open(path) as stripped:
+        page = original[0]
+        fonts = Path(os.environ.get("ARABIFORM_ASSET_ROOT", ".")) / "public" / "fonts"
+        expected_fonts = {
+            "ArabiFormStudioArabic": (fonts / "NotoNaskhArabic-Regular.ttf").read_bytes(),
+            "ArabiFormStudioLatin": (fonts / "NotoSans-Regular.ttf").read_bytes(),
+        }
+        embedded = {font[4]: original.extract_font(font[0])[3] for font in page.get_fonts()}
+        assert embedded == expected_fonts, (path, "original page is missing an exact bundled Noto font program")
+        for xref in stripped[0].get_contents():
+            stripped.update_stream(xref, COVER_SPAN.sub(remove_verified_span, stripped.xref_stream(xref)))
+        assert set(positions) == set(expected), (path, set(expected) - set(positions))
+        with fitz.open(stream=stripped.tobytes()) as control:
+            for text, (xs, ys) in positions.items():
+                clip = fitz.Rect(min(xs) - 6, page.rect.height - max(ys) - 18,
+                                 max(xs) + 24, page.rect.height - min(ys) + 9)
+                old, new = [item.get_pixmap(matrix=SCALE, clip=clip, colorspace=fitz.csRGB, annots=False).samples[::CHANNELS]
+                            for item in (control[0], page)]
+                assert sum(before >= 128 > after for before, after in zip(old, new, strict=True)) > 4, (path, text, "no rendered text")
+    return len(positions)
+
+
 def check_mena_starter(spec, directory, results):
     proof = check_studio(spec, directory)
     id = spec["id"]
-    cases = [result for result in results if result["label"].startswith(f"A5 {id} row ")]
+    cases = [result for result in results if result["label"].startswith(f"MENA {id} row ")]
     assert len(cases) == len(spec["after"]) == 2, id
     ink_widgets = [widget for result in cases for widget in result["widgets"] if widget["minWidgetEdgeInsetAt4x"] is not None]
     assert ink_widgets, id
-    with fitz.open(directory / spec["before"]) as doc:
+    path = directory / spec["before"]
+    grid = None
+    with fitz.open(path) as doc:
         assert doc.xref_get_key(doc.pdf_catalog(), "Perms")[0] == "null", id
         spans = [bytes.fromhex(value.decode("ascii")).decode("utf-16") for value, _ in COVER_SPAN.findall(doc[0].read_contents())]
         assert any("Synthetic Sample" in line and "عينة اصطناعية" in line for line in spans), id
         if id == "tax-invoice":
             assert "Formatting sample only. No ZATCA Phase 2 cryptographic signature." in spans
             assert any("لا يتضمن توقيعًا تشفيريًا" in line for line in spans), id
-    for index, filename in enumerate(spec["after"], start=1):
-        with fitz.open(directory / filename) as editable, fitz.open(directory / f"a5-{id}-{index}-preview.pdf") as preview:
-            assert render(editable[0]) == render(preview[0]), (id, index, "preview and delivered PDF differ at 4x")
+        if id == "attendance-sheet":
+            grid = check_mena_grid(doc[0])
+    original_labels = spec["header"][:3]
+    if grid:
+        original_labels += ["Day", "اليوم", "Arrival", "الحضور", "Departure", "الانصراف", "Status", "الحالة",
+                            *(f"{day:02}" for day in range(1, 32))]
+    original_labels_at_4x = check_mena_original_text(path, original_labels)
+    for filename, preview_name in zip(spec["after"], spec["previews"], strict=True):
+        with fitz.open(directory / filename) as editable, fitz.open(directory / preview_name) as preview:
+            assert render(editable[0]) == render(preview[0]), (id, filename, "preview and delivered PDF differ at 4x")
+    assert not fitz.TOOLS.mupdf_warnings(reset=True), id
     return {**proof, "fixture": spec["filename"], "filledRows": len(cases), "widgetsWithInk": len(ink_widgets),
-            "previewAndEditablePixelIdentical": len(cases), "clippedInkPixels": 0, "outsideChangedPixels": 0}
+            "previewAndEditablePixelIdentical": len(cases), "clippedInkPixels": 0, "outsideChangedPixels": 0,
+            "visibleOriginalLabelsAt4x": original_labels_at_4x, **({"monthlyGrid": grid} if grid else {})}
 
 
 def check_packet(spec, directory):
@@ -1416,7 +1491,8 @@ def main():
     imposition_proofs = [check_imposition(spec, path.parent) for spec in manifest.get("impositionProofs", [])]
     m24_proofs = [check_imposition(spec, path.parent) for spec in manifest.get("m24Proofs", [])]
     studio_proofs = [check_studio(spec, path.parent) for spec in manifest.get("studioProofs", [])]
-    a5_starter_proofs = [check_mena_starter(spec, path.parent, results) for spec in manifest.get("a5StarterProofs", [])]
+    mena_starter_proofs = [check_mena_starter(spec, path.parent, results) for spec in manifest.get("menaStarterProofs", [])]
+    assert len(mena_starter_proofs) == 6, "expected all six MENA originals and filled starters"
     m20 = check_m20_proof(manifest["m20Proof"], path.parent) if "m20Proof" in manifest else None
     packet = check_packet(manifest["packetProof"], path.parent) if "packetProof" in manifest else None
     m27 = check_batch_diff_summary(manifest["m27Summary"], path.parent) if manifest.get("m27Summary") else None
@@ -1433,7 +1509,7 @@ def main():
         "flattenedZipPagesPixelIdentical": zipped,
         "coveredMerged": covered, "watermarkProofs": watermarks, "qrProofs": qr_proofs, "impositionProofs": imposition_proofs,
         "studioProofs": studio_proofs,
-        "a5StarterProofs": a5_starter_proofs,
+        "menaStarterProofs": mena_starter_proofs,
         "m24Proofs": m24_proofs,
         **({"m20Proof": m20} if m20 else {}),
         **({"packetProof": packet} if packet else {}),
@@ -1479,10 +1555,9 @@ def main():
     if studio_proofs:
         print(f"Template studio: {len(studio_proofs)} bilingual one-page designs with four clear 72 pt QR corners, "
               "9 pt vertical print margins, and both Arabic and English fills.")
-    if a5_starter_proofs:
-        print(f"A5 MENA starters: {len(a5_starter_proofs)} bilingual A4 forms, {sum(item['filledRows'] for item in a5_starter_proofs)} exact rows, "
-              f"{sum(item['widgetsWithInk'] for item in a5_starter_proofs)} ink-bearing widgets, "
-              "identical preview, editable and printed pages and 0 clipped or outside-change pixels at 4x.")
+    print(f"MENA starters: {len(mena_starter_proofs)} bilingual A4 forms, {sum(item['filledRows'] for item in mena_starter_proofs)} exact rows, "
+          f"{sum(item['widgetsWithInk'] for item in mena_starter_proofs)} ink-bearing widgets, a 31-day printed grid, "
+          "identical preview, editable and printed pages and 0 clipped or outside-change pixels at 4x.")
     if m24_proofs:
         sheets = [sheet for proof in m24_proofs for sheet in proof["sheets"]]
         print(f"M24: {len(sheets)} imposed A4 sheets, {sum(len(sheet['records']) for sheet in sheets)} A6 records, "
