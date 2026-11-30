@@ -13,7 +13,6 @@ export function calculatorHandoff(form: HTMLFormElement, status: HTMLElement, tr
       location.assign(url);
     } catch {
       status.textContent = transferError ?? 'تعذّر فتح القالب بالنتيجة. نزّل صف CSV، وافتح العينة الاصطناعية، ثم استبدل جدولها بالملف المنزّل.';
-      download.hidden = false;
     }
   });
   download.addEventListener('click', () => {
@@ -28,7 +27,7 @@ export function calculatorHandoff(form: HTMLFormElement, status: HTMLElement, tr
   return (value?: Handoff) => {
     row = value;
     handoff.hidden = !row;
-    download.hidden = true;
+    download.hidden = !row;
   };
 }
 

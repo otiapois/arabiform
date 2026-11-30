@@ -7,6 +7,7 @@ import { inspectFillTemplate, type FillTemplate } from './fill-template-source';
 import type { restorePresetSettings } from './presets';
 import type { RosterSource } from './roster-source';
 import type { LookupAttachment } from './lookup-source';
+import type { WorkbenchLocale } from './labels';
 import { deliveryDateId, eosbEstimateId, isMenaStarter, menaStarterHash, nitaqatEstimateId, type CalculatorStarterId } from './mena-routes';
 
 // The sample-* chunks contain individual fixture bytes; this module only selects one of them.
@@ -23,10 +24,25 @@ const vipRules: ConditionalFieldRule[] = [
 ];
 const vipRoster = 'Name,ID,Consent,Role,Clinic\nVIP Guest,00123,false,VIP,North clinic\nStandard Guest,00007,false,Standard,South clinic\n';
 
-type LoadedSample = {
+export type CalculatorPrefillNotice = Readonly<Record<WorkbenchLocale, string>>;
+export type SamplePresentation = { prefilled?: false; notice?: string } | { prefilled: true; notice?: CalculatorPrefillNotice };
+
+const calculatorPrefillNotices = {
+  [deliveryDateId]: {
+    en: 'The converted date is ready. Use the row editor to enter the delivery number, item code, and other delivery details.',
+    ar: 'أُضيف التاريخ المحوّل. استخدم محرّر الصف لإدخال رقم سند التسليم ورمز الصنف وبقية بيانات التسليم.',
+    'zh-CN': '已填入转换后的日期。请在行编辑器中补填送货单编号、物品代码和其他交付信息。',
+  },
+  [eosbEstimateId]: {
+    en: 'The benefit estimate is ready. Use the row editor to enter the employee name and ID.',
+    ar: 'أُضيف مبلغ المكافأة التقديرية. استخدم محرّر الصف لإدخال اسم الموظف ورقمه الوظيفي.',
+    'zh-CN': '已填入预计的离职补偿金额。请在行编辑器中补填员工姓名和工号。',
+  },
+} satisfies Record<typeof deliveryDateId | typeof eosbEstimateId, CalculatorPrefillNotice>;
+
+type LoadedSample = SamplePresentation & {
   template: FillTemplate;
   roster: RosterSource;
-  notice?: string;
   lookup?: LookupAttachment;
   rules?: ConditionalFieldRule[];
   restoredSettings?: ReturnType<typeof restorePresetSettings>;
@@ -74,7 +90,7 @@ export async function loadSampleWorkflow(workflow: FillSample, openedAt: Date, l
       loadRosterSource(new File([csv], nitaqatEstimateId + '.csv', { type: 'text/csv' }), openedAt),
     ]);
     if (roster.sheet?.rows.length !== 1) throw new Error('calculator-handoff-unavailable');
-    return { template, roster };
+    return { template, roster, prefilled: true };
   }
   const prefilled = workflow === eosbEstimateId || workflow === deliveryDateId;
   const starter = workflow === eosbEstimateId ? 'eosb-settlement' : workflow === deliveryDateId ? 'delivery-note' : workflow;
@@ -83,17 +99,24 @@ export async function loadSampleWorkflow(workflow: FillSample, openedAt: Date, l
     const [{ generateMenaStarterTemplate }, fonts] = await Promise.all([
       import('../core/templates/mena-starters'), loadFonts(),
     ]);
-    const { pdfBytes, csv, filename, csvFilename } = await generateMenaStarterTemplate(starter, fonts);
+    const { pdfBytes, csv, filename, csvFilename, headers } = await generateMenaStarterTemplate(starter, fonts);
     const [template, roster] = await Promise.all([
       inspectFillTemplate(filename, pdfBytes),
       loadRosterSource(new File([calculatorCsv ?? csv], prefilled ? starter + '-prefilled.csv' : csvFilename, { type: 'text/csv' }), openedAt),
     ]);
-    if (prefilled && roster.sheet?.rows.length !== 1) throw new Error('calculator-handoff-unavailable');
+    const starterTemplate = { ...template, starter };
+    if (prefilled) {
+      if (roster.sheet?.rows.length !== 1) throw new Error('calculator-handoff-unavailable');
+      if (workflow === deliveryDateId) {
+        // Offer the rest of the delivery-note fields for editing while preserving the date-only source bytes.
+        roster.sheet = { ...roster.sheet, headers: [...new Set([...roster.sheet.headers, ...headers])] };
+      }
+      return { template: starterTemplate, roster, prefilled: true, notice: calculatorPrefillNotices[workflow] };
+    }
     return {
-      template: { ...template, starter },
+      template: starterTemplate,
       roster,
-      notice: prefilled ? undefined
-        : locale === 'ar' ? 'عينة اصطناعية بأسماء وأرقام خيالية.' : 'Synthetic sample with fictional names and numbers.',
+      notice: locale === 'ar' ? 'عينة اصطناعية بأسماء وأرقام خيالية.' : 'Synthetic sample with fictional names and numbers.',
     };
   }
   const conditional = starter === 'conditional';
