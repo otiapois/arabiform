@@ -9,7 +9,7 @@ const a4: [number, number] = [595.28, 841.89];
 const text = (name: string, en: string, ar: string) => ({ name, kind: 'text', label: [en, ar] } as const);
 const amount = text('Amount', 'Amount', 'المبلغ');
 const currency = text('Currency', 'Currency', 'العملة');
-const tafqeet = { ...text('Tafqeet', 'Amount in words', 'المبلغ كتابةً'), multiline: true, alignment: 'right' } as const;
+const tafqeet = { ...text('Tafqeet', 'Amount in words', 'المبلغ كتابةً'), multiline: true, alignment: 'rtl' } as const;
 const issued = text('IssueDate', 'Issue date', 'تاريخ الإصدار');
 const details = text('Description', 'Description', 'البيان');
 

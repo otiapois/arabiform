@@ -26,6 +26,7 @@ export interface BatchInput {
   archiveProtectedColumns?: readonly string[];
   rows: readonly Record<string, string>[];
   tafqeetRows?: readonly TafqeetSourceRow[];
+  tafqeetProtectedInputs?: readonly (keyof TafqeetSourceRow)[];
   conditional?: { rules: readonly ConditionalFieldRule[]; columns: readonly string[]; rows: readonly Record<string, string>[] };
   schema?: { rules: readonly RosterSchemaRule[]; columns: readonly string[]; rows: readonly Record<string, string>[] };
   options: PreflightOptions;

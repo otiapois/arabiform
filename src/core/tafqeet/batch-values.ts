@@ -6,11 +6,13 @@ import { MENA_TAX_INVOICE_SUBJECT, type TafqeetSourceRow } from './fields';
 
 type Row = Record<string, string>;
 
-export function prepareTafqeetBatch(targets: readonly FieldMetadata[], subject?: string, masks?: Readonly<Record<string, MaskPolicy>>) {
+export function prepareTafqeetBatch(targets: readonly FieldMetadata[], subject?: string, masks?: Readonly<Record<string, MaskPolicy>>,
+  protectedInputs: readonly (keyof TafqeetSourceRow)[] = []) {
   const taxInvoice = subject === MENA_TAX_INVOICE_SUBJECT;
   const taxFields = ['Amount', 'VatAmount'];
   const protectedSources = taxInvoice ? ['Subtotal', 'Currency', ...taxFields] : ['Amount', 'Currency'];
-  const hideDerived = masks && protectedSources.some((field) => Object.hasOwn(masks, field) && masks[field] !== 'none');
+  const hideDerived = protectedSources.some((field) => protectedInputs.some((input) => field === input) ||
+    masks && Object.hasOwn(masks, field) && masks[field] !== 'none');
   const maskPolicies = hideDerived ? {
     ...masks,
     ...Object.fromEntries([...targets.map(({ name }) => name), ...(taxInvoice ? taxFields : [])]
@@ -22,7 +24,7 @@ export function prepareTafqeetBatch(targets: readonly FieldMetadata[], subject?:
     overriddenTaxFields: taxInvoice ? new Set([...taxFields, ...targets.map(({ name }) => name)]) : undefined,
     resolve(row: Row, source?: TafqeetSourceRow): { values: Row; diagnostics: FieldDiagnostic[] } {
       // Preserve deliberately mapped wording and conditional values on ordinary forms.
-      const fields = taxInvoice ? targets : targets.filter(({ name }) => !row[name]?.trim());
+      const fields = taxInvoice ? targets : targets.filter(({ name }) => !Object.hasOwn(row, name));
       if (!fields.length) return { values: row, diagnostics: [] };
       try {
         const currencyCode = row.Currency ?? source?.Currency ?? '';

@@ -24,7 +24,7 @@ import { filenameKey, physicalFilenameColumns } from '../roster/filenames';
 import { joinLookup, lookupJoinAudit, type LookupIssue, type LookupJoinAudit, type LookupRosterInput } from '../roster/lookup-join';
 import type { CustodyLookupInput } from '../audit/custody';
 import { resolveVirtualMapping } from '../roster/virtual-columns';
-import { reviewFilenamePattern, reviewSourceColumns } from '../shaping/redaction';
+import { protectedTafqeetInputs, reviewFilenamePattern, reviewSourceColumns } from '../shaping/redaction';
 import { generateStudioTemplate } from '../studio/templates';
 import { hasTafqeetTarget, tafqeetSourceRow } from '../tafqeet/fields';
 import { buildTemplateMigrationReport, inspectTemplateDiff, migrateTemplatePreset,
@@ -334,7 +334,8 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
   const checked = await run({ phase: 'preflight', input: {
     template: sources.template, roster: sources.roster, sheetName: xlsx && lookupProof ? sheet.name : files.sheet, localDate,
     ...(lookupProof && { lookup: lookupProof }),
-    ...(autoTafqeet && { tafqeetRows: cells.map(tafqeetSourceRow) }),
+    ...(autoTafqeet && { tafqeetRows: cells.map(tafqeetSourceRow),
+      ...(protectedColumns.size && { tafqeetProtectedInputs: protectedTafqeetInputs(protectedColumns, Object.fromEntries(actualMappings), conditionalRules) }) }),
     ...(archivePaths && protectedColumns.size && { archiveProtectedColumns: [...protectedColumns] }),
     rows: rows.map(({ values }, index) => Object.fromEntries([
       ...actualMappings.map(([field, column]) => [field, values[column]!]),

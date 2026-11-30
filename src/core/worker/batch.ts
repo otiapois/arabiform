@@ -24,7 +24,7 @@ type ProgressListener = (progress: BatchProgress) => void;
 type RowInputs = Omit<BatchInput, 'roster' | 'sheetName' | 'lookup'>;
 
 async function preflightBatch(input: RowInputs, progress: (completed: number, total: number) => void) {
-  const { rows, template, options, conditional, schema, tafqeetRows } = input;
+  const { rows, template, options, conditional, schema, tafqeetRows, tafqeetProtectedInputs } = input;
   const results: BatchRowResult[] = [];
   progress(0, rows.length);
   if (!rows.length) return { rows: results, spotlight: {}, renderRows: rows, renderOptions: options };
@@ -33,7 +33,7 @@ async function preflightBatch(input: RowInputs, progress: (completed: number, to
   const { check, fields, subject } = await prepareTemplatePreflight(template, options);
   const targets = fields.filter(isTafqeetTarget);
   const tafqeet = targets.length
-    ? (await import('../tafqeet/batch-values')).prepareTafqeetBatch(targets, subject, options.maskPolicies)
+    ? (await import('../tafqeet/batch-values')).prepareTafqeetBatch(targets, subject, options.maskPolicies, tafqeetProtectedInputs)
     : undefined;
   const maskPolicies = tafqeet?.maskPolicies ?? options.maskPolicies;
   const renderOptions = maskPolicies === options.maskPolicies ? options : { ...options, maskPolicies };
