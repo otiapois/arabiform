@@ -21,7 +21,7 @@ const starterMeta: Record<MenaStarterId, {
   descZh: string;
   chips: readonly { label: string; labelAr?: string; labelZh?: string; amber?: boolean; ltr?: boolean }[];
   iconPath: string;
-  previewKind?: 'calendar' | 'leave';
+  previewKind?: 'calendar' | 'leave' | 'settlement' | 'delivery';
 }> = {
   'receipt-voucher': {
     code: 'RC-001',
@@ -89,24 +89,26 @@ const starterMeta: Record<MenaStarterId, {
     previewKind: 'leave',
   },
   'eosb-settlement': {
-    code: 'EOSB',
+    code: 'EOSB-01',
     titleAr: starterCopy['eosb-settlement'].ar,
     titleEn: starterCopy['eosb-settlement'].en,
     descEn: 'Bilingual voucher for estimated Saudi end-of-service benefits with Arabic amount-in-words.',
     descAr: 'مخالصة ثنائية اللغة للمبلغ التقديري لمكافأة نهاية الخدمة مع التفقيط.',
     descZh: '双语离职结算凭单，支持沙特离职补偿估算及阿拉伯语大写金额。',
-    chips: [{ label: 'SAR', ltr: true }, { label: '{{Tafqeet}}', ltr: true }],
-    iconPath: 'M5 4h14v16H5zM8 8h8M8 12h5M8 16h8',
+    chips: [{ label: '{{Tafqeet}}', ltr: true }, { label: 'SAR', ltr: true }],
+    iconPath: 'M5 4h14v16H5zM8 8h8M8 12h5M14 16h2M8 16h3',
+    previewKind: 'settlement',
   },
   'delivery-note': {
-    code: '00123',
+    code: 'DN-001',
     titleAr: starterCopy['delivery-note'].ar,
     titleEn: starterCopy['delivery-note'].en,
     descEn: 'Bilingual delivery note that derives the Hijri date from the Gregorian date in each row.',
     descAr: 'سند تسليم ثنائي اللغة يحسب التاريخ الهجري من التاريخ الميلادي في كل صف.',
     descZh: '双语仓库交付单，根据每行的公历日期计算伊斯兰历日期。',
-    chips: [{ label: '{{HijriDate}}', ltr: true }, { label: '00007', ltr: true }],
-    iconPath: 'M4 5h16v14H4zM8 9h8M8 13h6M14 16h2',
+    chips: [{ label: '{{HijriDate}}', ltr: true }, { label: '00123', ltr: true }],
+    iconPath: 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-.1M17 19a2 2 0 1 0 0-.1',
+    previewKind: 'delivery',
   },
 };
 
@@ -169,6 +171,21 @@ export default function StarterGallerySlot({ language, active, busy, onSelect }:
                       <span className="mena-cal-cell" />
                       <span className="mena-cal-cell mena-cal-on" />
                       <span className="mena-cal-cell mena-cal-on" />
+                    </span>
+                  ) : meta.previewKind === 'settlement' ? (
+                    <span className="mena-doc-lines">
+                      <span className="mena-doc-amount">
+                        <span className="mena-doc-amount-figure" />
+                        <span className="mena-doc-stamp" />
+                      </span>
+                      <span className="mena-doc-line mena-doc-line-accent" />
+                      <span className="mena-doc-line mena-doc-line-short" />
+                    </span>
+                  ) : meta.previewKind === 'delivery' ? (
+                    <span className="mena-doc-table">
+                      <span className="mena-doc-th" /><span className="mena-doc-th" /><span className="mena-doc-th" />
+                      <span /><span /><span />
+                      <span /><span /><span />
                     </span>
                   ) : meta.previewKind === 'leave' ? (
                     <span className="mena-doc-lines">

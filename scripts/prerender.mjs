@@ -114,7 +114,6 @@ const routes = [
     [hijriLanding, HijriDateLandingShell, 'hijri-converter.ts'],
   ].map(([landing, shell, engine]) => ({
     ...landing,
-    unstyled: true,
     script: 'src/web/calculator-entry.ts',
     render: () => renderToStaticMarkup(createElement(shell, {
       href: mountedPath, engineUrl: entryAsset('src/core/calculators/' + engine),
@@ -280,7 +279,6 @@ function workbenchContent(route, lang) {
 const staticTemplate = template
   .replace(/<script\b[^>]*\btype="module"[^>]*>[\s\S]*?<\/script>/gi, '')
   .replace(/<link\b[^>]*\brel="(?:modulepreload|preload)"[^>]*>/gi, '')
-const unstyledTemplate = staticTemplate.replace(/<link\b[^>]*\brel="stylesheet"[^>]*>/gi, '')
 
 async function writeRoute(route) {
   const lang = route.lang ?? 'en'
@@ -312,7 +310,7 @@ async function writeRoute(route) {
   ].join('\n    ')
 
   const content = route.render ? route.render() : workbenchContent(route, lang)
-  const html = (route.unstyled ? unstyledTemplate : route.render ? staticTemplate : template)
+  const html = (route.render ? staticTemplate : template)
     .replace(defaultLanguage, `<html lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}">`)
     .replace(titleTag, () => `<title>${escapeHtml(route.title)}</title>`)
     .replace(metaMarker, () => metadata)

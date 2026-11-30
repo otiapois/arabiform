@@ -6,12 +6,22 @@ export function connectHijriConverter(form: HTMLFormElement) {
   const result = form.querySelector<HTMLOutputElement>('#hijri-result')!;
   const status = form.querySelector<HTMLElement>('#hijri-status')!;
   const note = form.querySelector<HTMLElement>('#hijri-note')!;
+  const copy = form.querySelector<HTMLButtonElement>('[data-hijri-copy]')!;
+  const copyLabel = copy.textContent;
   const setHandoff = calculatorHandoff(form, status);
   let revision = 0;
+
+  copy.addEventListener('click', () => {
+    navigator.clipboard.writeText(result.querySelector('#hijri-arabic')!.textContent!).then(
+      () => { copy.textContent = 'تم النسخ'; },
+      () => { status.textContent = 'تعذّر النسخ تلقائيًا. حدّد التاريخ وانسخه يدويًا.'; },
+    );
+  });
 
   function resetResult() {
     revision++;
     result.hidden = note.hidden = true;
+    copy.textContent = copyLabel;
     status.textContent = '';
     date.removeAttribute('aria-invalid');
     setHandoff();

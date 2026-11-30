@@ -73,7 +73,10 @@ test('A9 calculators are two clicks from home with RTL canonical HTML and only t
     const schemas = await page.locator('script[type="application/ld+json"]').allTextContents();
     expect(schemas.map(value => JSON.parse(value)['@type']).sort()).toEqual(['FAQPage', 'SoftwareApplication']);
     expect(schemas.join('')).not.toMatch(/aggregateRating|ratingValue|reviewRating/);
-    await expect(page.locator('form[name], style, link[rel="stylesheet"]')).toHaveCount(0);
+    await expect(page.locator('form[name], style')).toHaveCount(0);
+    for (const style of await page.locator('link[rel="stylesheet"]').all()) {
+      expect(await style.getAttribute('href')).toMatch(new RegExp('^' + base + 'assets/[\\w.-]+\\.css$'));
+    }
     expect(scripts).toEqual(['calculator.js']);
     expect(traffic.workers).toEqual([]);
     await noCalculatorOverflow(page);

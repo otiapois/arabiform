@@ -128,9 +128,7 @@ function entrySize(html, route, manifest, chunksByFile) {
     requireCheck(!additionalForms.length && form?.get(marker) === base + engine.file,
       route + ' must point to its local ' + label + ' engine')
     readFileSync(join(dist, localAsset(form.get(marker), route, scriptPath)))
-    if (route !== tafqeetRoute) {
-      requireCheck(!styles.length && !tags(html, 'style').length, route + ' must be an unstyled calculator shell')
-    }
+    requireCheck(!tags(html, 'style').length, route + ' must use only the local stylesheet')
     if (prefilledStarters.has(route)) {
       requireCheck(form.get('data-estimate-url') === mountedPath(arabicRoute) + '#mena-starter=' + prefilledStarters.get(route),
         route + ' needs a local calculator handoff without data in the URL')

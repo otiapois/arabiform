@@ -10,6 +10,7 @@ export function connectEstimator(form: HTMLFormElement) {
   const result = form.querySelector<HTMLOutputElement>('#eosb-result')!;
   const amount = form.querySelector<HTMLElement>('#eosb-amount')!;
   const words = form.querySelector<HTMLElement>('#eosb-tafqeet')!;
+  const breakdown = form.querySelector<HTMLElement>('#eosb-breakdown')!;
   const disclaimer = form.querySelector<HTMLElement>('#eosb-disclaimer')!;
   const boundary = form.querySelector<HTMLElement>('#eosb-boundary')!;
   const setHandoff = calculatorHandoff(form, status);
@@ -44,6 +45,24 @@ export function connectEstimator(form: HTMLFormElement) {
         });
         amount.textContent = estimate.formattedAmount + ' SAR';
         words.textContent = estimate.tafqeet;
+        const years = estimate.completedYears;
+        const share = estimate.reason === 'termination' || years >= 10 ? 'كاملة' : years < 2 ? 'لا تستحق' : years < 5 ? 'الثلث' : 'الثلثان';
+        breakdown.replaceChildren(...([
+          ['الأجر الشهري', estimate.monthlyWageAmount + ' SAR'],
+          ['السنوات الخمس الأولى', Math.min(years, 5) + ' × ½'],
+          ['ما بعد السنة الخامسة', Math.max(years - 5, 0) + ' × 1'],
+          ['جزء السنة', estimate.partialDays + '/' + estimate.daysInServiceYear + ' × ' + (years < 5 ? '½' : '1')],
+          ['نسبة الاستحقاق', share],
+        ] as const).map(([term, value], index) => {
+          const row = document.createElement('div');
+          const dt = document.createElement('dt');
+          const dd = document.createElement('dd');
+          dt.textContent = term;
+          dd.textContent = value;
+          dd.dir = index === 4 ? 'rtl' : 'ltr';
+          row.append(dt, dd);
+          return row;
+        }));
         showBilingualNote(disclaimer, estimate.disclaimer);
         if (estimate.boundaryNotice) showBilingualNote(boundary, estimate.boundaryNotice);
         result.hidden = false;
