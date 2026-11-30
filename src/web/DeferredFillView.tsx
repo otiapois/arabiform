@@ -5,6 +5,12 @@ function lazyOutput<Name extends keyof typeof import('./FillOutputExtras')>(name
 }
 
 const views = {
+  ActiveExports: lazy(() => import('./ActiveExports')),
+  ActiveGuidedProgress: lazy(() => import('./ActiveGuidedProgress')),
+  ArchivePathStudio: lazy(() => import('./ArchivePathStudio')),
+  PdfExtractor: lazy(() => import('./PdfExtractor')),
+  PrepressCheck: lazy(() => import('./PrepressCheck')),
+  WorkbenchSettings: lazy(() => import('./WorkbenchSettings')),
   MappingRows: lazy(() => import('./MappingRows')),
   ConditionalRules: lazy(() => import('./ConditionalRules')),
   DataValidation: lazy(() => import('./DataValidation')),

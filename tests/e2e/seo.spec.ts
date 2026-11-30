@@ -2,11 +2,12 @@ import { readdir } from 'node:fs/promises';
 import { expect, noOverflow, test } from './browser';
 
 const routes = ['/', '/arabic-pdf-form-filler', '/ar/pdf-mail-merge', '/arabic-pdf-bidi-preflight', '/ar/arabic-pdf-bidi-preflight',
-  '/preserve-leading-zeros-pdf', '/privacy-and-proof'];
+  '/preserve-leading-zeros-pdf', '/privacy-and-proof', '/ar/tafqeet-numbers-to-arabic-words',
+  '/ar/arabic-receipt-voucher-pdf', '/ar/arabic-tax-invoice-quote-pdf'];
 
 test('five direct prerendered routes serve distinct metadata and production headers', async ({ page, request }) => {
   const files = await readdir('dist', { recursive: true });
-  expect(files.filter(path => path.endsWith('.html'))).toHaveLength(7);
+  expect(files.filter(path => path.endsWith('.html'))).toHaveLength(10);
   const titles = new Set<string>();
   const descriptions = new Set<string>();
   const canonicals = [];
@@ -48,8 +49,8 @@ test('five direct prerendered routes serve distinct metadata and production head
       await noOverflow(page);
     }
   }
-  expect(titles.size).toBe(7);
-  expect(descriptions.size).toBe(7);
+  expect(titles.size).toBe(10);
+  expect(descriptions.size).toBe(10);
   const sitemap = await request.get('/sitemap.xml');
   expect(sitemap.ok()).toBe(true);
   const urls = Array.from((await sitemap.text()).matchAll(/<loc>([^<]+)<\/loc>/g), match => match[1]);

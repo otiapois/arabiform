@@ -61,6 +61,12 @@ export default defineConfig({
     manifest: true,
     modulePreload: { polyfill: false },
     rollupOptions: {
+      preserveEntrySignatures: 'exports-only',
+      input: {
+        index: fileURLToPath(new URL('./index.html', import.meta.url)),
+        tafqeet: fileURLToPath(new URL('./src/web/tafqeet-entry.ts', import.meta.url)),
+        'tafqeet-engine': fileURLToPath(new URL('./src/core/tafqeet/engine.ts', import.meta.url)),
+      },
       output: {
         // Keep the local PDF intake engine identifiable when workbench features share its chunk.
         chunkFileNames: (chunk) => chunk.moduleIds.some((id) => id.endsWith('/src/core/pdf/template.ts'))

@@ -15,6 +15,8 @@ import type { HygieneOperation, HygienePreview } from '../core/roster/hygiene';
 import type { VirtualColumnMapping } from '../core/roster/virtual-columns';
 import type { ConditionalFieldRule } from '../core/rules/conditional-fields';
 import type { MaskPolicy, reviewSourceColumns } from '../core/shaping/redaction';
+import { hasTafqeetTarget } from '../core/tafqeet/fields';
+import type { MenaStarterId } from '../core/templates/mena-starters';
 import type { RosterSchemaRule } from '../core/validation/roster-schema';
 import type { BatchRowResult, MergeCoverSheet } from '../core/worker/protocol';
 import type { RowSelection } from '../core/worker/row-selection';
@@ -25,6 +27,7 @@ import { errorCode, saveDownload } from './resources';
 import type { CellCorrection, CellState, RosterSource } from './roster-source';
 import type { LoadedLookup, LookupAttachment } from './lookup-source';
 import type { planReviewOutput } from './RedactedReview';
+import { isMenaStarter } from './mena-routes';
 import { DEFAULT_FILENAME, samplePatterns, type SampleWorkflow } from './workbench-defaults';
 
 type PdfEngine = typeof import('../core/pdf');
@@ -39,7 +42,14 @@ const emptyRules: ConditionalFieldRule[] = [];
 const emptySchema: RosterSchemaRule[] = [];
 const noop = () => undefined;
 const idleRenderRecord = async () => undefined;
-export type FillSample = SampleWorkflow | 'conditional' | 'payroll' | 'lookup' | 'prepress';
+export type FillSample = SampleWorkflow | MenaStarterId | 'conditional' | 'payroll' | 'lookup' | 'prepress';
+
+const menaSamplePatterns: Record<MenaStarterId, string> = {
+  'receipt-voucher': '{{VoucherNo}}.pdf',
+  'tax-invoice': '{{InvoiceNo}}.pdf',
+  quotation: '{{QuotationNo}}.pdf',
+  'hr-certificate': '{{EmployeeID}}.pdf',
+};
 
 type CustomFont = { status: 'loading' } | { status: 'invalid'; maxMiB?: number } | {
   status: 'ready'; family: string; bytes: Uint8Array;
@@ -161,7 +171,8 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
 
   const virtualTemplateBlocked = Boolean(roster && Object.values(virtualMappings).some(({ column, template }) =>
     template && !roster.virtual.validateVirtualTemplate(column, template)));
-  const hasMapping = conditionalRules.length > 0 || Object.keys(virtualMappings).length > 0 || fields.some((field) => Boolean(mapping[field.name]));
+  const hasMapping = conditionalRules.length > 0 || Object.keys(virtualMappings).length > 0
+    || fields.some(field => Boolean(mapping[field.name])) || hasTafqeetTarget(fields);
   const fontBlocked = customFont?.status === 'loading' || customFont?.status === 'invalid';
   const batch = useMemo(() => template && roster && rows.length && (!lookup || lookupInput) && (hasMapping || schemaRules.length) && !fontBlocked && !virtualTemplateBlocked
     ? { template: template.bytes, templateName: template.name, roster: roster.bytes, rosterName: roster.name,
@@ -350,7 +361,10 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
       setMinFontSize(8);
       setFont('auto');
       if (workflow !== 'payroll' && workflow !== 'lookup') {
-        setPattern(workflow === 'prepress' ? DEFAULT_FILENAME : samplePatterns[workflow === 'conditional' ? 'clinic' : workflow]);
+        const key = workflow === 'conditional' ? 'clinic' : workflow;
+        if (key === 'prepress') setPattern(DEFAULT_FILENAME);
+        else if (isMenaStarter(key)) setPattern(menaSamplePatterns[key]);
+        else setPattern(samplePatterns[key]);
       }
       setFlattenZip(false);
       setColorMode('color');

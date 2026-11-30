@@ -15,11 +15,19 @@ const landingDemos = new Map([
   ['/arabic-pdf-bidi-preflight', '/'],
   ['/ar/arabic-pdf-bidi-preflight', arabicRoute],
 ])
+const tafqeetRoute = '/ar/tafqeet-numbers-to-arabic-words'
+const invoiceRoute = '/ar/arabic-tax-invoice-quote-pdf'
+const menaDemos = new Map([
+  [tafqeetRoute, ['receipt-voucher', 'tax-invoice']],
+  ['/ar/arabic-receipt-voucher-pdf', ['receipt-voucher']],
+  [invoiceRoute, ['tax-invoice', 'quotation']],
+])
+const landingRoutes = new Set([...landingDemos.keys(), ...menaDemos.keys()])
 const languagePairs = [
   { en: '/arabic-pdf-form-filler', ar: arabicRoute },
   { en: '/arabic-pdf-bidi-preflight', ar: '/ar/arabic-pdf-bidi-preflight' },
 ]
-const routes = ['/', ...Object.values(languagePairs[0]), ...landingDemos.keys(), '/preserve-leading-zeros-pdf', '/privacy-and-proof']
+const routes = ['/', ...Object.values(languagePairs[0]), ...landingRoutes, '/preserve-leading-zeros-pdf', '/privacy-and-proof']
 const fontLicenses = ['public/fonts/NotoNaskhArabic-OFL.txt', 'public/fonts/NotoSans-OFL.txt']
 const scriptPath = /^assets\/[\w.-]+\.m?js$/
 
@@ -74,6 +82,10 @@ function checkRoute(html, route, site, titles, descriptions) {
   requireCheck(schemas.length === 2 && schemas.every(schema => schema['@context'] === 'https://schema.org' && schema.inLanguage === lang),
     route + ' has unexpected JSON-LD schemas or language')
   requireCheck(!/"(?:aggregateRating|ratingValue|reviewRating)":/.test(JSON.stringify(schemas)), route + ' has JSON-LD ratings')
+  if (route === invoiceRoute) {
+    requireCheck(html.includes('لا يدعم إصدار الفواتير الإلكترونية') && html.includes('ZATCA'),
+      route + ' must state the limits of the invoice template')
+  }
 }
 
 function localAsset(asset, route, pattern) {
@@ -88,11 +100,22 @@ function entrySize(html, route, manifest, chunksByFile) {
   const preloads = links.filter(tag => tag.get('rel') === 'modulepreload' || (tag.get('rel') === 'preload' && tag.get('as') === 'script'))
   const styles = links.filter(tag => tag.get('rel') === 'stylesheet')
   for (const tag of styles) readFileSync(join(dist, localAsset(tag.get('href'), route, /^assets\/[\w.-]+\.css$/)))
-  if (landingDemos.has(route) && !scripts.length) {
+  if (landingRoutes.has(route) && route !== tafqeetRoute) {
     requireCheck(!preloads.length, route + ' has script preloads without an entry')
+    requireCheck(!scripts.length, route + ' must be entry-free')
     return { raw: 0, gzip: 0 }
   }
-  if (!landingDemos.has(route)) {
+  if (route === tafqeetRoute) {
+    const entry = manifest['src/web/tafqeet-entry.ts']
+    const engine = manifest['src/core/tafqeet/engine.ts']
+    requireCheck(entry?.isEntry && engine?.isEntry && entry.file !== engine.file && !entry.imports?.length
+      && !preloads.length && scripts.length === 1 && scripts[0].get('src') === base + entry.file,
+    route + ' needs only the standalone Tafqeet tool entry at startup')
+    const [form, ...additionalForms] = tags(html, 'form')
+    requireCheck(!additionalForms.length && form?.get('data-tafqeet-engine') === base + engine.file,
+      route + ' must point to its local Tafqeet engine')
+    readFileSync(join(dist, localAsset(form.get('data-tafqeet-engine'), route, scriptPath)))
+  } else {
     for (const marker of ['data-idle-queue', 'data-idle-exports']) {
       requireCheck(tags(html, 'template').filter(tag => tag.has(marker)).length === 1, route + ' needs one ' + marker + ' template')
     }
@@ -111,6 +134,9 @@ function entrySize(html, route, manifest, chunksByFile) {
     seen.add(file)
     const chunk = chunksByFile.get(file)
     requireCheck(chunk, route + ' entry asset is missing from the Vite manifest: ' + file)
+    const moduleName = file.slice('assets/'.length).replace(/-[\w-]{8}\.[^.]+$/, '')
+    requireCheck(!/^(?:pdf|harfbuzz|seal-harfbuzz|shaping|fonts|qr)(?:[.-]|$)/i.test(moduleName),
+      route + ' eagerly loads a deferred PDF, HarfBuzz, font or QR module: ' + file)
     for (const id of chunk.imports ?? []) {
       const imported = manifest[id]?.file
       requireCheck(imported && scriptPath.test(imported), route + ' has an invalid static import: ' + id)
@@ -153,6 +179,10 @@ function checkInternalLinks(html, path) {
   if (landingDemos.has(path)) {
     const launch = mountedPath(landingDemos.get(path)) + '#bidi-preflight-demo'
     requireCheck(links.filter(href => href === launch).length === 1, path + ' needs one link to its workbench demo')
+  }
+  for (const id of menaDemos.get(path) ?? []) {
+    const launch = mountedPath(arabicRoute) + '#mena-starter=' + id
+    requireCheck(links.filter(href => href === launch).length === 1, path + ' needs one link to its starter: ' + id)
   }
   return links
 }
@@ -214,7 +244,7 @@ function verifyRelease() {
     .filter(path => /\.html$/i.test(path)).map(path => path.split(sep).join('/'))
   const expected = base === '/' ? pages : [...pages, '404.html']
   requireCheck(actual.length === expected.length && expected.every(path => actual.includes(path)),
-    'dist must contain exactly the seven ArabiForm HTML routes and the applicable fallback')
+    'dist must contain exactly the ten ArabiForm HTML routes and the applicable fallback')
   const policy = checkHeaders()
   if (base !== '/') {
     requireCheck(read('.nojekyll') === '', 'dist/.nojekyll must be present for Pages')
@@ -240,7 +270,7 @@ function verifyRelease() {
   }
   const homeLinks = links.get(base)
   const twoClicks = new Set([...homeLinks, ...homeLinks.flatMap(href => links.get(href) ?? [])])
-  for (const path of landingDemos.keys()) {
+  for (const path of landingRoutes) {
     requireCheck(twoClicks.has(mountedPath(path)), path + ' must be reachable from the home page within two links')
   }
   const sitemap = read('sitemap.xml')
@@ -248,7 +278,7 @@ function verifyRelease() {
   requireCheck(/<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/.test(sitemap) &&
     sitemap.includes('</urlset>') && [...sitemap.matchAll(/<url>/g)].length === routes.length &&
     urls.length === routes.length && routes.every(route => urls.includes(site.origin + mountedPath(route))),
-  'sitemap.xml must list the seven canonical URLs')
+  'sitemap.xml must list the ten canonical URLs')
   const robots = read('robots.txt').replaceAll('\r\n', '\n')
   requireCheck(robots === `User-agent: *\nAllow: ${base}\nSitemap: ${site.origin}${base}sitemap.xml\n`,
     'robots.txt must allow the build mount and point to the canonical sitemap')
@@ -256,9 +286,11 @@ function verifyRelease() {
   for (const { route, raw, gzip } of sizes) {
     requireCheck(raw < 248_000 && gzip < 78_000, route + ' entry JS exceeds its budget: ' + raw + ' raw / ' + gzip + ' gzip bytes')
   }
-  console.log('Verified seven routes, sitemap, response headers, notices and CI for ' + site.origin + (strict ? ' (strict origin)' : ''))
+  console.log('Verified ten routes, sitemap, response headers, notices and CI for ' + site.origin + (strict ? ' (strict origin)' : ''))
   const entryFree = sizes.filter(({ gzip }) => gzip === 0).map(({ route }) => mountedPath(route))
   if (entryFree.length) console.log('Entry-free landing shells: ' + entryFree.join(', '))
+  const tafqeet = sizes.find(size => size.route === tafqeetRoute)
+  console.log('Tafqeet entry JS: ' + tafqeet.raw + ' raw / ' + tafqeet.gzip + ' gzip bytes')
   console.log('Largest entry JS: ' + Math.max(...sizes.map(size => size.raw)) + ' raw / ' +
     Math.max(...sizes.map(size => size.gzip)) + ' gzip bytes')
 }

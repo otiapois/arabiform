@@ -30,6 +30,8 @@ function withBundle(site: string | undefined, check: (dist: string, verify: (arg
       'src/web/bidi-preflight-route.ts', 'src/web/pages/BidiPreflightLandingShell.tsx', 'package.json', 'tsconfig.json',
       'src/web/commercial-config.ts', 'src/web/components/CompetitorProofCard.tsx', 'src/web/components/PricingComparisonSlot.tsx',
       'src/web/prerender-content.ts', 'src/web/labels.ts', 'src/web/QueuePanel.tsx', 'src/web/ExportPanel.tsx',
+      'src/web/mena-routes.ts', 'src/web/components/StarterGallerySlot.tsx',
+      'src/web/pages/MenaDocLandingShell.tsx', 'src/web/pages/TafqeetLandingShell.tsx',
       'src/core/ux/guided-copy.json',
       'public/fonts/NotoNaskhArabic-OFL.txt', 'public/fonts/NotoSans-OFL.txt', '.github/workflows/ci.yml',
     ];
@@ -45,7 +47,13 @@ function withBundle(site: string | undefined, check: (dist: string, verify: (arg
     const index = readFileSync(join(project, 'index.html'), 'utf8');
     writeFileSync(join(dist, 'index.html'), index.replace('/src/web/main.tsx', base + 'assets/index-test.js'));
     writeFileSync(join(dist, 'assets/index-test.js'), '// synthetic entry');
-    writeFileSync(join(dist, '.vite/manifest.json'), JSON.stringify({ 'index.html': { file: 'assets/index-test.js', isEntry: true } }));
+    writeFileSync(join(dist, 'assets/tafqeet-test.js'), '// synthetic Tafqeet entry');
+    writeFileSync(join(dist, 'assets/tafqeet-engine-test.js'), '// synthetic Tafqeet engine');
+    writeFileSync(join(dist, '.vite/manifest.json'), JSON.stringify({
+      'index.html': { file: 'assets/index-test.js', isEntry: true },
+      'src/web/tafqeet-entry.ts': { file: 'assets/tafqeet-test.js', isEntry: true },
+      'src/core/tafqeet/engine.ts': { file: 'assets/tafqeet-engine-test.js', isEntry: true },
+    }));
     const prerender = run('scripts/prerender.mjs', [], site);
     expect(prerender.status, prerender.stderr).toBe(0);
     check(dist, (args, origin) => run('scripts/verify-release-bundle.mjs', args, origin));
@@ -77,7 +85,7 @@ it('accepts the default local build and rejects an extra HTML page', () => {
     writeFileSync(join(dist, 'extra.html'), '<title>Extra</title>');
     const extra = verify();
     expect(extra.status).toBe(1);
-    expect(extra.stderr).toContain('exactly the seven');
+    expect(extra.stderr).toContain('exactly the ten');
   });
 }, 30_000);
 
@@ -112,6 +120,7 @@ it('charges each transitive static and preloaded chunk once and defers dynamic c
     writeFileSync(home, readFileSync(home, 'utf8').replace('</head>',
       '<link rel="modulepreload" href="/assets/shared.js"><link rel="preload" as="script" href="/assets/preloaded.js"></head>'));
     const manifest = {
+      ...JSON.parse(readFileSync(join(dist, '.vite/manifest.json'), 'utf8')),
       'index.html': { file: 'assets/index-test.js', isEntry: true, imports: ['shared'], dynamicImports: ['later'] },
       shared: { file: 'assets/shared.js', imports: ['transitive'] },
       preloaded: { file: 'assets/preloaded.js', imports: ['transitive'] },
@@ -158,7 +167,7 @@ it('rejects broken reciprocal metadata, unconfined landing assets, and missing g
   });
 }, 30_000);
 
-it.each(['/arabiform/', '/tools/arabiform/'])('verifies five indexable routes and confined assets under %s', (base) => {
+it.each(['/arabiform/', '/tools/arabiform/'])('verifies ten indexable routes and confined assets under %s', (base) => {
   const origin = 'https://release-check.invalid';
   withBundle(origin, (dist, verify) => {
     const valid = verify(['--strict-origin', origin]);
@@ -174,6 +183,27 @@ it.each(['/arabiform/', '/tools/arabiform/'])('verifies five indexable routes an
     writeFileSync(fallback, readFileSync(fallback, 'utf8').replace('content="noindex"', 'content="index"'));
     expect(verify(['--strict-origin', origin]).stderr).toContain('stay out of the index');
   }, base);
+}, 30_000);
+
+it('requires the MENA starter links and isolates the Tafqeet loader from guide and engine scripts', () => {
+  withBundle(undefined, (dist, verify) => {
+    const page = join(dist, 'ar/tafqeet-numbers-to-arabic-words/index.html');
+    const original = readFileSync(page, 'utf8');
+    writeFileSync(page, original.replace('data-tafqeet-engine="/assets/tafqeet-engine-test.js"', 'data-tafqeet-engine="/assets/index-test.js"'));
+    expect(verify().stderr).toContain('must point to its local Tafqeet engine');
+    writeFileSync(page, original.replace('</head>', '<link rel="modulepreload" href="/assets/tafqeet-engine-test.js"></head>'));
+    expect(verify().stderr).toContain('only the standalone Tafqeet tool entry at startup');
+    writeFileSync(page, original.replace('#mena-starter=receipt-voucher', '#mena-starter=quotation'));
+    expect(verify().stderr).toContain('needs one link to its starter: receipt-voucher');
+    writeFileSync(page, original);
+
+    const invoice = join(dist, 'ar/arabic-tax-invoice-quote-pdf/index.html');
+    const guide = readFileSync(invoice, 'utf8');
+    writeFileSync(invoice, guide.replace('</body>', '<script type="module" src="/assets/index-test.js"></script></body>'));
+    expect(verify().stderr).toContain('must be entry-free');
+    writeFileSync(invoice, guide.replace('لا يدعم إصدار الفواتير الإلكترونية', 'يدعم إصدار الفواتير الإلكترونية'));
+    expect(verify().stderr).toContain('must state the limits of the invoice template');
+  });
 }, 30_000);
 
 it('accepts either strict origin input and rejects mismatches or placeholder metadata', () => {
