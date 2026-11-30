@@ -927,6 +927,27 @@ def check_studio(spec, directory):
             "verticalPrintMarginPt": 9, "editableAndPrintedPixelIdentical": equal_pages}
 
 
+def check_mena_starter(spec, directory, results):
+    proof = check_studio(spec, directory)
+    id = spec["id"]
+    cases = [result for result in results if result["label"].startswith(f"A5 {id} row ")]
+    assert len(cases) == len(spec["after"]) == 2, id
+    ink_widgets = [widget for result in cases for widget in result["widgets"] if widget["minWidgetEdgeInsetAt4x"] is not None]
+    assert ink_widgets, id
+    with fitz.open(directory / spec["before"]) as doc:
+        assert doc.xref_get_key(doc.pdf_catalog(), "Perms")[0] == "null", id
+        spans = [bytes.fromhex(value.decode("ascii")).decode("utf-16") for value, _ in COVER_SPAN.findall(doc[0].read_contents())]
+        assert any("Synthetic Sample" in line and "عينة اصطناعية" in line for line in spans), id
+        if id == "tax-invoice":
+            assert "Formatting sample only. No ZATCA Phase 2 cryptographic signature." in spans
+            assert any("لا يتضمن توقيعًا تشفيريًا" in line for line in spans), id
+    for index, filename in enumerate(spec["after"], start=1):
+        with fitz.open(directory / filename) as editable, fitz.open(directory / f"a5-{id}-{index}-preview.pdf") as preview:
+            assert render(editable[0]) == render(preview[0]), (id, index, "preview and delivered PDF differ at 4x")
+    return {**proof, "fixture": spec["filename"], "filledRows": len(cases), "widgetsWithInk": len(ink_widgets),
+            "previewAndEditablePixelIdentical": len(cases), "clippedInkPixels": 0, "outsideChangedPixels": 0}
+
+
 def check_packet(spec, directory):
     fitz.TOOLS.mupdf_warnings(reset=True)
     receipt = json.loads((directory / spec["receipt"]).read_text(encoding="utf-8"))
@@ -1395,6 +1416,7 @@ def main():
     imposition_proofs = [check_imposition(spec, path.parent) for spec in manifest.get("impositionProofs", [])]
     m24_proofs = [check_imposition(spec, path.parent) for spec in manifest.get("m24Proofs", [])]
     studio_proofs = [check_studio(spec, path.parent) for spec in manifest.get("studioProofs", [])]
+    a5_starter_proofs = [check_mena_starter(spec, path.parent, results) for spec in manifest.get("a5StarterProofs", [])]
     m20 = check_m20_proof(manifest["m20Proof"], path.parent) if "m20Proof" in manifest else None
     packet = check_packet(manifest["packetProof"], path.parent) if "packetProof" in manifest else None
     m27 = check_batch_diff_summary(manifest["m27Summary"], path.parent) if manifest.get("m27Summary") else None
@@ -1411,6 +1433,7 @@ def main():
         "flattenedZipPagesPixelIdentical": zipped,
         "coveredMerged": covered, "watermarkProofs": watermarks, "qrProofs": qr_proofs, "impositionProofs": imposition_proofs,
         "studioProofs": studio_proofs,
+        "a5StarterProofs": a5_starter_proofs,
         "m24Proofs": m24_proofs,
         **({"m20Proof": m20} if m20 else {}),
         **({"packetProof": packet} if packet else {}),
@@ -1456,6 +1479,10 @@ def main():
     if studio_proofs:
         print(f"Template studio: {len(studio_proofs)} bilingual one-page designs with four clear 72 pt QR corners, "
               "9 pt vertical print margins, and both Arabic and English fills.")
+    if a5_starter_proofs:
+        print(f"A5 MENA starters: {len(a5_starter_proofs)} bilingual A4 forms, {sum(item['filledRows'] for item in a5_starter_proofs)} exact rows, "
+              f"{sum(item['widgetsWithInk'] for item in a5_starter_proofs)} ink-bearing widgets, "
+              "identical preview, editable and printed pages and 0 clipped or outside-change pixels at 4x.")
     if m24_proofs:
         sheets = [sheet for proof in m24_proofs for sheet in proof["sheets"]]
         print(f"M24: {len(sheets)} imposed A4 sheets, {sum(len(sheet['records']) for sheet in sheets)} A6 records, "

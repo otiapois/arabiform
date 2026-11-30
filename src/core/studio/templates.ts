@@ -21,16 +21,20 @@ export type StudioCustomization = {
 
 type Labels = readonly [en: string, ar: string];
 type Field = { name: string; label: Labels } & (
-  { kind: 'text' | 'checkbox' } |
+  { kind: 'text'; multiline?: boolean; alignment?: FieldDraftSpec['alignment'] } |
+  { kind: 'checkbox' } |
   { kind: 'dropdown'; options: readonly string[] } |
   { kind: 'radio'; options: readonly { value: string; label: Labels }[] }
 );
 
-interface StarterTemplate {
+export interface StarterTemplate {
   size: [width: number, height: number];
   title: Labels;
   introduction: Labels;
+  subject?: string;
+  footerNote?: Labels;
   rows: readonly (readonly Field[])[];
+  sampleHeaders?: readonly string[];
   sampleRows: readonly (readonly string[])[];
 }
 
@@ -122,11 +126,16 @@ function customLine(value: string | undefined): string {
 }
 
 export async function generateStudioTemplate(id: StudioTemplateId, customization: StudioCustomization, fonts: FontBytes) {
+  if (!STUDIO_TEMPLATE_IDS.includes(id)) throw new Error('studio-invalid-settings');
+  return renderStarterTemplate(id, templates[id], fonts, customization);
+}
+
+export async function renderStarterTemplate(id: string, template: StarterTemplate, fonts: FontBytes, customization: StudioCustomization = {}) {
   const { organizationName, documentSubtitle, accentPalette = 'navy', headerLanguage = 'bilingual' } = customization;
-  if (!STUDIO_TEMPLATE_IDS.includes(id) || !STUDIO_ACCENT_PALETTES.includes(accentPalette) || !STUDIO_HEADER_LANGUAGES.includes(headerLanguage)) {
+  if (!STUDIO_ACCENT_PALETTES.includes(accentPalette) || !STUDIO_HEADER_LANGUAGES.includes(headerLanguage)) {
     throw new Error('studio-invalid-settings');
   }
-  const { size, title, introduction, rows, sampleRows } = templates[id];
+  const { size, title, introduction, rows, sampleRows, sampleHeaders, footerNote, subject } = template;
   const organization = customLine(organizationName);
   const subtitle = customLine(documentSubtitle);
   const ar = headerLanguage !== 'en';
@@ -134,6 +143,7 @@ export async function generateStudioTemplate(id: StudioTemplateId, customization
   const sampleOrganization = en && ar ? 'Sample Organization / مؤسسة نموذجية' : en ? 'Sample Organization' : 'مؤسسة نموذجية';
   const doc = await PDFDocument.create({ updateMetadata: false });
   doc.setTitle(en ? title[0] : title[1]);
+  if (subject) doc.setSubject(subject);
   const page = doc.addPage(size);
   const compact = id === 'visitor-badge-a6';
   const landscape = id === 'certificate-bilingual';
@@ -199,6 +209,7 @@ export async function generateStudioTemplate(id: StudioTemplateId, customization
   for (const row of rows) {
     const gap = compact ? 14 : 24;
     const column = Math.floor((inner - (row.length - 1) * gap) / row.length);
+    let spacing = compact ? 42 : landscape ? 63 : 76;
     for (const [index, field] of row.entries()) {
       const { name, kind, label } = field;
       const x = left + (column + gap) * index;
@@ -215,15 +226,18 @@ export async function generateStudioTemplate(id: StudioTemplateId, customization
         }
       } else {
         labeled(label, x, y, column);
-        const fieldHeight = compact ? 22 : 31;
+        const multiline = kind === 'text' && field.multiline;
+        const fieldHeight = multiline ? 76 : compact ? 22 : 31;
         const fieldY = y - fieldHeight - (compact ? 8 : 10);
+        if (multiline) spacing = Math.max(spacing, fieldHeight + 36);
         page.drawRectangle({ x, y: fieldY, width: column, height: fieldHeight,
           borderColor: rgb(...accent), borderWidth: 0.65, color: rgb(1, 1, 1) });
         specs.push({ name, kind, pageIndex: 0, rectPdf: [x + 1, fieldY + 1, column - 2, fieldHeight - 2],
+          ...(multiline && { multiline }), ...(kind === 'text' && field.alignment && { alignment: field.alignment }),
           ...(kind === 'dropdown' && { options: [...field.options] }) });
       }
     }
-    y -= compact ? 42 : landscape ? 63 : 76;
+    y -= spacing;
   }
   const ruleY = compact ? 19 : 42;
   page.drawLine({ start: { x: left, y: ruleY + 10 }, end: { x: right, y: ruleY + 10 }, thickness: 1, color: rgb(...accent) });
@@ -231,8 +245,12 @@ export async function generateStudioTemplate(id: StudioTemplateId, customization
     const sample = en && ar ? 'Synthetic Sample / عينة اصطناعية' : en ? 'Synthetic Sample' : 'عينة اصطناعية';
     draw(sample, left, ruleY - 1, inner, compact ? 8 : 9);
   }
+  if (footerNote) {
+    if (en) draw(footerNote[0], left, ruleY + 42, inner, 9, 'center', 'ltr');
+    if (ar) draw(footerNote[1], left, ruleY + 26, inner, 11, 'center', 'rtl');
+  }
 
-  const headers = rows.flat().map(({ name }) => name);
+  const headers = sampleHeaders ?? rows.flat().map(({ name }) => name);
   const csv = '\uFEFF' + [headers, ...sampleRows].map((row) => row.join(',')).join('\r\n') + '\r\n';
   return {
     pdfBytes: await authorFlatPdf(await doc.save(), specs),

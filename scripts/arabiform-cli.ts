@@ -120,6 +120,7 @@ async function loadFonts() {
 }
 
 async function loadJob(command: Exclude<CliCommand, { mode: 'help' }>, date: string): Promise<{ job: CliJob; outDir?: string }> {
+  if (command.mode === 'tafqeet') return { job: command };
   if (command.mode === 'merge-ledgers') {
     nativePath(command.outDir);
     return { outDir: command.outDir, job: { mode: command.mode, sources: await readLedgerSources(command.manifests),
@@ -192,7 +193,7 @@ async function loadJob(command: Exclude<CliCommand, { mode: 'help' }>, date: str
   }
   if (command.mode === 'studio') {
     nativePath(command.outDir);
-    return { outDir: command.outDir, job: { mode: 'studio', template: command.template, fonts: await loadFonts() } };
+    return { outDir: command.outDir, job: { ...command, fonts: await loadFonts() } };
   }
   if (command.mode === 'extract') {
     nativePath(command.outDir);

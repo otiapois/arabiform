@@ -63,6 +63,7 @@ import { applyRosterHygiene, previewRosterHygiene } from '../../src/core/roster/
 import { joinLookup } from '../../src/core/roster/lookup-join';
 import { localVirtualDate, resolveVirtualColumn, resolveVirtualMapping, VIRTUAL_COLUMNS, virtualFilenameToken } from '../../src/core/roster/virtual-columns';
 import { generateStudioTemplate, STUDIO_ACCENT_PALETTES, STUDIO_HEADER_LANGUAGES, STUDIO_TEMPLATE_IDS } from '../../src/core/studio/templates';
+import { convertTafqeet, TAFQEET_CURRENCIES } from '../../src/core/tafqeet/engine';
 import { inspectTemplateDiff, migrateTemplatePreset } from '../../src/core/template/diff-migrator';
 import { prepareRosterSchema } from '../../src/core/validation/roster-schema';
 
@@ -221,7 +222,62 @@ async function verify<T extends unknown[]>(property: IAsyncProperty<T>, numRuns:
 afterAll(() => {
   console.info(`fast-check seed ${seed}: ${acceptedCases} total accepted cases, ${discardedCases} discarded, ${failedProperties} failed properties.`);
   expect(discardedCases).toBe(0);
-  expect(acceptedCases).toBeGreaterThanOrEqual(76_071);
+  expect(acceptedCases).toBeGreaterThanOrEqual(78_600);
+});
+
+describe('seeded A5 exact Tafqeet', () => {
+  const currency = fc.constantFrom(...TAFQEET_CURRENCIES);
+  const places = { SAR: 2, AED: 2, EGP: 2, KWD: 3, QAR: 2, BHD: 3, OMR: 3, USD: 2 };
+
+  it('keeps input digits, case, locale, minor units and approved bounds exact across 1,100 values', async () => {
+    const major = fc.oneof(fc.nat(999_999_999_999), fc.constantFrom(0, 1, 2, 3, 10, 11, 12, 19, 20, 21, 22, 99, 100, 101, 102,
+      199, 200, 299, 999, 1000, 1001, 2000, 100_000, 102_000, 1_000_000, 2_000_000, 1_000_000_000, 999_999_999_999));
+    await verify(fc.asyncProperty(currency, major, fc.nat(999), fc.constantFrom('0', '٠', '۰'), fc.boolean(),
+      async (code, whole, subunit, zero, framed) => {
+        const digits = places[code];
+        const fraction = String(subunit % 10 ** digits).padStart(digits, '0');
+        const ascii = whole + '.' + fraction;
+        const local = ('000' + ascii).replace(/\d/g, (digit) => String.fromCharCode(zero.charCodeAt(0) + Number(digit))).replace('.', '٫');
+        const plain = convertTafqeet(ascii, code, { framed: false });
+        expect(convertTafqeet(local, code.toLowerCase(), { framed })).toEqual({
+          currency: code, formattedAmount: ascii, text: framed ? `فقط ${plain.text} لا غير` : plain.text,
+        });
+        expect(plain.text).toMatch(/^[\p{Script=Arabic}\p{Mark} ]+$/u);
+        expect(plain.text).not.toMatch(/  |undefined| و$/u);
+      }), 1_100);
+  });
+
+  it('enforces exact gender, Arabic duals and accusative endings across 750 currency forms', async () => {
+    const nominalDual = ['ريالان سعوديان', 'درهمان إماراتيان', 'جنيهان مصريان', 'ديناران كويتيان',
+      'ريالان قطريان', 'ديناران بحرينيان', 'ريالان عمانيان', 'دولاران أمريكيان'];
+    const nouns = ['ريالًا سعوديًا', 'درهمًا إماراتيًا', 'جنيهًا مصريًا', 'دينارًا كويتيًا',
+      'ريالًا قطريًا', 'دينارًا بحرينيًا', 'ريالًا عمانيًا', 'دولارًا أمريكيًا'];
+    const triples = ['ريالات سعودية', 'دراهم إماراتية', 'جنيهات مصرية', 'دنانير كويتية',
+      'ريالات قطرية', 'دنانير بحرينية', 'ريالات عمانية', 'دولارات أمريكية'];
+    const minorUnits = ['هللات', 'فلوس', 'قروش', 'فلوس', 'دراهم', 'فلوس', 'بيسات', 'سنتات'];
+    await verify(fc.asyncProperty(currency, fc.integer({ min: 11, max: 99 }), fc.constantFrom(0, 1, 2, 19, 101, 102, 999),
+      async (code, tail, scale) => {
+        const index = TAFQEET_CURRENCIES.indexOf(code);
+        const spell = (value: string | number) => convertTafqeet(String(value), code, { framed: false }).text;
+        expect(spell(2)).toBe(nominalDual[index]);
+        expect(spell(3)).toBe('ثلاثة ' + triples[index]);
+        expect(spell(11)).toBe('أحد عشر ' + nouns[index]);
+        expect(spell(scale * 1000 + tail).endsWith(' ' + nouns[index])).toBe(true);
+        expect(spell(scale * 1000 + 2).endsWith(nominalDual[index]!)).toBe(true);
+        expect(spell('0.' + '3'.padStart(places[code], '0')))
+          .toBe((code === 'SAR' || code === 'OMR' ? 'ثلاث' : 'ثلاثة') + ' ' + minorUnits[index]);
+      }), 750);
+  });
+
+  it('rejects 750 signed, grouped, ambiguous, excessive and out-of-range values without dropping a case', async () => {
+    await verify(fc.asyncProperty(currency, fc.nat(999_999_999_999), fc.integer({ min: 0, max: 6 }),
+      async (code, number, kind) => {
+        const invalid = [`-${number}`, `${number}e1`, `${number},000`, `${number}.${'0'.repeat(places[code] + 1)}`,
+          String(1_000_000_000_000 + number), `${number}.0.1`, `${number} 0`][kind]!;
+        const error = kind === 3 ? 'tafqeet-too-many-decimals' : kind === 4 ? 'tafqeet-out-of-range' : 'tafqeet-invalid-amount';
+        expect(() => convertTafqeet(invalid, code)).toThrow(expect.objectContaining({ code: error }));
+      }), 750);
+  });
 });
 
 describe('seeded M34 print, mixed Bidi and actual HarfBuzz fallback', () => {

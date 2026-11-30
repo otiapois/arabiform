@@ -81,7 +81,7 @@ function readDecimal(value: string, scale: number): Decimal | undefined {
   return { numerator: BigInt(match[1]! + fractional), divisor: 10n ** BigInt(fractional.length) };
 }
 
-function roundHalfUp(numerator: bigint, divisor: bigint): bigint {
+export function roundHalfUp(numerator: bigint, divisor: bigint): bigint {
   return (2n * numerator + divisor) / (2n * divisor);
 }
 

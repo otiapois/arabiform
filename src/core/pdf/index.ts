@@ -3,6 +3,7 @@ import { applyNumeralPolicy } from '../shaping/numerals';
 import { tashkeel } from '../prepress/bidi-tokens';
 import { maskText, type MaskPolicy } from '../shaping/redaction';
 import type { ConditionalFieldEvaluation, RuleApplication } from '../rules/conditional-fields';
+import type { TafqeetErrorCode } from '../tafqeet/engine';
 import { explicitQuadding, type AlignOverride } from './alignment';
 import { installAppearance, widgetTextMatrix, type AppearanceFont } from './appearances';
 import type { ColorMode } from './monochrome';
@@ -30,7 +31,7 @@ export { getWidgetOverlays, type WidgetOverlay } from './widget-overlays';
 export type DiagnosticCode = 'too-narrow' | 'too-low' | 'exceeds-maxlen' | 'unsupported-glyph' | 'widget-rotated-unsupported'
   | 'missing-required' | 'unknown-field' | 'no-widget' | 'readonly-field' | 'unsupported-field-mode' | 'unsupported-line-break'
   | 'unsupported-widget' | 'unsupported-bidi' | 'invalid-checkbox-value' | 'unsupported-checkbox-appearance' | 'missing-glyphs'
-  | 'invalid-choice' | 'unsupported-radio-appearance' | 'invalid-conditional-rule';
+  | 'invalid-choice' | 'unsupported-radio-appearance' | 'invalid-conditional-rule' | TafqeetErrorCode;
 
 export interface FieldDiagnostic {
   field: string;
@@ -323,10 +324,11 @@ export async function prepareTemplatePreflight(bytes: Uint8Array | ArrayBuffer, 
   const template = await openTemplate(bytes);
   const layout = layoutOptions(options);
   let markedLayout: ReturnType<typeof prepareMarkedLayout> | undefined;
-  const check = async (valuesByField: Record<string, string>, conditional?: AppliedRules): Promise<CheckedRow> => {
+  const check = async (valuesByField: Record<string, string>, conditional?: AppliedRules,
+    maskPolicies?: PreflightOptions['maskPolicies']): Promise<CheckedRow> => {
     const marked = layout.custom && needsMarkShaping(template, valuesByField) ? await (markedLayout ??= prepareMarkedLayout(layout)) : undefined;
     const marks = marked?.session();
-    const { result, customGlyphIds } = planRow(template, valuesByField, layout, conditional, marks);
+    const { result, customGlyphIds } = planRow(template, valuesByField, maskPolicies ? { ...layout, maskPolicies } : layout, conditional, marks);
     if (result.status === 'pass' && customGlyphIds.size) {
       // The custom subset encoder reads parts of untrusted fonts lazily, after layout.
       // Exercise that exact encoder with a scratch document and no row PDF serialization.
@@ -340,7 +342,11 @@ export async function prepareTemplatePreflight(bytes: Uint8Array | ArrayBuffer, 
     }
     return result;
   };
-  return { check, fields: template.fields.map(({ meta }) => meta) };
+  const { context } = template.doc;
+  const info = context.lookup(context.trailerInfo.Info);
+  const subject = info instanceof PDFDict ? info.lookup(PDFName.Subject) : undefined;
+  return { check, fields: template.fields.map(({ meta }) => meta),
+    subject: subject instanceof PDFString || subject instanceof PDFHexString ? subject.decodeText() : undefined };
 }
 
 export async function preparePacketFormPreflight(bytes: Uint8Array | ArrayBuffer, options: Pick<PreflightOptions, 'fonts'>) {
