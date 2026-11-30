@@ -13,6 +13,7 @@ import { selectBoundaryRows } from '../preflight/spotlight';
 import { localVirtualDate } from '../roster/virtual-columns';
 import { prepareConditionalFields } from '../rules/conditional-fields';
 import { maskText } from '../shaping/redaction';
+import { isTafqeetTarget } from '../tafqeet/fields';
 import { prepareRosterSchema } from '../validation/roster-schema';
 import type { BatchCommand, BatchInput, BatchPreflightResult, BatchProgress, BatchResult, BatchRowResult } from './protocol';
 import { resolveRowSelection } from './row-selection';
@@ -23,18 +24,24 @@ type ProgressListener = (progress: BatchProgress) => void;
 type RowInputs = Omit<BatchInput, 'roster' | 'sheetName' | 'lookup'>;
 
 async function preflightBatch(input: RowInputs, progress: (completed: number, total: number) => void) {
-  const { rows, template, options, conditional, schema } = input;
-  const { maskPolicies } = options;
+  const { rows, template, options, conditional, schema, tafqeetRows } = input;
   const results: BatchRowResult[] = [];
   progress(0, rows.length);
-  if (!rows.length) return { rows: results, spotlight: {}, renderRows: rows };
+  if (!rows.length) return { rows: results, spotlight: {}, renderRows: rows, renderOptions: options };
   if (schema?.rules.length && schema.rows.length !== rows.length) throw new Error('schema-row-count-mismatch');
   const validate = schema?.rules.length ? prepareRosterSchema(schema.rules, schema.columns) : undefined;
-  const { check, fields } = await prepareTemplatePreflight(template, options);
+  const { check, fields, subject } = await prepareTemplatePreflight(template, options);
+  const targets = fields.filter(isTafqeetTarget);
+  const tafqeet = targets.length
+    ? (await import('../tafqeet/batch-values')).prepareTafqeetBatch(targets, subject, options.maskPolicies)
+    : undefined;
+  const maskPolicies = tafqeet?.maskPolicies ?? options.maskPolicies;
+  const renderOptions = maskPolicies === options.maskPolicies ? options : { ...options, maskPolicies };
+  if (tafqeet && tafqeetRows && tafqeetRows.length !== rows.length) throw new Error('tafqeet-row-count-mismatch');
   if (conditional?.rules.length && conditional.rows.length !== rows.length) throw new Error('conditional-row-count-mismatch');
   const evaluate = conditional?.rules.length ? prepareConditionalFields(conditional.rules, conditional.columns, fields) : undefined;
   const evaluatedRows = evaluate ? conditional!.rows.map((row, index) => evaluate(rows[index]!, row)) : undefined;
-  const renderRows = evaluatedRows?.map(({ values }) => values) ?? rows;
+  const renderRows = evaluatedRows?.map(({ values }) => values) ?? [...rows];
   for (let start = 0; start < rows.length; start += BATCH_CHUNK_SIZE) {
     const end = Math.min(start + BATCH_CHUNK_SIZE, rows.length);
     for (let index = start; index < end; index++) {
@@ -42,7 +49,22 @@ async function preflightBatch(input: RowInputs, progress: (completed: number, to
       if (schemaDiagnostics?.length) {
         results.push({ status: 'flagged', diagnostics: [], pageNumbers: [], fontSizes: {}, schemaDiagnostics });
       } else {
-        results.push(await check(renderRows[index]!, evaluatedRows?.[index]));
+        const current = renderRows[index]!;
+        const evaluated = evaluatedRows?.[index];
+        const derived = tafqeet?.resolve(current, tafqeetRows?.[index]);
+        const overrides = tafqeet?.overriddenTaxFields;
+        const rules = overrides && evaluated
+          ? { ...evaluated, ruleApplied: evaluated.ruleApplied.filter(({ field }) => !overrides.has(field)) }
+          : evaluated;
+        if (derived?.diagnostics.length) {
+          const diagnostics = [...derived.diagnostics, ...(rules?.diagnostics ?? [])];
+          const pageNumbers = [...new Set(diagnostics.flatMap((issue) => issue.pageNumbers))].sort((a, b) => a - b);
+          results.push({ status: 'flagged', diagnostics, pageNumbers, fontSizes: {}, ...(rules && { ruleApplied: rules.ruleApplied }) });
+        } else {
+          const values = derived?.values ?? current;
+          if (derived) renderRows[index] = values;
+          results.push(await check(values, rules, renderOptions === options ? undefined : maskPolicies));
+        }
       }
     }
     progress(results.length, rows.length);
@@ -50,7 +72,7 @@ async function preflightBatch(input: RowInputs, progress: (completed: number, to
   }
   const spotlightRows = maskPolicies ? renderRows.map((row) => Object.fromEntries(Object.entries(row).map(([field, value]) =>
     [field, maskText(value, Object.hasOwn(maskPolicies, field) ? maskPolicies[field] : undefined)]))) : renderRows;
-  return { rows: results, spotlight: selectBoundaryRows(spotlightRows, results, fields), renderRows };
+  return { rows: results, spotlight: selectBoundaryRows(spotlightRows, results, fields), renderRows, renderOptions };
 }
 
 async function selectPrintQr(qr: BatchQrPrintRequest | undefined, rowCount: number, custody: CustodySources, rowNumbers: readonly number[]) {
@@ -81,10 +103,10 @@ export function createBatchProcessor() {
       preflightStarted = true;
       const { roster, sheetName, lookup, ...input } = command.input;
       if (lookup && lookup.unmatchedKeysCount > 0 && lookup.unmatchedPolicy !== 'allow-blank') throw new Error('unmatched-primary-key');
-      const { renderRows, ...preflight } = await preflightBatch(input, progress);
+      const { renderRows, renderOptions, ...preflight } = await preflightBatch(input, progress);
       const custody = await hashCustodySources(input.template, roster, sheetName, lookup);
       const checked = { ...preflight, custody, ...(custody.lookupJoin && { lookupJoin: custody.lookupJoin }) };
-      retained = { input: { template: input.template, options: input.options, rows: renderRows,
+      retained = { input: { template: input.template, options: renderOptions, rows: renderRows,
         archiveProtectedColumns: input.archiveProtectedColumns,
         localDate: input.localDate ?? localVirtualDate(new Date()) }, checked };
       return checked;

@@ -120,23 +120,28 @@ export function parseTafqeetAmount(amount: string, currencyCode: string) {
   return { currency, minorUnits: BigInt(major + fraction.padEnd(digits, '0')) };
 }
 
-export function formatTafqeetAmount(minorUnits: bigint, currency: Currency): string {
+function splitMinorUnits(minorUnits: bigint, currency: Currency) {
   const { digits } = currencies[currency];
-  const divisor = 10n ** BigInt(digits);
-  return `${minorUnits / divisor}.${String(minorUnits % divisor).padStart(digits, '0')}`;
-}
-
-export function spellTafqeetAmount({ currency, minorUnits }: ReturnType<typeof parseTafqeetAmount>, { framed = true } = {}) {
-  const { digits, major, minor } = currencies[currency];
   const divisor = 10n ** BigInt(digits);
   const whole = minorUnits / divisor;
   const fraction = minorUnits % divisor;
+  if (minorUnits < 0n) throw new TafqeetError('tafqeet-invalid-amount');
   if (whole > maxMajor) throw new TafqeetError('tafqeet-out-of-range');
+  return { whole, fraction, formattedAmount: `${whole}.${String(fraction).padStart(digits, '0')}` };
+}
+
+export function formatTafqeetAmount(minorUnits: bigint, currency: Currency): string {
+  return splitMinorUnits(minorUnits, currency).formattedAmount;
+}
+
+export function spellTafqeetAmount({ currency, minorUnits }: ReturnType<typeof parseTafqeetAmount>, { framed = true } = {}) {
+  const { major, minor } = currencies[currency];
+  const { whole, fraction, formattedAmount } = splitMinorUnits(minorUnits, currency);
   const parts = [];
   if (whole || !fraction) parts.push(countUnits(whole, major));
   if (fraction) parts.push(countUnits(fraction, minor));
   const text = parts.join(' و');
-  return { text: framed ? `فقط ${text} لا غير` : text, formattedAmount: formatTafqeetAmount(minorUnits, currency), currency };
+  return { text: framed ? `فقط ${text} لا غير` : text, formattedAmount, currency };
 }
 
 export function convertTafqeet(amount: string, currency: string, options?: { framed?: boolean }) {

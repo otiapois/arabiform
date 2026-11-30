@@ -1,6 +1,7 @@
 import { isImposition, type Imposition } from '../pdf/imposition-settings';
 import { isArchiveFilenameMode, type ArchivePathSettings } from '../archive/path-settings';
 import { STUDIO_TEMPLATE_IDS, type StudioTemplateId } from '../studio/templates';
+import { MENA_STARTER_IDS, type MenaStarterId } from '../templates/mena-starters';
 import { DEFAULT_WATERMARK_ANGLE, DEFAULT_WATERMARK_OPACITY, validateWatermarkSettings } from '../pdf/watermark-settings';
 import type { CustodyVariant } from '../audit/custody';
 import type { LedgerOptions } from '../custody/consolidator';
@@ -26,6 +27,8 @@ export type CliCommand =
   | { mode: 'verify'; manifest: string; source: { qrPayload: string } | { paths: string[]; variant?: CustodyVariant } }
   | { mode: 'merge-ledgers'; manifests: string[]; outDir: string; options: LedgerOptions }
   | { mode: 'studio'; template: StudioTemplateId; outDir: string }
+  | { mode: 'studio'; starterTemplate: MenaStarterId; outDir: string }
+  | { mode: 'tafqeet'; amount: string; currency: string; framed: boolean }
   | { mode: 'statement-pack'; roster: string; outDir: string; sheet?: string;
     groupKey?: string; currencyColumn?: string; monochromePrint: boolean }
   | { mode: 'inspect-prepress'; template: string; data?: string; outDir: string; sheet?: string;
@@ -49,6 +52,9 @@ export const CLI_USAGE = [
   '  preflight, fill and packet: [--lookup-table <csv|xlsx> --join-primary-key <header> --join-lookup-key <header> [--lookup-sheet <name>] [--allow-unmatched-lookup]]',
   'npm run arabiform-cli -- --mode studio --template <id> --out-dir <dir>',
   '  studio IDs: ' + STUDIO_TEMPLATE_IDS.join(', '),
+  'npm run arabiform-cli -- --mode studio --starter-template <id> --out-dir <dir>',
+  '  MENA starter IDs: ' + MENA_STARTER_IDS.join(', '),
+  'npm run arabiform-cli -- --mode tafqeet --amount <decimal> --currency <ISO code> [--no-frame]',
   'npm run arabiform-cli -- --mode diff-template --old <pdf> --new <pdf> [--preset <json>] [--rename-map <json>] --out-dir <dir>',
   '  Rename map is a JSON object from old field names to exact new field names. Requires --preset.',
   'npm run arabiform-cli -- --mode diff-batch --previous <zip> --next <zip> --out-dir <dir>',
@@ -92,14 +98,15 @@ const flagsByMode = {
   extract: ['in-dir', 'out-dir'],
   verify: ['manifest', 'qr-payload', 'variant'],
   'merge-ledgers': ['manifest', 'out-dir', 'require-single-template', 'strict-collisions'],
-  studio: ['template', 'out-dir'],
+  studio: ['template', 'starter-template', 'out-dir'],
+  tafqeet: ['amount', 'currency', 'no-frame'],
   'diff-template': ['old', 'new', 'preset', 'rename-map', 'out-dir'],
   'diff-batch': ['previous', 'next', 'out-dir'],
   'statement-pack': ['roster', 'out-dir', 'sheet', 'sheet-base64url', 'group-key', 'currency-col', 'monochrome-print'],
   'inspect-prepress': ['template', 'data', 'out-dir', 'sheet', 'sheet-base64url', 'safe-margin-mm', 'strict-prepress', 'clean-bidi'],
 };
 const boolFlags = new Set(['strict', 'cover', 'qr', 'print-certificate', 'monochrome-print', 'allow-unmatched-lookup', 'strict-prepress', 'clean-bidi',
-  'require-single-template', 'strict-collisions']);
+  'require-single-template', 'strict-collisions', 'no-frame']);
 const valueFlags = new Set(['mode', ...Object.values(flagsByMode).flat()].filter((flag) => !boolFlags.has(flag)));
 
 export function cliWatermark(text: string) {
@@ -166,8 +173,9 @@ export function parseCliArgs(args: readonly string[]): CliCommand {
   }
   const mode = values.get('mode');
   if (mode !== 'preflight' && mode !== 'fill' && mode !== 'packet' && mode !== 'extract' && mode !== 'verify' && mode !== 'studio'
-    && mode !== 'diff-template' && mode !== 'diff-batch' && mode !== 'statement-pack' && mode !== 'inspect-prepress' && mode !== 'merge-ledgers') {
-    throw new CliUsageError('Choose --mode preflight, fill, packet, extract, verify, studio, diff-template, diff-batch, statement-pack, inspect-prepress, or merge-ledgers.');
+    && mode !== 'tafqeet' && mode !== 'diff-template' && mode !== 'diff-batch' && mode !== 'statement-pack' && mode !== 'inspect-prepress'
+    && mode !== 'merge-ledgers') {
+    throw new CliUsageError('Choose --mode preflight, fill, packet, extract, verify, studio, tafqeet, diff-template, diff-batch, statement-pack, inspect-prepress, or merge-ledgers.');
   }
   if (mode !== 'packet' && templates.length > 1) throw new CliUsageError('Duplicate option --template.');
   if (mode !== 'merge-ledgers' && manifests.length > 1) throw new CliUsageError('Duplicate option --manifest.');
@@ -190,6 +198,7 @@ export function parseCliArgs(args: readonly string[]): CliCommand {
     const value = values.get(flag);
     return value === undefined ? undefined : pathValue(value, '--' + flag, extension);
   };
+  if (mode === 'tafqeet') return { mode, amount: required('amount'), currency: required('currency'), framed: !values.has('no-frame') };
   if (mode === 'verify') {
     const manifest = pathValue(required('manifest'), '--manifest', /\.json$/i);
     const qrPayload = values.get('qr-payload');
@@ -242,12 +251,20 @@ export function parseCliArgs(args: readonly string[]): CliCommand {
       paths: paths.map((path) => pathValue(path, 'PDF', /\.pdf$/i)),
     } : { inDir } };
   }
-  const template = mode === 'packet' || mode === 'statement-pack' ? undefined : required('template');
   if (mode === 'studio') {
+    const starter = values.get('starter-template');
+    if (starter !== undefined) {
+      if (values.has('template')) throw new CliUsageError('Use either --template or --starter-template.');
+      const starterTemplate = MENA_STARTER_IDS.find((candidate) => candidate === starter);
+      if (!starterTemplate) throw new CliUsageError('Unknown MENA starter template ID.');
+      return { mode, starterTemplate, outDir };
+    }
+    const template = required('template');
     const id = STUDIO_TEMPLATE_IDS.find((candidate) => candidate === template);
     if (!id) throw new CliUsageError('Unknown studio template ID.');
     return { mode, template: id, outDir };
   }
+  const template = mode === 'packet' || mode === 'statement-pack' ? undefined : required('template');
   const roster = pathValue(required('roster'), '--roster', /\.(?:csv|xlsx)$/i);
   const sheet = nameOption(values.get('sheet'), values.get('sheet-base64url'), 'sheet');
   if (sheet !== undefined && !/\.xlsx$/i.test(roster)) throw new CliUsageError('--sheet applies only to .xlsx rosters.');

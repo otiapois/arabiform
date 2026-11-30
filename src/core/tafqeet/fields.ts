@@ -11,3 +11,9 @@ export function isTafqeetTarget(field: Field): boolean {
 export function hasTafqeetTarget(fields: readonly Field[]): boolean {
   return fields.some(isTafqeetTarget);
 }
+
+export type TafqeetSourceRow = { Amount?: string; Currency?: string; Subtotal?: string };
+
+export function tafqeetSourceRow(values: Readonly<Record<string, string>>): TafqeetSourceRow {
+  return { Amount: values.Amount, Currency: values.Currency, Subtotal: values.Subtotal };
+}

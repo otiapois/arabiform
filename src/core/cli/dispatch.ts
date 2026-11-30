@@ -26,6 +26,7 @@ import type { CustodyLookupInput } from '../audit/custody';
 import { resolveVirtualMapping } from '../roster/virtual-columns';
 import { reviewFilenamePattern, reviewSourceColumns } from '../shaping/redaction';
 import { generateStudioTemplate } from '../studio/templates';
+import { hasTafqeetTarget, tafqeetSourceRow } from '../tafqeet/fields';
 import { buildTemplateMigrationReport, inspectTemplateDiff, migrateTemplatePreset,
   MIGRATED_PRESET_FILENAME, serializeTemplateMigrationReportCsv, TEMPLATE_MIGRATION_CSV_FILENAME,
   TEMPLATE_MIGRATION_JSON_FILENAME, TemplateDiffIntakeError } from '../template/diff-migrator';
@@ -60,7 +61,9 @@ export type CliJob =
     inputs: readonly (ExtractInput & { parentFolder?: string; logicalPath?: string })[];
     variant?: CustodyVariant;
   } }
-  | { mode: 'studio'; template: Extract<CliCommand, { mode: 'studio' }>['template']; fonts: FontBytes };
+  | ((Omit<Extract<CliCommand, { mode: 'studio'; template: unknown }>, 'outDir'>
+    | Omit<Extract<CliCommand, { mode: 'studio'; starterTemplate: unknown }>, 'outDir'>) & { fonts: FontBytes })
+  | Extract<CliCommand, { mode: 'tafqeet' }>;
 
 type CliArtifact = { name: string; data: string | Uint8Array };
 type CliResult = { exitCode: 0 | 1 | 2; report: { status: string } & Record<string, unknown>; artifacts: CliArtifact[]; diagnostic?: boolean };
@@ -284,6 +287,7 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
     !field.readOnly && (field.kind === 'text' || field.kind === 'checkbox' || Boolean(field.choices?.length)))
     .map((field) => [field.name, field]));
   const automaticFields = [...fields].flatMap(([name, { kind }]) => kind === 'text' || kind === 'checkbox' ? [name] : []);
+  const autoTafqeet = hasTafqeetTarget(template.fields);
   const actualMappings = Object.entries(preset?.mapping ?? autoMap(automaticFields, headers)).filter(([, column]) => column);
   const virtualMappings = Object.entries(preset && 'virtualMappings' in preset ? preset.virtualMappings : {});
   const alignOverrides = preset && 'alignOverrides' in preset ? preset.alignOverrides : undefined;
@@ -297,7 +301,9 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
     ...Object.keys(fieldTypography ?? {}).filter((field) => fields.get(field)?.kind !== 'text').map((field) => JSON.stringify(field)),
   ];
   if (mismatches.length) return blockedBatch(mode, 'preset-source-mismatch', 'Update the preset mappings or choose matching files: ' + mismatches.join(', '));
-  if (!actualMappings.length && !virtualMappings.length) return blockedBatch(mode, 'no-mapping', 'Supply a preset or use matching template field names and roster headers.');
+  if (!actualMappings.length && !virtualMappings.length && !autoTafqeet) {
+    return blockedBatch(mode, 'no-mapping', 'Supply a preset or use matching template field names and roster headers.');
+  }
 
   const { maskPolicies } = command;
   const mapped = new Set([...actualMappings, ...virtualMappings].map(([field]) => field));
@@ -328,6 +334,7 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
   const checked = await run({ phase: 'preflight', input: {
     template: sources.template, roster: sources.roster, sheetName: xlsx && lookupProof ? sheet.name : files.sheet, localDate,
     ...(lookupProof && { lookup: lookupProof }),
+    ...(autoTafqeet && { tafqeetRows: cells.map(tafqeetSourceRow) }),
     ...(archivePaths && protectedColumns.size && { archiveProtectedColumns: [...protectedColumns] }),
     rows: rows.map(({ values }, index) => Object.fromEntries([
       ...actualMappings.map(([field, column]) => [field, values[column]!]),
@@ -452,6 +459,16 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
 }
 
 export async function dispatchCli(job: CliJob): Promise<CliResult> {
+  if (job.mode === 'tafqeet') {
+    const { convertTafqeet, TafqeetError } = await import('../tafqeet/engine');
+    try {
+      const result = convertTafqeet(job.amount, job.currency, { framed: job.framed });
+      return { exitCode: 0, report: { status: 'clean', ...result }, artifacts: [] };
+    } catch (error) {
+      if (!(error instanceof TafqeetError)) throw error;
+      return { exitCode: 2, report: { status: 'blocked', code: error.code, message: error.message }, artifacts: [], diagnostic: true };
+    }
+  }
   if (job.mode === 'merge-ledgers') {
     const result = await consolidateCustodyLedgers(job.sources, job.options);
     const { status, batches, recordCount, issues, policy } = result;
@@ -481,8 +498,11 @@ export async function dispatchCli(job: CliJob): Promise<CliResult> {
   if (job.mode === 'diff-template') return runTemplateDiff(job);
   if (job.mode === 'diff-batch') return runBatchDiff(job);
   if (job.mode === 'studio') {
-    const { pdfBytes, csv, filename, csvFilename } = await generateStudioTemplate(job.template, {}, job.fonts);
-    return { exitCode: 0, report: { status: 'clean', template: job.template }, artifacts: [
+    const starter = 'starterTemplate' in job
+      ? await (await import('../templates/mena-starters')).generateMenaStarterTemplate(job.starterTemplate, job.fonts)
+      : await generateStudioTemplate(job.template, {}, job.fonts);
+    const { pdfBytes, csv, filename, csvFilename } = starter;
+    return { exitCode: 0, report: { status: 'clean', template: 'starterTemplate' in job ? job.starterTemplate : job.template }, artifacts: [
       { name: filename, data: pdfBytes }, { name: csvFilename, data: csv },
     ] };
   }

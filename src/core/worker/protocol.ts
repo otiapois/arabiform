@@ -14,6 +14,7 @@ import type { RowSelection } from './row-selection';
 import type { BoundaryRowSpotlight } from '../preflight/spotlight';
 import type { LookupJoinAudit } from '../roster/lookup-join';
 import type { ConditionalFieldRule } from '../rules/conditional-fields';
+import type { TafqeetSourceRow } from '../tafqeet/fields';
 import type { RosterSchemaDiagnostic, RosterSchemaRule } from '../validation/roster-schema';
 
 export interface BatchInput {
@@ -24,6 +25,7 @@ export interface BatchInput {
   localDate?: string;
   archiveProtectedColumns?: readonly string[];
   rows: readonly Record<string, string>[];
+  tafqeetRows?: readonly TafqeetSourceRow[];
   conditional?: { rules: readonly ConditionalFieldRule[]; columns: readonly string[]; rows: readonly Record<string, string>[] };
   schema?: { rules: readonly RosterSchemaRule[]; columns: readonly string[]; rows: readonly Record<string, string>[] };
   options: PreflightOptions;
