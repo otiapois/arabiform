@@ -1,10 +1,10 @@
 import { readdir } from 'node:fs/promises';
 import { expect, noOverflow, test } from './browser';
 
-const calculators = ['/ar/saudi-end-of-service-calculator-pdf', '/ar/hijri-gregorian-date-converter-pdf'];
+const calculators = ['/ar/saudi-end-of-service-calculator-pdf', '/ar/hijri-gregorian-date-converter-pdf', '/ar/saudi-nitaqat-calculator'];
 const routes = ['/', '/arabic-pdf-form-filler', '/ar/pdf-mail-merge', '/arabic-pdf-bidi-preflight', '/ar/arabic-pdf-bidi-preflight',
   '/preserve-leading-zeros-pdf', '/privacy-and-proof', '/ar/tafqeet-numbers-to-arabic-words',
-  '/ar/arabic-receipt-voucher-pdf', '/ar/arabic-tax-invoice-quote-pdf', '/ar/arabic-hr-attendance-leave-pdf',
+  '/ar/arabic-receipt-voucher-pdf', '/ar/arabic-tax-invoice-quote-pdf', '/ar/arabic-hr-attendance-leave-pdf', '/ar/arabic-purchase-order-payslip-pdf',
   ...calculators];
 
 test('five direct prerendered routes serve distinct metadata and production headers', async ({ page, request }) => {

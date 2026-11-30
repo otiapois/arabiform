@@ -152,6 +152,8 @@ export const zhUi = {
       'leave-request': '请假申请表',
       'eosb-settlement': '离职结算凭单',
       'delivery-note': '仓库交付单',
+      'purchase-order': '采购订单',
+      'salary-payslip': '工资单',
     } satisfies Record<MenaStarterId, string>,
   },
   queue: {

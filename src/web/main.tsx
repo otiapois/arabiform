@@ -13,7 +13,7 @@ const base = import.meta.env.BASE_URL;
 const routePath = '/' + (location.pathname.startsWith(base) ? location.pathname.slice(base.length).replace(/\/$/, '') : '');
 const devMena = import.meta.env.DEV
   && (Object.keys(menaPaths) as Array<keyof typeof menaPaths>).find(key => menaPaths[key] === routePath);
-const devCompanion = import.meta.env.DEV && (routePath === companionPaths.eosb || routePath === companionPaths.hijri);
+const devCompanion = import.meta.env.DEV && (Object.values(companionPaths) as string[]).includes(routePath);
 const arabic = routePath === workbenchPaths.ar || routePath === bidiPreflightPaths.ar || Boolean(devMena || devCompanion);
 const locale = arabic ? 'ar' : 'en';
 document.documentElement.lang = locale;
@@ -26,9 +26,17 @@ if (import.meta.env.DEV && devCompanion) {
     void import('./pages/SaudiEosbLandingShell').then(({ SaudiEosbLandingShell }) => {
       createRoot(root).render(<SaudiEosbLandingShell href={href} engineUrl={base + 'src/core/calculators/saudi-eosb.ts'} />);
     });
-  } else {
+  } else if (routePath === companionPaths.hijri) {
     void import('./pages/HijriDateLandingShell').then(({ HijriDateLandingShell }) => {
       createRoot(root).render(<HijriDateLandingShell href={href} engineUrl={base + 'src/core/calculators/hijri-converter.ts'} />);
+    });
+  } else if (routePath === companionPaths.nitaqat) {
+    void import('./pages/NitaqatLandingShell').then(({ NitaqatLandingShell }) => {
+      createRoot(root).render(<NitaqatLandingShell href={href} engineUrl={base + 'src/core/calculators/saudi-nitaqat.ts'} />);
+    });
+  } else {
+    void import('./pages/ProcurementPayslipLandingShell').then(({ ProcurementPayslipLandingShell }) => {
+      createRoot(root).render(<ProcurementPayslipLandingShell href={href} />);
     });
   }
 } else if (import.meta.env.DEV && devMena === 'tafqeet') {

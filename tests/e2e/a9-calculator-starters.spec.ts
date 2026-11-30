@@ -173,7 +173,7 @@ test('A9 the gallery opens both synthetic starters with ready PDF rows and recom
   await page.goto(workbench, { waitUntil: 'networkidle' });
   await page.getByText('نماذج جاهزة للشرق الأوسط وشمال أفريقيا', { exact: true }).click();
   const gallery = page.getByTestId('mena-starter-gallery');
-  await expect(gallery.getByRole('button')).toHaveCount(8);
+  await expect(gallery.getByRole('button')).toHaveCount(10);
   const settlement = gallery.getByTestId('mena-starter-eosb-settlement');
   await expect(settlement).toContainText('عينة اصطناعية');
   await settlement.click();

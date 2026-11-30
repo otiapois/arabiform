@@ -33,6 +33,8 @@ function withBundle(site: string | undefined, check: (dist: string, verify: (arg
       'src/web/mena-routes.ts', 'src/web/components/StarterGallerySlot.tsx',
       'src/web/pages/MenaDocLandingShell.tsx', 'src/web/pages/TafqeetLandingShell.tsx', 'src/web/pages/HrLandingShell.tsx',
       'src/web/pages/SaudiEosbLandingShell.tsx', 'src/web/pages/HijriDateLandingShell.tsx',
+      'src/web/pages/NitaqatLandingShell.tsx', 'src/web/pages/ProcurementPayslipLandingShell.tsx',
+      'src/core/templates/mena-starter-ids.ts',
       'src/core/ux/guided-copy.json',
       'public/fonts/NotoNaskhArabic-OFL.txt', 'public/fonts/NotoSans-OFL.txt', '.github/workflows/ci.yml',
     ];
@@ -50,7 +52,7 @@ function withBundle(site: string | undefined, check: (dist: string, verify: (arg
     writeFileSync(join(dist, 'assets/index-test.js'), '// synthetic entry');
     writeFileSync(join(dist, 'assets/tafqeet-test.js'), '// synthetic Tafqeet entry');
     writeFileSync(join(dist, 'assets/tafqeet-engine-test.js'), '// synthetic Tafqeet engine');
-    for (const name of ['calculator', 'saudi-eosb-engine', 'hijri-date-engine']) {
+    for (const name of ['calculator', 'saudi-eosb-engine', 'hijri-date-engine', 'saudi-nitaqat-engine']) {
       writeFileSync(join(dist, 'assets', name + '-test.js'), '// synthetic ' + name);
     }
     writeFileSync(join(dist, '.vite/manifest.json'), JSON.stringify({
@@ -60,6 +62,7 @@ function withBundle(site: string | undefined, check: (dist: string, verify: (arg
       'src/web/calculator-entry.ts': { file: 'assets/calculator-test.js', isEntry: true },
       'src/core/calculators/saudi-eosb.ts': { file: 'assets/saudi-eosb-engine-test.js', isEntry: true },
       'src/core/calculators/hijri-converter.ts': { file: 'assets/hijri-date-engine-test.js', isEntry: true },
+      'src/core/calculators/saudi-nitaqat.ts': { file: 'assets/saudi-nitaqat-engine-test.js', isEntry: true },
     }));
     const prerender = run('scripts/prerender.mjs', [], site);
     expect(prerender.status, prerender.stderr).toBe(0);
@@ -92,7 +95,7 @@ it('accepts the default local build and rejects an extra HTML page', () => {
     writeFileSync(join(dist, 'extra.html'), '<title>Extra</title>');
     const extra = verify();
     expect(extra.status).toBe(1);
-    expect(extra.stderr).toContain('exactly the thirteen');
+    expect(extra.stderr).toContain('exactly the fifteen');
   });
 }, 30_000);
 
@@ -174,7 +177,7 @@ it('rejects broken reciprocal metadata, unconfined landing assets, and missing g
   });
 }, 30_000);
 
-it.each(['/arabiform/', '/tools/arabiform/'])('verifies ten indexable routes and confined assets under %s', (base) => {
+it.each(['/arabiform/', '/tools/arabiform/'])('verifies fifteen indexable routes and confined assets under %s', (base) => {
   const origin = 'https://release-check.invalid';
   withBundle(origin, (dist, verify) => {
     const valid = verify(['--strict-origin', origin]);
@@ -189,6 +192,34 @@ it.each(['/arabiform/', '/tools/arabiform/'])('verifies ten indexable routes and
     const fallback = join(dist, '404.html');
     writeFileSync(fallback, readFileSync(fallback, 'utf8').replace('content="noindex"', 'content="index"'));
     expect(verify(['--strict-origin', origin]).stderr).toContain('stay out of the index');
+  }, base);
+}, 30_000);
+
+it('accepts mounted built CSS and rejects inline styles, external stylesheets and cold A11 engines', () => {
+  const base = '/tools/arabiform/';
+  const origin = 'https://release-check.invalid';
+  withBundle(origin, (dist, verify) => {
+    const check = () => verify(['--strict-origin', origin]);
+    writeFileSync(join(dist, 'assets/local.css'), '');
+    for (const route of ['saudi-nitaqat-calculator', 'arabic-purchase-order-payslip-pdf']) {
+      const page = join(dist, 'ar', route, 'index.html');
+      const html = readFileSync(page, 'utf8');
+      const mutate = (head: string) => writeFileSync(page, html.replace('</head>', head + '</head>'));
+      mutate(`<link rel="stylesheet" href="${base}assets/local.css">`);
+      const accepted = check();
+      expect(accepted.status, accepted.stderr).toBe(0);
+      mutate('<style>p{color:red}</style>');
+      expect(check().stderr).toContain('must use only the local stylesheet');
+      mutate('<link rel="alternate stylesheet" href="https://other.invalid/local.css">');
+      expect(check().stderr).toContain('has a non-local entry asset');
+      mutate('<link rel="stylesheet" href="/assets/local.css">');
+      expect(check().stderr).toContain('has a non-local entry asset');
+      if (route === 'saudi-nitaqat-calculator') {
+        mutate(`<link rel="modulepreload" href="${base}assets/saudi-nitaqat-engine-test.js">`);
+        expect(check().stderr).toContain('only the standalone Saudi Nitaqat tool entry at startup');
+      }
+      writeFileSync(page, html);
+    }
   }, base);
 }, 30_000);
 

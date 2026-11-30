@@ -76,6 +76,7 @@ export default defineConfig({
         calculator: fileURLToPath(new URL('./src/web/calculator-entry.ts', import.meta.url)),
         'saudi-eosb-engine': fileURLToPath(new URL('./src/core/calculators/saudi-eosb.ts', import.meta.url)),
         'hijri-date-engine': fileURLToPath(new URL('./src/core/calculators/hijri-converter.ts', import.meta.url)),
+        'saudi-nitaqat-engine': fileURLToPath(new URL('./src/core/calculators/saudi-nitaqat.ts', import.meta.url)),
       },
       output: {
         // Keep the local PDF intake engine identifiable when workbench features share its chunk.

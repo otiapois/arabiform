@@ -28,7 +28,7 @@ import { errorCode, saveDownload } from './resources';
 import type { CellCorrection, CellState, RosterSource } from './roster-source';
 import type { LoadedLookup, LookupAttachment } from './lookup-source';
 import type { planReviewOutput } from './RedactedReview';
-import { deliveryDateId, eosbEstimateId, isMenaStarter, type MenaStarterLaunch } from './mena-routes';
+import { deliveryDateId, eosbEstimateId, isMenaStarter, nitaqatEstimateId, type MenaStarterLaunch } from './mena-routes';
 import { DEFAULT_FILENAME, type SampleWorkflow } from './workbench-defaults';
 
 type PdfEngine = typeof import('../core/pdf');
@@ -61,6 +61,8 @@ const menaSamplePatterns: Record<MenaStarterId, string> = {
   'leave-request': '{{EmployeeID}}.pdf',
   'eosb-settlement': '{{EmployeeID}}.pdf',
   'delivery-note': '{{DeliveryNo}}.pdf',
+  'purchase-order': '{{OrderNo}}.pdf',
+  'salary-payslip': '{{PaySlipNo}}.pdf',
 };
 
 type CustomFont = { status: 'loading' } | { status: 'invalid'; maxMiB?: number } | {
@@ -378,6 +380,7 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
         if (key === 'prepress') setPattern(DEFAULT_FILENAME);
         else if (key === eosbEstimateId) setPattern('eosb-settlement.pdf');
         else if (key === deliveryDateId) setPattern('delivery-note.pdf');
+        else if (key === nitaqatEstimateId) setPattern(key + '.pdf');
         else if (isMenaStarter(key)) setPattern(menaSamplePatterns[key]);
         else setPattern(samplePatterns[key]);
       }

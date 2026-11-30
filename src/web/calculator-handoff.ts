@@ -1,6 +1,6 @@
 type Handoff = { csv: string; filename: string };
 
-export function calculatorHandoff(form: HTMLFormElement, status: HTMLElement) {
+export function calculatorHandoff(form: HTMLFormElement, status: HTMLElement, transferError?: string) {
   const handoff = form.querySelector<HTMLButtonElement>('[data-starter-handoff]')!;
   const download = form.querySelector<HTMLButtonElement>('[data-starter-csv]')!;
   let row: Handoff | undefined;
@@ -12,7 +12,7 @@ export function calculatorHandoff(form: HTMLFormElement, status: HTMLElement) {
       sessionStorage.setItem(url.hash, JSON.stringify({ csv: row.csv, expires: Date.now() + 60_000 }));
       location.assign(url);
     } catch {
-      status.textContent = 'تعذّر فتح القالب بالنتيجة. نزّل صف CSV، وافتح العينة الاصطناعية، ثم استبدل جدولها بالملف المنزّل.';
+      status.textContent = transferError ?? 'تعذّر فتح القالب بالنتيجة. نزّل صف CSV، وافتح العينة الاصطناعية، ثم استبدل جدولها بالملف المنزّل.';
       download.hidden = false;
     }
   });

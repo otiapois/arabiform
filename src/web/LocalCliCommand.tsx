@@ -1,6 +1,8 @@
-import { useRef, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import type { useWorkbench } from './useWorkbench';
 import './local-cli-command.css';
+
+const CliRecipeSlot = lazy(() => import('./components/CliRecipeSlot'));
 
 const en = {
   setup: 'Run this from your local ArabiForm checkout with the npm bundled with Node.js. Replace the example PDF, roster, and output paths.',
@@ -44,7 +46,7 @@ function nameArgument(flag: '--sheet' | '--group-by', value: string): string {
   return `${flag}-base64url ${encoded}`;
 }
 
-export default function LocalCliCommand({ desk, arabic }: { desk?: ReturnType<typeof useWorkbench>; arabic: boolean }) {
+export default function LocalCliCommand({ desk, arabic, chinese }: { desk?: ReturnType<typeof useWorkbench>; arabic: boolean; chinese: boolean }) {
   const labels = arabic ? ar : en;
   const sourceDate = desk?.roster?.localDate;
   const sheetName = desk?.roster?.sheetName;
@@ -63,6 +65,8 @@ export default function LocalCliCommand({ desk, arabic }: { desk?: ReturnType<ty
   ].filter(Boolean).join(' ');
   const commandField = useRef<HTMLTextAreaElement>(null);
   const [notice, setNotice] = useState<{ command: string; text: string }>();
+  const [recipeOpen, setRecipeOpen] = useState(false);
+  const starter = desk?.template?.starter;
 
   async function copyCommand() {
     try {
@@ -103,6 +107,13 @@ export default function LocalCliCommand({ desk, arabic }: { desk?: ReturnType<ty
       <p className="quiet">{labels.scope}</p>
       {(desk?.customFont || desk?.includeCustody) && <p className="quiet">{labels.tabOnly}</p>}
       {sourceDate && <p className="quiet">{labels.date}</p>}
+      <details data-testid="starter-cli-recipe" onToggle={event => setRecipeOpen(event.currentTarget.open)}>
+        <summary>{chinese ? '模板命令行配方' : arabic ? 'وصفة سطر الأوامر للقالب الجاهز' : 'Starter CLI recipe'}</summary>
+        {recipeOpen && <Suspense>
+          <CliRecipeSlot key={desk?.sourceRevision + ':' + starter} locale={chinese ? 'zh-CN' : arabic ? 'ar' : 'en'}
+            starter={starter} desk={desk} />
+        </Suspense>}
+      </details>
     </div>
   );
 }
