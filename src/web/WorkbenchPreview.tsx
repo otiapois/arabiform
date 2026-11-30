@@ -73,7 +73,8 @@ export default function WorkbenchPreview({ template, desk, language, prepressPag
   const canCompare = Boolean(results && results.length > 1);
 
   const pdf = !comparing && (
-    <PdfPreview key="pdf" bytes={bytes} pageFirst={pageFirst} fields={template.info.fields} overlays={template.overlays} diagnostics={selectedResult?.diagnostics}
+    <PdfPreview key="pdf" bytes={desk.deferPrepressSamplePreview ? undefined : bytes} pageFirst={pageFirst}
+      fields={template.info.fields} overlays={template.overlays} diagnostics={selectedResult?.diagnostics}
       minSize={desk.minFontSize} unavailable={status === 'pass' && desk.previewError} language={language}
       allowGrayscaleProof
       fieldSelection={desk.fieldSelection} onWidgetSelect={desk.selectWidget}

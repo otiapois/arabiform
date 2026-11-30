@@ -94,6 +94,7 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
   const [roster, setRoster] = useState<RosterSource>();
   const [lookup, setLookup] = useState<LookupAttachment>();
   const [sample, setSample] = useState<SamplePresentation & { workflow: FillSample }>();
+  const [deferPrepressSamplePreview, setDeferPrepressSamplePreview] = useState(false);
   const [busy, setBusy] = useState({ pdf: false, roster: false });
   const [errors, setErrors] = useState<{ pdf?: string; roster?: string; calculatorSource?: CalculatorStarterId }>({});
   const request = useRef({ pdf: 0, roster: 0, lookup: 0, preset: 0, customFont: 0, draft: 0 });
@@ -359,6 +360,7 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
 
   async function loadSample(workflow?: FillSample) {
     if (workflow === 'prepress' && (template || roster || flatSource || busy.pdf || busy.roster || request.current.draft !== draftRevision)) return;
+    if (workflow === 'prepress') setDeferPrepressSamplePreview(true);
     const selectedSample = workflow ?? 'workshop';
     const pdfId = ++request.current.pdf;
     const rosterId = ++request.current.roster;
@@ -694,6 +696,8 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
 
   return {
     template, flatSource, roster, sample, busy, errors, sheet, rows, templateFields, fields, mapping, alignOverrides, changeAlignment,
+    deferPrepressSamplePreview: deferPrepressSamplePreview && sample?.workflow === 'prepress',
+    showPrepressSamplePreview: () => setDeferPrepressSamplePreview(false),
     primarySheet, lookup, lookupResult: joined?.result, beginLookup,
     changeLookupSettings: (settings: Partial<Omit<LoadedLookup, 'status'>>) => {
       if (lookup?.status === 'loaded') changeLookup({ ...lookup, ...settings });

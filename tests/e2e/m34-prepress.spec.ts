@@ -342,3 +342,53 @@ test('M34 invalidates an in-flight check when the workbench sources change', asy
   await page.keyboard.press('Escape');
   await expect(control).toBeFocused();
 });
+
+test('M34 draws the sample in the modal first and releases the workbench preview when closed', async ({ page, traffic }) => {
+  const control = page.getByRole('button', { name: copy.en.check, exact: true });
+  const dialog = page.getByTestId('prepress-dialog');
+  const sample = dialog.getByRole('button', { name: copy.en.sample, exact: true });
+  const background = page.locator('#preview canvas');
+  await page.goto(base);
+  await control.click();
+  await sample.click();
+  await expect(dialog.getByRole('img', { name: copy.en.rendered, exact: true })).toHaveAttribute('data-rendered', 'true');
+  await expect(background).toHaveCount(1);
+  await page.waitForLoadState('networkidle');
+  await expect(background).not.toHaveAttribute('data-rendered', 'true');
+  expect(traffic.workers.filter(url => /pdf\.worker/.test(url))).toHaveLength(1);
+
+  await page.keyboard.press('Escape');
+  await expect(control).toBeFocused();
+  const rows = sourceRows(await readFile(stressCsv));
+  await expect(page.getByTestId('ready-count')).toHaveText(String(
+    rows.filter(row => !Object.values(row).some(value => legacyDirection.test(value))).length,
+  ));
+  const pixels = await rasterHash(background);
+  const canvas = await background.elementHandle();
+  await control.click();
+  await expect(dialog).toBeVisible();
+  expect(await canvas!.evaluate(node => node === document.querySelector('#preview canvas'))).toBe(true);
+  expect(await rasterHash(background)).toBe(pixels);
+  await page.keyboard.press('Escape');
+
+  await page.reload({ waitUntil: 'networkidle' });
+  let requested = false;
+  let release!: () => void;
+  const hold = new Promise<void>(resolve => { release = resolve; });
+  await page.route(/\/prepress-demo-[\w-]+\.js$/, async route => {
+    requested = true;
+    await hold;
+    await route.continue();
+  });
+  try {
+    await control.click();
+    await sample.click();
+    await expect.poll(() => requested).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(control).toBeFocused();
+  } finally {
+    release();
+  }
+  await expect(background).toHaveAttribute('data-rendered', 'true');
+});

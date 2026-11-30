@@ -8,8 +8,7 @@ import type { useWorkbench } from './useWorkbench';
 import { prepressCopy } from './prepress-copy';
 import './prepress-check.css';
 
-const loadPdfPreview = () => import('./PdfPreview');
-const PdfPreview = lazy(loadPdfPreview);
+const PdfPreview = lazy(() => import('./PdfPreview'));
 const findingLimit = 24;
 const tabNames = ['print', 'text'] as const;
 
@@ -119,8 +118,8 @@ export default function PrepressCheck({ desk, language, open, initialDemo, publi
     initialDemoSettled.current = true;
     setSampleRequested(true);
     setApplication(undefined);
-    // Start loading the audit and page renderer while Fill opens the fixture.
-    void Promise.all([loadInspectionModules(), loadPdfPreview()]).catch(() => undefined);
+    // Start the audit imports while the Fill workbench opens the local fixture.
+    void loadInspectionModules().catch(() => undefined);
     void desk.loadSample('prepress');
   }, [canLoadSample, desk]);
 
@@ -155,6 +154,7 @@ export default function PrepressCheck({ desk, language, open, initialDemo, publi
   function dismiss() {
     initialDemoSettled.current = true;
     dialog.current?.close();
+    desk?.showPrepressSamplePreview();
     onClose();
   }
 
