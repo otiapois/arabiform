@@ -4,16 +4,14 @@
 
 **ArabiForm** 是一款阿拉伯语及多语言 PDF 表单批处理工作台，也可通过离线命令行使用。你可以在本机创建可复用的 AcroForm 模板、用 CSV 或 Excel（`.xlsx`）批量填写 PDF、把多份表单合并成每人一份可打印文档、对比批次并重印有变化的文件、提取 PDF 中已保存的数据、核对交接清单中的 PDF 字节或二维码记录，以及合并多批交接清单。浏览器和命令行都在本机处理文件。
 
-本手册对应本地 v3.7.0 源码。[打开 GitHub Pages 托管演示](https://otiapois.github.io/arabiform/)
-
-包含 v3.6.0 的构建提供下列页面。
+本手册对应 v3.8.0 源码。托管演示以实际部署的版本为准。[打开 GitHub Pages 托管演示](https://otiapois.github.io/arabiform/)
 
 | | English | العربية |
 | --- | --- | --- |
 | 批量填充 PDF | [Arabic PDF Form Filler](https://otiapois.github.io/arabiform/arabic-pdf-form-filler/) | [تعبئة نماذج PDF بالعربية](https://otiapois.github.io/arabiform/ar/pdf-mail-merge/) |
 | 混排与印前检查 | [Arabic PDF BiDi Preflight](https://otiapois.github.io/arabiform/arabic-pdf-bidi-preflight/) | [فحص النص العربي والطباعة](https://otiapois.github.io/arabiform/ar/arabic-pdf-bidi-preflight/) |
 
-三条 [v3.7.0 阿语页面路径](#静态部署) 相对于站点的挂载路径。本地 v3.7.0 构建可打开这些页面，GitHub Pages 上的演示需等 A5 版本实际部署。
+[静态部署](#静态部署)列出了阿语页面的挂载相对路径，包括员工考勤和请假指南。
 
 Free 提供本地工作台。商业配置将一次性批处理包（One-Time Batch Pack）放在付费选项首位，另设可选 Pro 和定制英阿双语 PDF 模板服务。默认未配置付款和联系方式。[商业配置说明](docs/subsystems/commercial-and-seo.md#commercial-configuration)
 
@@ -21,7 +19,7 @@ Free 提供本地工作台。商业配置将一次性批处理包（One-Time Bat
 
 ## 首次填表
 
-在英文或阿语工作台顶部选择要做的事。可以从 CSV 或 Excel 填表、创建双语表单、给普通 PDF 添加可填写的字段、把多份表单组包、制作分项明细单、重印有变化的 PDF，也可以提取已填数据或核验交接清单。
+在工作台页眉手动选择英文、阿拉伯语或简体中文。操作中可以切换界面语言，已载入的源文件仍可继续使用。阿语界面从右向左排列。可以从 CSV 或 Excel 填表、创建双语表单、给普通 PDF 添加可填写的字段、把多份表单组包、制作分项明细单、重印有变化的 PDF，也可以提取已填数据或核验交接清单。
 
 1. **添加文件。** 选择有可填写字段的 PDF 和一份 CSV 或 Excel，也可以打开合成阿语示例体验完整流程。上传区旁的入门 CSV 含虚构的阿语姓名和 `00123` 这样的编号。
 2. **检查预览。** 比对预览里的填写结果和名单。打开标红的行，按提示修正。
@@ -62,7 +60,7 @@ Free 提供本地工作台。商业配置将一次性批处理包（One-Time Bat
 
 ## 创建入门模板（Create template）
 
-1. 在 `/`（英文界面）或 `/ar/pdf-mail-merge`（阿语 RTL 界面）打开 **Create template**。支持 4 款内置起步模板：
+1. 在 `/` 或 `/ar/pdf-mail-merge` 的工作台打开创建模板（**Create template**）。支持 4 款内置起步模板：
    - **Bilingual Certificate**（A4 横版双语结业/荣誉证书）
    - **HR Employment Letter**（A4 竖版在职/录用证明）
    - **Clinic Consent Form**（A4 竖版诊所知情同意书）
@@ -72,7 +70,9 @@ Free 提供本地工作台。商业配置将一次性批处理包（One-Time Bat
 
 ## 阿语金额大写与中东和北非入门模板
 
-在 **Fill PDFs** 中打开 **MENA starter templates**，选择收付款凭证、税务发票、报价单或工作经历与薪资证明。每项都会打开一份 A4 英阿双语可填写 PDF 和配套合成 CSV，可直接预览并批量填写。使用工作经历与薪资证明时，请将员工编号和居留证号码设为文本，保留前导零。
+在 PDF 填表工作台中打开中东和北非入门模板。六款 A4 英阿双语模板包括收付款凭证、税务发票、报价单、工作经历与薪资证明、月度考勤表和请假申请表。每款都会载入可填写的 AcroForm PDF 和配套合成 CSV，用于预览和批量填表。员工编号和居留证号应保存为文本，以保留前导零。
+
+月度考勤表按日填写到岗时间、离岗时间和出勤状态，请假申请表填写假别、起止日期、天数和原因。阿语指南 `ar/arabic-hr-attendance-leave-pdf/` 提供两个样本的入口，点击后会在阿语工作台打开对应样本。
 
 在阿语金额大写页面 `ar/tafqeet-numbers-to-arabic-words/`，可在本机将单笔金额写成阿语文字。收付款凭证和发票入口会在阿语工作台打开对应的合成样本。批量填充时，程序根据每行 `Amount`（金额）与 `Currency`（币种）生成阿语金额大写，写入 PDF 的 `Tafqeet` 或 `{{Tafqeet}}` 文本字段。金额或币种不符合要求的行会在预检中标出。
 
@@ -103,6 +103,8 @@ Free 提供本地工作台。商业配置将一次性批处理包（One-Time Bat
 3. **行内修正、批量清洗与局部导出**：支持按行号/文件名/内容筛选就绪行或报错行、双行并排对比（Compare two rows）、批量空格/阿语字符归一化清洗并一键撤销（Undo）、按字段设置数字制式（保留原样 / 东阿数字 `٠١٢٣` / 西方数字 `0123`）、行距和内边距，以及按勾选子集导出（Selected only）。
 4. **按列分文件夹与分组打印**：在 **Output settings** 选择 **Group files by column**，ZIP 会按分组创建安全子文件夹（空白值归入 `_Ungrouped`），也可下载按组拆分的合并打印 PDF 压缩包（含根目录 `batch-custody.json`）。
 5. **预设与本地草稿**：支持导出/导入映射预设 JSON（支持 v1–v16）和绑定源文件 SHA-256 的本地批次草稿（Save/Load Draft `.json`），数据不写入浏览器缓存或云端。
+
+预检和 ZIP、可打印 PDF 的生成由本地 Web Worker 在后台完成。预检每 25 行一组检查。导出时逐行生成 PDF，处理完一行再进入下一行，并显示已完成的行数。取消批次会终止当前 Worker，恢复批次会重新检查已载入的文件和编辑结果。浏览器不支持 Web Worker 时，会在页面内调用同一个本地处理引擎。生成过程中只保留有限的中间 PDF，浏览器仍需要足够内存容纳最终的 ZIP 或 PDF。实际内存用量取决于模板复杂度、页数和输出大小。[批处理与进度机制](docs/subsystems/web-preview-seo.md#workbench-ux-standards)
 
 ### 归档路径与文件名
 
@@ -150,7 +152,7 @@ Free 提供本地工作台。商业配置将一次性批处理包（One-Time Bat
 ### 商业印厂四拼一与印前证书（4-Up & Print-shop certificate）
 
 - 针对单页模板，可在 **Merged PDF sheet layout** 选择 **2-up** 或 **4-Up A4 Grid**（满格时最多节省 75% 纸张），带外置矢量裁切标记、可选中心裁切参考线，以及适合批量裁切后直接按原序收叠的 **Cut-and-stack order** 排页模式。
-- 开启 **Include printable cover sheet** 可附带英文/阿语/双语目录封面与页码范围；点击 **Download Print-Shop Certificate (.pdf)** 可生成一页中立双语印前交接证书，记录源模板、名单与合并 PDF 的完整 SHA-256、嵌入字体清单及最小实绘字号。
+- 开启可打印封面，可附带英文、阿语或英阿双语目录和页码范围。简体中文界面选择与页面语言一致时，封面使用英文。下载印前证书可获得一页双语交接记录，包含源模板、名单与合并 PDF 的完整 SHA-256、嵌入字体清单和最小实绘字号。
 
 ### 导出前检查
 
@@ -264,7 +266,7 @@ npm run arabiform-cli -- --mode inspect-prepress \
 
 CLI 支持 `studio`、`tafqeet`、`preflight`、`inspect-prepress`、`fill`、`packet`、`statement-pack`、`diff-template`、`diff-batch`、`extract`、`verify` 和 `merge-ledgers`。退出码 `0` 表示正常完成，`2` 表示有待审告警或触发校验阻断，`1` 表示参数或文件读写错误。`fill --strict` 在有任一不合格行时写出零个文件。
 
-运行 `npm --silent run arabiform-cli -- --mode tafqeet --amount 299.50 --currency SAR`，将一笔金额转成阿语大写。用 `--mode studio --starter-template receipt-voucher --out-dir ./arabiform-demo/mena-starter` 生成入门 PDF 和配套合成 CSV。`tafqeet` 遇到无效金额或币种时返回退出码 `2`。[生成与批量填充示例及其余模板 ID](docs/subsystems/cli-automation.md#tafqeet-and-mena-starter-walkthrough)
+运行 `npm --silent run arabiform-cli -- --mode tafqeet --amount 299.50 --currency SAR`，将一笔金额转成阿语大写。金额或币种无效时，退出码为 `2`。用 `--mode studio --starter-template attendance-sheet --out-dir ./arabiform-demo/attendance` 在本机生成考勤表 PDF 和配套合成 CSV。将模板 ID 改为 `leave-request` 即可生成请假表。[六款模板的生成与批量填充命令](docs/subsystems/cli-automation.md#tafqeet-and-mena-starter-walkthrough)
 
 用 `--mode merge-ledgers` 合并交接清单，重复传入 `--manifest <路径>` 2–12 次，并指定 `--out-dir <目录>`。`--require-single-template` 遇到模板哈希不一致时阻断导出，`--strict-collisions` 遇到跨批次记录碰撞时阻断导出。退出码 `0` 表示写齐四份文件，仍可能有告警。退出码 `2` 表示暂停导出，零个总账文件写出。 [离线命令与退出码](docs/subsystems/cli-automation.md#ledger-consolidation-walkthrough)
 
@@ -297,15 +299,18 @@ npm run verify:release
 npm run test:e2e
 ```
 
-本地开发用 `npm run dev`，生产构建用 `npm run preview` 预览。生成样本检查会逐字节核对仓库中的合成 PDF、CSV 和 Excel 样本。A5 验收要求至少通过 78,600 个可复现的种子用例，零丢弃、零崩溃。PyMuPDF 以 4 倍渲染检查像素，覆盖四款新入门模板。Windows 上将项目、依赖、临时目录和缓存放在 `D:`。正式批量打印前，用自己的数据、PDF 阅读器和打印机试打一份。[样本说明](fixtures/README.md)
+本地开发用 `npm run dev`，生产构建用 `npm run preview` 预览。生成样本检查会逐字节核对仓库中的合成 PDF、CSV 和 Excel 样本。A7 验收要求至少通过 81,200 个可复现的固定种子用例，零丢弃、零崩溃。PyMuPDF 以 4 倍渲染检查六款中东和北非入门模板。Windows 上将项目、依赖、临时目录和缓存放在 `D:`。正式批量打印前，用自己的数据、PDF 阅读器和打印机试打一份。[样本说明](fixtures/README.md)
 
 ## 静态部署
 
-`npm run build` 将十条静态路由、站点地图、`robots.txt`、本地资源及许可文件写入 `dist/`。每条路由都有自己的 canonical。表单填充与混排印前两组页面各有英阿互相指向的 `hreflang`，`x-default` 指向各自的英文页。三条新页面相对于挂载路径的地址如下。
+`npm run build` 将十一条静态路由、站点地图、`robots.txt`、本地资源及许可文件写入 `dist/`。每条路由都有自己的 canonical。表单填充与混排印前两组页面各有英阿互相指向的 `hreflang`，`x-default` 指向各自的英文页。以下是阿语功能页面相对于挂载路径的地址。
 
 - 阿语金额大写 `ar/tafqeet-numbers-to-arabic-words/`
 - 阿语收付款凭证 `ar/arabic-receipt-voucher-pdf/`
 - 阿语税务发票和报价单 `ar/arabic-tax-invoice-quote-pdf/`
+- 阿语员工考勤和请假 `ar/arabic-hr-attendance-leave-pdf/`
+
+考勤和请假指南直接呈现静态 HTML，打开时无需加载 JavaScript。样本在阿语工作台中打开。简体中文从工作台页眉选择。
 
 `SITE_URL` 填公开的 HTTPS 源，只包含协议和主机。`VITE_BASE` 填 `dist/` 的 URL 挂载路径，默认是 `/`。分别在 `/`、`/arabiform/` 和 `/tools/arabiform/` 构建并运行严格发布检查，每次构建和检查使用同一组配置。三种挂载下，各路由的入口 JavaScript 必须小于 248,000 原始字节和 78,000 gzip 字节。PDF、HarfBuzz 和 QR 相关 JavaScript 在操作需要时从本地加载。[静态路由与发布校验](docs/subsystems/commercial-and-seo.md#static-routes-and-metadata)
 
