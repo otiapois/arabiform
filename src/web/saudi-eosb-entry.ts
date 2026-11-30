@@ -46,7 +46,9 @@ export function connectEstimator(form: HTMLFormElement) {
         amount.textContent = estimate.formattedAmount + ' SAR';
         words.textContent = estimate.tafqeet;
         const years = estimate.completedYears;
-        const share = estimate.reason === 'termination' || years >= 10 ? 'كاملة' : years < 2 ? 'لا تستحق' : years < 5 ? 'الثلث' : 'الثلثان';
+        const upToFiveYears = years < 5 || (years === 5 && estimate.partialDays === 0);
+        const share = estimate.reason === 'termination' || years >= 10 ? 'كاملة'
+          : years < 2 ? 'لا تستحق' : upToFiveYears ? 'الثلث' : 'الثلثان';
         breakdown.replaceChildren(...([
           ['الأجر الشهري', estimate.monthlyWageAmount + ' SAR'],
           ['السنوات الخمس الأولى', Math.min(years, 5) + ' × ½'],
