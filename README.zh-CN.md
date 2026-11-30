@@ -4,14 +4,16 @@
 
 **ArabiForm** 是一款阿拉伯语及多语言 PDF 表单批处理工作台，也可通过离线命令行使用。你可以在本机创建可复用的 AcroForm 模板、用 CSV 或 Excel（`.xlsx`）批量填写 PDF、把多份表单合并成每人一份可打印文档、对比批次并重印有变化的文件、提取 PDF 中已保存的数据、核对交接清单中的 PDF 字节或二维码记录，以及合并多批交接清单。浏览器和命令行都在本机处理文件。
 
-本手册对应本地 v3.6.0 源码。[打开 GitHub Pages 托管演示](https://otiapois.github.io/arabiform/)
+本手册对应本地 v3.7.0 源码。[打开 GitHub Pages 托管演示](https://otiapois.github.io/arabiform/)
 
-v3.6.0 发布后可使用下列页面链接。
+包含 v3.6.0 的构建提供下列页面。
 
 | | English | العربية |
 | --- | --- | --- |
 | 批量填充 PDF | [Arabic PDF Form Filler](https://otiapois.github.io/arabiform/arabic-pdf-form-filler/) | [تعبئة نماذج PDF بالعربية](https://otiapois.github.io/arabiform/ar/pdf-mail-merge/) |
 | 混排与印前检查 | [Arabic PDF BiDi Preflight](https://otiapois.github.io/arabiform/arabic-pdf-bidi-preflight/) | [فحص النص العربي والطباعة](https://otiapois.github.io/arabiform/ar/arabic-pdf-bidi-preflight/) |
+
+三条 [v3.7.0 阿语页面路径](#静态部署) 相对于站点的挂载路径。本地 v3.7.0 构建可打开这些页面，GitHub Pages 上的演示需等 A5 版本实际部署。
 
 Free 提供本地工作台。商业配置将一次性批处理包（One-Time Batch Pack）放在付费选项首位，另设可选 Pro 和定制英阿双语 PDF 模板服务。默认未配置付款和联系方式。[商业配置说明](docs/subsystems/commercial-and-seo.md#commercial-configuration)
 
@@ -33,6 +35,7 @@ Free 提供本地工作台。商业配置将一次性批处理包（One-Time Bat
 
 - [首次填表](#首次填表)
 - [创建入门模板（Create template）](#创建入门模板create-template)
+- [阿语金额大写与中东和北非入门模板](#阿语金额大写与中东和北非入门模板)
 - [可视化设计字段（Design fields）](#可视化设计字段design-fields)
 - [批量填充 PDF（Fill PDFs）](#批量填充-pdffill-pdfs)
   - [归档路径与文件名](#归档路径与文件名)
@@ -66,6 +69,19 @@ Free 提供本地工作台。商业配置将一次性批处理包（One-Time Bat
    - **A6 Visitor Badge**（A6 横版访客证）
 2. 自定义机构名称、副标题、配色以及英文/阿语/双语抬头，并在实时预览中检查效果。
 3. 点击 **Download AcroForm Template (.pdf)** 保存可复用交互式 PDF，点击 **Download Starter CSV** 下载表头完全匹配的虚构示例名单；点击 **Use in Fill PDFs Now** 可直接带着当前名单进入填表工作台。
+
+## 阿语金额大写与中东和北非入门模板
+
+在 **Fill PDFs** 中打开 **MENA starter templates**，选择收付款凭证、税务发票、报价单或工作经历与薪资证明。每项都会打开一份 A4 英阿双语可填写 PDF 和配套合成 CSV，可直接预览并批量填写。使用工作经历与薪资证明时，请将员工编号和居留证号码设为文本，保留前导零。
+
+在阿语金额大写页面 `ar/tafqeet-numbers-to-arabic-words/`，可在本机将单笔金额写成阿语文字。收付款凭证和发票入口会在阿语工作台打开对应的合成样本。批量填充时，程序根据每行 `Amount`（金额）与 `Currency`（币种）生成阿语金额大写，写入 PDF 的 `Tafqeet` 或 `{{Tafqeet}}` 文本字段。金额或币种不符合要求的行会在预检中标出。
+
+| 最大小数位数 | 币种 |
+| --- | --- |
+| 2 位 | `SAR`、`AED`、`EGP`、`QAR`、`USD` |
+| 3 位 | `KWD`、`BHD`、`OMR` |
+
+发票模板中的 15% 增值税只用于合成示例。该模板用于 PDF 排版，未做数字签名，未获 ZATCA 认证，也不执行 ZATCA 第二阶段电子发票的签名或报送。[命令行示例](docs/subsystems/cli-automation.md#tafqeet-and-mena-starter-walkthrough) · [批量填充所用字段](docs/subsystems/roster-mapper.md#tafqeet-amount-in-words)
 
 ---
 
@@ -246,7 +262,9 @@ npm run arabiform-cli -- --mode inspect-prepress \
   --out-dir ./arabiform-demo/prepress-inspection
 ```
 
-CLI 支持 `studio`、`preflight`、`inspect-prepress`、`fill`、`packet`、`statement-pack`、`diff-template`、`diff-batch`、`extract`、`verify` 和 `merge-ledgers`。退出码 `0` 表示正常完成，`2` 表示有待审告警或触发校验阻断，`1` 表示参数或文件读写错误。`fill --strict` 在有任一不合格行时写出零个文件。
+CLI 支持 `studio`、`tafqeet`、`preflight`、`inspect-prepress`、`fill`、`packet`、`statement-pack`、`diff-template`、`diff-batch`、`extract`、`verify` 和 `merge-ledgers`。退出码 `0` 表示正常完成，`2` 表示有待审告警或触发校验阻断，`1` 表示参数或文件读写错误。`fill --strict` 在有任一不合格行时写出零个文件。
+
+运行 `npm --silent run arabiform-cli -- --mode tafqeet --amount 299.50 --currency SAR`，将一笔金额转成阿语大写。用 `--mode studio --starter-template receipt-voucher --out-dir ./arabiform-demo/mena-starter` 生成入门 PDF 和配套合成 CSV。`tafqeet` 遇到无效金额或币种时返回退出码 `2`。[生成与批量填充示例及其余模板 ID](docs/subsystems/cli-automation.md#tafqeet-and-mena-starter-walkthrough)
 
 用 `--mode merge-ledgers` 合并交接清单，重复传入 `--manifest <路径>` 2–12 次，并指定 `--out-dir <目录>`。`--require-single-template` 遇到模板哈希不一致时阻断导出，`--strict-collisions` 遇到跨批次记录碰撞时阻断导出。退出码 `0` 表示写齐四份文件，仍可能有告警。退出码 `2` 表示暂停导出，零个总账文件写出。 [离线命令与退出码](docs/subsystems/cli-automation.md#ledger-consolidation-walkthrough)
 
@@ -279,11 +297,17 @@ npm run verify:release
 npm run test:e2e
 ```
 
-本地开发用 `npm run dev`，生产构建用 `npm run preview` 预览。生成样本检查会逐字节核对仓库中的合成 PDF、CSV 和 Excel 样本。A2 验收要求至少通过 75,000 个可复现的种子用例，零丢弃、零崩溃。PyMuPDF 将样本输出放大到 4 倍核对像素。Windows 上将项目、依赖、临时目录和缓存放在 `D:`。正式批量打印前，用自己的数据、PDF 阅读器和打印机试打一份。 [样本说明](fixtures/README.md)
+本地开发用 `npm run dev`，生产构建用 `npm run preview` 预览。生成样本检查会逐字节核对仓库中的合成 PDF、CSV 和 Excel 样本。A5 验收要求至少通过 78,600 个可复现的种子用例，零丢弃、零崩溃。PyMuPDF 以 4 倍渲染检查像素，覆盖四款新入门模板。Windows 上将项目、依赖、临时目录和缓存放在 `D:`。正式批量打印前，用自己的数据、PDF 阅读器和打印机试打一份。[样本说明](fixtures/README.md)
 
 ## 静态部署
 
-`npm run build` 将七条静态路由、站点地图、`robots.txt`、本地资源及许可文件写入 `dist/`。每条路由都有自己的 canonical。表单填充与混排印前两组页面各有英阿互相指向的 `hreflang`，`x-default` 指向各自的英文页。`SITE_URL` 填公开的 HTTPS 源，只包含协议和主机。`VITE_BASE` 填 `dist/` 的 URL 挂载路径，默认是 `/`。严格发布检查使用同一组值。每种挂载路径下，各路由的入口 JavaScript 必须小于 248,000 原始字节和 78,000 gzip 字节。PDF、HarfBuzz 和 QR 相关 JavaScript 在操作需要时从本地加载。[七条路由与发布校验](docs/subsystems/commercial-and-seo.md#static-routes-and-metadata)
+`npm run build` 将十条静态路由、站点地图、`robots.txt`、本地资源及许可文件写入 `dist/`。每条路由都有自己的 canonical。表单填充与混排印前两组页面各有英阿互相指向的 `hreflang`，`x-default` 指向各自的英文页。三条新页面相对于挂载路径的地址如下。
+
+- 阿语金额大写 `ar/tafqeet-numbers-to-arabic-words/`
+- 阿语收付款凭证 `ar/arabic-receipt-voucher-pdf/`
+- 阿语税务发票和报价单 `ar/arabic-tax-invoice-quote-pdf/`
+
+`SITE_URL` 填公开的 HTTPS 源，只包含协议和主机。`VITE_BASE` 填 `dist/` 的 URL 挂载路径，默认是 `/`。分别在 `/`、`/arabiform/` 和 `/tools/arabiform/` 构建并运行严格发布检查，每次构建和检查使用同一组配置。三种挂载下，各路由的入口 JavaScript 必须小于 248,000 原始字节和 78,000 gzip 字节。PDF、HarfBuzz 和 QR 相关 JavaScript 在操作需要时从本地加载。[静态路由与发布校验](docs/subsystems/commercial-and-seo.md#static-routes-and-metadata)
 
 | 公开地址 | `SITE_URL` | `VITE_BASE` |
 | --- | --- | --- |

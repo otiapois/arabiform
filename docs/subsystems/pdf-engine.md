@@ -181,6 +181,19 @@ The Arabic font path uses local HarfBuzz shaping for the tashkeel check. It comp
 | `clinic-consent-bilingual` | A4 portrait | `PatientName`, `NationalID`, `ClinicBranch` (dropdown), `ConsentCheck` (checkbox), `ContactPreference` (radio) |
 | `visitor-badge-a6` | A6 landscape | `VisitorName`, `Organization`, `BadgeID`, `AccessZone` (dropdown) |
 
+## MENA Starter Templates
+
+`src/core/templates/mena-starters.ts` builds bilingual A4 AcroForms with the bundled Noto fonts and matching synthetic CSVs. The editable templates go through the same local intake, mapping, glyph-fit preflight and export paths as uploaded PDFs. Use the 4× PyMuPDF checks to verify actual PDF fill and appearance bounds for all four starters. [Browser gallery](web-preview-seo.md#mena-starter-gallery-and-arabic-landing-pages) · [CLI generation and fill](cli-automation.md#tafqeet-and-mena-starter-walkthrough)
+
+| Template ID | Document | Sample fields |
+| --- | --- | --- |
+| `receipt-voucher` | Cash receipt and payment voucher | Derive `Tafqeet` from the row’s `Amount` and `Currency`. |
+| `tax-invoice` | Tax invoice | Use the synthetic invoice’s `Subtotal` and `Currency` to derive `VatAmount`, the tax-inclusive `Amount`, and its `Tafqeet`. |
+| `quotation` | Price quotation | Derive `Tafqeet` from the row’s `Amount` and `Currency`. |
+| `hr-certificate` | HR experience and salary certificate | Preserve the leading zeros of employee IDs and Iqama numbers as text. |
+
+The synthetic invoice uses a fixed 15% VAT example, rounded half up to the currency’s smallest unit. Its PDF is a formatting template with no digital signature or ZATCA certification. It does not sign or submit Phase 2 e-invoices. [Exact decimal handling](roster-mapper.md#tafqeet-amount-in-words)
+
 ## Multi-Template Packet Assembly
 
 - `src/core/packet/assembler.ts` accepts two to four ordered, named AcroForm PDFs with one shared CSV or XLSX roster. Each template goes through the fill intake guards. A blocked template blocks the batch with its position, source filename, and intake reason.
