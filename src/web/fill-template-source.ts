@@ -1,6 +1,7 @@
 import type { FlatPdfMetadata } from '../core/designer/source';
 import type { TemplateMetadata, getWidgetOverlays } from '../core/pdf';
 import type { inspectImpositionCompatibility } from '../core/pdf/imposition';
+import type { MenaStarterId } from '../core/templates/mena-starter-ids';
 import type { MappingPreset } from './presets';
 import { errorCode } from './resources';
 
@@ -11,6 +12,7 @@ export type FillTemplate = {
   overlays: ReturnType<typeof getWidgetOverlays>;
   impositionCompatibility: Awaited<ReturnType<typeof inspectImpositionCompatibility>>;
   synthetic?: boolean;
+  starter?: MenaStarterId;
 };
 export type MigratedTemplate = { preset: MappingPreset; synthetic?: boolean };
 export type FlatSource = { name: string; bytes: Uint8Array; info: FlatPdfMetadata };

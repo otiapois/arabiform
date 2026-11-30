@@ -11,3 +11,5 @@ export { HrLandingShell, hrLanding } from './pages/HrLandingShell';
 export { TafqeetLandingShell } from './pages/TafqeetLandingShell';
 export { SaudiEosbLandingShell, eosbLanding } from './pages/SaudiEosbLandingShell';
 export { HijriDateLandingShell, hijriLanding } from './pages/HijriDateLandingShell';
+export { NitaqatLandingShell, nitaqatLanding } from './pages/NitaqatLandingShell';
+export { ProcurementPayslipLandingShell, procurementPayrollLanding } from './pages/ProcurementPayslipLandingShell';

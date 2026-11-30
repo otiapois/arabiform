@@ -37,6 +37,7 @@ const problems: Record<string, readonly [string, string]> = {
   'tafqeet-invalid-currency': ['Use a supported currency: SAR, AED, EGP, KWD, QAR, BHD, OMR, or USD.', 'اختر رمز عملة مدعومًا من SAR أو AED أو EGP أو KWD أو QAR أو BHD أو OMR أو USD.'],
   'tafqeet-too-many-decimals': ['Use up to two or three decimal places, depending on the currency.', 'استخدم منزلتين أو ثلاث منازل عشرية بحسب العملة.'],
   'tafqeet-out-of-range': ['Use an amount whose whole-number part is at most 999999999999.', 'أدخل مبلغًا لا يتجاوز جزؤه الصحيح 999999999999.'],
+  'payroll-invalid-amount': ['Check salary, allowances, and deductions. Net pay must be nonnegative.', 'راجع الراتب والبدلات والاستقطاعات. يجب ألا يكون الصافي سالبًا.'],
   'hijri-invalid-gregorian-date': [
     'Enter a valid GregorianDate in YYYY-MM-DD format from 1900 through 2100.',
     'أدخل تاريخًا ميلاديًا صالحًا في عمود GregorianDate بالصيغة YYYY-MM-DD بين 1900 و2100.',
@@ -66,6 +67,7 @@ export function diagnosticProblem(code: string, { arabic }: Pick<Language, 'arab
 
 export function diagnosticText(issue: Diagnostic, minSize: number, language: Language) {
   const copy = language.arabic ? ar : en;
+  if (language.zh && issue.code === 'payroll-invalid-amount') return '核对工资、津贴和扣款。实发工资不能为负数。';
   if (issue.requiredFontSizePt !== undefined) {
     return fillLabel(copy.needsSize, { size: issue.requiredFontSizePt, min: minSize });
   }

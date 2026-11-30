@@ -10,6 +10,8 @@ export const starterCopy = {
   'leave-request': { en: 'Leave request form', ar: 'نموذج طلب إجازة' },
   'eosb-settlement': { en: 'Final Settlement Voucher', ar: 'مخالصة نهاية خدمة' },
   'delivery-note': { en: 'Warehouse Delivery Note', ar: 'سند تسليم مخازن' },
+  'purchase-order': { en: 'Purchase Order', ar: 'أمر شراء' },
+  'salary-payslip': { en: 'Salary Payslip', ar: 'كشف راتب' },
 } satisfies Record<MenaStarterId, { en: string; ar: string }>;
 
 const starterMeta: Record<MenaStarterId, {
@@ -109,6 +111,26 @@ const starterMeta: Record<MenaStarterId, {
     chips: [{ label: '{{HijriDate}}', ltr: true }, { label: '00123', ltr: true }],
     iconPath: 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-.1M17 19a2 2 0 1 0 0-.1',
     previewKind: 'delivery',
+  },
+  'purchase-order': {
+    code: 'PO-00123',
+    titleAr: starterCopy['purchase-order'].ar,
+    titleEn: starterCopy['purchase-order'].en,
+    descEn: 'Bilingual purchase order with supplier, items, quantities and Arabic amount-in-words.',
+    descAr: 'أمر شراء ثنائي اللغة ببيانات المورد والبنود والكميات وتفقيط الإجمالي.',
+    descZh: '双语采购订单，包含供应商、采购项、数量和阿拉伯语大写金额。',
+    chips: [{ label: '{{Tafqeet}}', ltr: true }],
+    iconPath: 'M5 4h14v16H5zM8 8h8M8 12h5M8 16h8',
+  },
+  'salary-payslip': {
+    code: 'PS-00123',
+    titleAr: starterCopy['salary-payslip'].ar,
+    titleEn: starterCopy['salary-payslip'].en,
+    descEn: 'Bilingual payslip with earnings, deductions, net pay and a calculated Hijri date.',
+    descAr: 'كشف راتب ثنائي اللغة يشمل البدلات والاستقطاعات والصافي والتاريخ الهجري الحسابي.',
+    descZh: '双语工资单，含收入、扣款、实发额和换算后的伊斯兰教历日期。',
+    chips: [{ label: '{{Tafqeet}}', ltr: true }, { label: '{{HijriDate}}', ltr: true }],
+    iconPath: 'M5 4h14v16H5zM8 8h8M8 12h5M8 16h8',
   },
 };
 

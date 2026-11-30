@@ -7,7 +7,7 @@ import { inspectFillTemplate, type FillTemplate } from './fill-template-source';
 import type { restorePresetSettings } from './presets';
 import type { RosterSource } from './roster-source';
 import type { LookupAttachment } from './lookup-source';
-import { deliveryDateId, eosbEstimateId, isMenaStarter, menaStarterHash, type CalculatorStarterId } from './mena-routes';
+import { deliveryDateId, eosbEstimateId, isMenaStarter, menaStarterHash, nitaqatEstimateId, type CalculatorStarterId } from './mena-routes';
 
 // The sample-* chunks contain individual fixture bytes; this module only selects one of them.
 const samples = {
@@ -63,6 +63,19 @@ export async function loadSampleWorkflow(workflow: FillSample, openedAt: Date, l
     const { loadPayrollDemo } = await import('./payroll-demo');
     return loadPayrollDemo(openedAt, locale);
   }
+  if (workflow === nitaqatEstimateId) {
+    const csv = takeCalculatorCsv(workflow);
+    const [{ generateNitaqatSummaryTemplate }, fonts] = await Promise.all([
+      import('../core/templates/saudi-nitaqat-summary'), loadFonts(),
+    ]);
+    const { pdfBytes, filename } = await generateNitaqatSummaryTemplate(fonts);
+    const [template, roster] = await Promise.all([
+      inspectFillTemplate(filename, pdfBytes),
+      loadRosterSource(new File([csv], nitaqatEstimateId + '.csv', { type: 'text/csv' }), openedAt),
+    ]);
+    if (roster.sheet?.rows.length !== 1) throw new Error('calculator-handoff-unavailable');
+    return { template, roster };
+  }
   const prefilled = workflow === eosbEstimateId || workflow === deliveryDateId;
   const starter = workflow === eosbEstimateId ? 'eosb-settlement' : workflow === deliveryDateId ? 'delivery-note' : workflow;
   if (isMenaStarter(starter)) {
@@ -77,7 +90,7 @@ export async function loadSampleWorkflow(workflow: FillSample, openedAt: Date, l
     ]);
     if (prefilled && roster.sheet?.rows.length !== 1) throw new Error('calculator-handoff-unavailable');
     return {
-      template,
+      template: { ...template, starter },
       roster,
       notice: prefilled ? undefined
         : locale === 'ar' ? 'عينة اصطناعية بأسماء وأرقام خيالية.' : 'Synthetic sample with fictional names and numbers.',

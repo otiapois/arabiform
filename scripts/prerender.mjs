@@ -10,6 +10,7 @@ const project = fileURLToPath(new URL('../', import.meta.url))
 const { module: {
   BidiPreflightLandingShell, bidiPreflightLandings, MenaDocLandingShell, menaLandings, TafqeetLandingShell, HrLandingShell, hrLanding,
   SaudiEosbLandingShell, eosbLanding, HijriDateLandingShell, hijriLanding,
+  NitaqatLandingShell, nitaqatLanding, ProcurementPayslipLandingShell, procurementPayrollLanding,
   commercialConfig, CompetitorProofCard, ExportPanelContent, PricingComparisonSlot, QueuePanelContent, EmptyPreview, SourceGlossary, translator,
 } } =
   await runnerImport('/src/web/prerender-content.ts', { root: project })
@@ -94,6 +95,8 @@ const routes = [
       [hrLanding.path, 'نماذج الحضور والانصراف وطلب الإجازة PDF'],
       [eosbLanding.path, 'حاسبة مكافأة نهاية الخدمة في السعودية'],
       [hijriLanding.path, 'محول التاريخ بين الهجري والميلادي'],
+      [nitaqatLanding.path, 'حاسبة نطاقات ونسبة التوطين التقديرية'],
+      [procurementPayrollLanding.path, 'قوالب أمر شراء وكشف راتب PDF'],
     ],
   },
   ...Object.values(bidiPreflightLandings).map(landing => ({
@@ -109,9 +112,11 @@ const routes = [
       : createElement(MenaDocLandingShell, { kind, href: mountedPath })),
   })),
   { ...hrLanding, render: () => renderToStaticMarkup(createElement(HrLandingShell, { href: mountedPath })) },
+  { ...procurementPayrollLanding, render: () => renderToStaticMarkup(createElement(ProcurementPayslipLandingShell, { href: mountedPath })) },
   ...[
     [eosbLanding, SaudiEosbLandingShell, 'saudi-eosb.ts'],
     [hijriLanding, HijriDateLandingShell, 'hijri-converter.ts'],
+    [nitaqatLanding, NitaqatLandingShell, 'saudi-nitaqat.ts'],
   ].map(([landing, shell, engine]) => ({
     ...landing,
     script: 'src/web/calculator-entry.ts',

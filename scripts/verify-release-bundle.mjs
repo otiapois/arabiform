@@ -19,12 +19,19 @@ const tafqeetRoute = '/ar/tafqeet-numbers-to-arabic-words'
 const invoiceRoute = '/ar/arabic-tax-invoice-quote-pdf'
 const eosbRoute = '/ar/saudi-end-of-service-calculator-pdf'
 const hijriRoute = '/ar/hijri-gregorian-date-converter-pdf'
+const nitaqatRoute = '/ar/saudi-nitaqat-calculator'
+const procurementPayrollRoute = '/ar/arabic-purchase-order-payslip-pdf'
 const standaloneTools = new Map([
   [tafqeetRoute, ['src/web/tafqeet-entry.ts', 'src/core/tafqeet/engine.ts', 'data-tafqeet-engine', 'Tafqeet']],
   [eosbRoute, ['src/web/calculator-entry.ts', 'src/core/calculators/saudi-eosb.ts', 'data-calculator-engine', 'Saudi EOSB']],
   [hijriRoute, ['src/web/calculator-entry.ts', 'src/core/calculators/hijri-converter.ts', 'data-calculator-engine', 'Hijri date']],
+  [nitaqatRoute, ['src/web/calculator-entry.ts', 'src/core/calculators/saudi-nitaqat.ts', 'data-calculator-engine', 'Saudi Nitaqat']],
 ])
-const prefilledStarters = new Map([[eosbRoute, 'eosb-settlement-estimate'], [hijriRoute, 'delivery-note-date']])
+const prefilledStarters = new Map([
+  [eosbRoute, 'eosb-settlement-estimate'],
+  [hijriRoute, 'delivery-note-date'],
+  [nitaqatRoute, 'saudi-nitaqat-summary'],
+])
 const menaDemos = new Map([
   [tafqeetRoute, ['receipt-voucher', 'tax-invoice']],
   ['/ar/arabic-receipt-voucher-pdf', ['receipt-voucher']],
@@ -32,8 +39,9 @@ const menaDemos = new Map([
   ['/ar/arabic-hr-attendance-leave-pdf', ['attendance-sheet', 'leave-request']],
   [eosbRoute, ['eosb-settlement']],
   [hijriRoute, ['delivery-note']],
+  [procurementPayrollRoute, ['purchase-order', 'salary-payslip']],
 ])
-const landingRoutes = new Set([...landingDemos.keys(), ...menaDemos.keys()])
+const landingRoutes = new Set([...landingDemos.keys(), ...menaDemos.keys(), ...standaloneTools.keys()])
 const languagePairs = [
   { en: '/arabic-pdf-form-filler', ar: arabicRoute },
   { en: '/arabic-pdf-bidi-preflight', ar: '/ar/arabic-pdf-bidi-preflight' },
@@ -97,6 +105,10 @@ function checkRoute(html, route, site, titles, descriptions) {
     requireCheck(html.includes('لا يدعم إصدار الفواتير الإلكترونية') && html.includes('ZATCA'),
       route + ' must state the limits of the invoice template')
   }
+  if (route === nitaqatRoute) {
+    requireCheck(html.includes('تقدير مستقل') && html.includes('قوى') && html.includes('وزارة الموارد البشرية'),
+      route + ' must identify the estimate as independent and point to official verification')
+  }
 }
 
 function localAsset(asset, route, pattern) {
@@ -109,8 +121,11 @@ function entrySize(html, route, manifest, chunksByFile) {
   const scripts = tags(html, 'script').filter(tag => !['application/json', 'application/ld+json'].includes(tag.get('type')) || tag.has('src'))
   const links = tags(html, 'link')
   const preloads = links.filter(tag => tag.get('rel') === 'modulepreload' || (tag.get('rel') === 'preload' && tag.get('as') === 'script'))
-  const styles = links.filter(tag => tag.get('rel') === 'stylesheet')
+  const styles = links.filter(tag => tag.get('rel')?.toLowerCase().split(/\s+/).includes('stylesheet'))
   for (const tag of styles) readFileSync(join(dist, localAsset(tag.get('href'), route, /^assets\/[\w.-]+\.css$/)))
+  if (landingRoutes.has(route)) {
+    requireCheck(!tags(html, 'style').length, route + ' must use only the local stylesheet')
+  }
   const tool = standaloneTools.get(route)
   if (landingRoutes.has(route) && !tool) {
     requireCheck(!preloads.length, route + ' has script preloads without an entry')
@@ -128,7 +143,6 @@ function entrySize(html, route, manifest, chunksByFile) {
     requireCheck(!additionalForms.length && form?.get(marker) === base + engine.file,
       route + ' must point to its local ' + label + ' engine')
     readFileSync(join(dist, localAsset(form.get(marker), route, scriptPath)))
-    requireCheck(!tags(html, 'style').length, route + ' must use only the local stylesheet')
     if (prefilledStarters.has(route)) {
       requireCheck(form.get('data-estimate-url') === mountedPath(arabicRoute) + '#mena-starter=' + prefilledStarters.get(route),
         route + ' needs a local calculator handoff without data in the URL')
@@ -153,7 +167,7 @@ function entrySize(html, route, manifest, chunksByFile) {
     const chunk = chunksByFile.get(file)
     requireCheck(chunk, route + ' entry asset is missing from the Vite manifest: ' + file)
     const moduleName = file.slice('assets/'.length).replace(/-[\w-]{8}\.[^.]+$/, '')
-    requireCheck(!/^(?:pdf|harfbuzz|seal-harfbuzz|shaping|fonts|qr|zh-CN|HrLandingShell|batch-render-worker|batch\.worker|mena-hr-starters)(?:[.-]|$)/i.test(moduleName),
+    requireCheck(!/^(?:pdf|harfbuzz|seal-harfbuzz|shaping|fonts|qr|zh-CN|HrLandingShell|batch-render-worker|batch\.worker|mena-hr-starters|saudi-(?:eosb|nitaqat)-engine|hijri-date-engine|tafqeet-engine)(?:[.-]|$)/i.test(moduleName),
       route + ' eagerly loads a deferred workbench module: ' + file)
     for (const id of chunk.imports ?? []) {
       const imported = manifest[id]?.file
@@ -262,7 +276,7 @@ function verifyRelease() {
     .filter(path => /\.html$/i.test(path)).map(path => path.split(sep).join('/'))
   const expected = base === '/' ? pages : [...pages, '404.html']
   requireCheck(actual.length === expected.length && expected.every(path => actual.includes(path)),
-    'dist must contain exactly the thirteen ArabiForm HTML routes and the applicable fallback')
+    'dist must contain exactly the fifteen ArabiForm HTML routes and the applicable fallback')
   const policy = checkHeaders()
   if (base !== '/') {
     requireCheck(read('.nojekyll') === '', 'dist/.nojekyll must be present for Pages')
@@ -296,7 +310,7 @@ function verifyRelease() {
   requireCheck(/<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/.test(sitemap) &&
     sitemap.includes('</urlset>') && [...sitemap.matchAll(/<url>/g)].length === routes.length &&
     urls.length === routes.length && routes.every(route => urls.includes(site.origin + mountedPath(route))),
-  'sitemap.xml must list the thirteen canonical URLs')
+  'sitemap.xml must list the fifteen canonical URLs')
   const robots = read('robots.txt').replaceAll('\r\n', '\n')
   requireCheck(robots === `User-agent: *\nAllow: ${base}\nSitemap: ${site.origin}${base}sitemap.xml\n`,
     'robots.txt must allow the build mount and point to the canonical sitemap')
@@ -304,7 +318,7 @@ function verifyRelease() {
   for (const { route, raw, gzip } of sizes) {
     requireCheck(raw < 248_000 && gzip < 78_000, route + ' entry JS exceeds its budget: ' + raw + ' raw / ' + gzip + ' gzip bytes')
   }
-  console.log('Verified thirteen routes, sitemap, response headers, notices and CI for ' + site.origin + (strict ? ' (strict origin)' : ''))
+  console.log('Verified fifteen routes, sitemap, response headers, notices and CI for ' + site.origin + (strict ? ' (strict origin)' : ''))
   const entryFree = sizes.filter(({ gzip }) => gzip === 0).map(({ route }) => mountedPath(route))
   if (entryFree.length) console.log('Entry-free landing shells: ' + entryFree.join(', '))
   for (const { route, raw, gzip } of sizes) {
