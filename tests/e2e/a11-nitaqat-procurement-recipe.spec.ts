@@ -62,9 +62,22 @@ test('A11 both Arabic routes are two clicks from home, mount-local, and cold wit
     expect(new URL(canonical!).pathname).toBe(path);
     expect(sitemap).toContain('<loc>' + canonical + '</loc>');
     const schemas = await page.locator('script[type="application/ld+json"]').allTextContents();
-    expect(schemas.map(schema => JSON.parse(schema)['@type']).sort()).toEqual(['FAQPage', 'SoftwareApplication']);
+    const structured = schemas.map(schema => JSON.parse(schema));
+    expect(structured.map(schema => schema['@type']).sort()).toEqual(['FAQPage', 'SoftwareApplication']);
+    const faq = await page.locator('.a11-faq-list > div').evaluateAll(rows => rows.map(row => ({
+      '@type': 'Question',
+      name: row.querySelector('dt')!.textContent,
+      acceptedAnswer: { '@type': 'Answer', text: row.querySelector('dd')!.textContent },
+    })));
+    expect(structured.find(schema => schema['@type'] === 'FAQPage').mainEntity).toEqual(faq);
     expect(schemas.join('')).not.toMatch(/aggregateRating|ratingValue|reviewRating/);
-    await expect(page.locator('style, form[name]')).toHaveCount(0);
+    await expect(page.locator('style, [style], form[name]')).toHaveCount(0);
+    const description = (await page.locator('meta[name="description"]').getAttribute('content'))!;
+    expect(description.length).toBeLessThanOrEqual(155);
+    const keywords = path === nitaqat
+      ? ['حاسبة نطاقات', 'حساب نسبة التوطين في السعودية', 'تقدير مستقل', 'قوى', 'وزارة الموارد البشرية']
+      : ['نموذج أمر شراء PDF عربي', 'نموذج كشف راتب PDF عربي إنجليزي'];
+    for (const keyword of keywords) expect(description).toContain(keyword);
     const stylesheet = page.locator('link[rel~="stylesheet"]');
     expect(await stylesheet.count()).toBeGreaterThan(0);
     for (const link of await stylesheet.all()) {
@@ -77,13 +90,47 @@ test('A11 both Arabic routes are two clicks from home, mount-local, and cold wit
   }
 });
 
+test('A13 Nitaqat planning specimen matches the calculator in both scenarios', async ({ page }) => {
+  await page.goto(nitaqat);
+  const example = page.locator('section[aria-labelledby="nitaqat-example"]');
+  await expect(example.locator('bdi[dir="ltr"]').filter({ hasText: '5 ÷ 20 = 25.00%' })).toBeVisible();
+  await expect(example.locator('bdi[dir="ltr"]').filter({ hasText: '7 ÷ 22 ≈ 31.82%' })).toBeVisible();
+  await expect(example.locator('.bidi-check-card')).toHaveCount(4);
+
+  const saudi = page.locator('#nitaqat-saudi-count');
+  const submit = page.getByRole('button', { name: 'احسب نسبة التوطين' });
+  const result = page.locator('#nitaqat-result');
+  const percentage = page.locator('#nitaqat-percentage');
+  await saudi.fill('5');
+  await page.locator('#nitaqat-non-saudi-count').fill('15');
+  await submit.click();
+  await expect(percentage).toHaveText('25.00%');
+  await expect(result).toHaveAttribute('data-band', 'below-target');
+
+  await saudi.fill('6');
+  await page.locator('#nitaqat-weighted-saudi-count').fill('2');
+  await page.locator('#nitaqat-saudi-weight').fill('50');
+  await submit.click();
+  await expect(percentage).toHaveText('31.82%');
+  await expect(result).toHaveAttribute('data-band', 'meets-target');
+  const gauge = result.locator('.a11-gauge');
+  await expect(gauge).toHaveAttribute('aria-hidden', 'true');
+  expect(await gauge.evaluate(element => {
+    const style = getComputedStyle(element);
+    return [style.getPropertyValue('--ratio'), style.getPropertyValue('--target')];
+  })).toEqual(['31.82', '30']);
+  await noOverflow(page);
+});
+
 test('A11 Nitaqat fails closed at zero and transfers a weighted exact result to a genuine summary PDF once', async ({ page, traffic }) => {
   const scripts = scriptsRequested(page);
   await page.goto(nitaqat, { waitUntil: 'networkidle' });
   const submit = page.getByRole('button', { name: 'احسب نسبة التوطين' });
   const handoff = page.locator('#nitaqat-handoff');
+  const backup = page.locator('[data-starter-csv]');
   const saudi = page.locator('#nitaqat-saudi-count');
   expect(scripts).toEqual(['calculator.js']);
+  await expect(backup).toBeHidden();
   await saudi.fill('-1');
   await submit.click();
   await expect(saudi).toHaveAttribute('aria-invalid', 'true');
@@ -92,6 +139,7 @@ test('A11 Nitaqat fails closed at zero and transfers a weighted exact result to 
   await submit.click();
   await expect(page.locator('#nitaqat-status')).toContainText('مجموع الأوزان صفرًا');
   await expect(handoff).toBeHidden();
+  await expect(backup).toBeHidden();
   await expect(page.locator('#nitaqat-result')).toBeHidden();
   expect(scripts).toContain('saudi-nitaqat-engine.js');
   expect(scripts).not.toContainEqual(expect.stringMatching(/^(?:pdf|harfbuzz|qr|shaping|fonts)/i));
@@ -109,10 +157,17 @@ test('A11 Nitaqat fails closed at zero and transfers a weighted exact result to 
   await expect(page.locator('#nitaqat-band')).toHaveText('أقل من هدف التخطيط');
   await page.locator('#nitaqat-target').fill('30');
   await expect(handoff).toBeHidden();
+  await expect(backup).toBeHidden();
   await submit.click();
   await expect(page.locator('#nitaqat-band')).toHaveText('يحقق هدف التخطيط');
 
   const hash = '#mena-starter=saudi-nitaqat-summary';
+  await expect(backup).toBeVisible();
+  const [copy] = await Promise.all([page.waitForEvent('download'), backup.click()]);
+  expect(copy.suggestedFilename()).toBe('saudi-nitaqat-summary.csv');
+  expect(await readFile((await copy.path())!, 'utf8')).toContain('36.36%');
+  await expect(page).toHaveURL(nitaqat);
+  expect(await page.evaluate(key => sessionStorage.getItem(key), hash)).toBeNull();
   await handoff.click();
   await expect(page).toHaveURL(launch('saudi-nitaqat-summary'));
   await waitReady(page, 'saudi-nitaqat-summary', 'saudi-nitaqat-summary.csv', 1);
@@ -125,12 +180,19 @@ test('A11 Nitaqat fails closed at zero and transfers a weighted exact result to 
   })) expect(form!.getTextField(field).getText()).toBe(value);
   expect(form!.getTextField('PlanningBand').getText()).toContain('Meets planning target');
   await page.reload();
-  await expect(page.getByRole('alert')).toContainText('النتيجة غير متاحة');
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText('النتيجة غير متاحة');
+  await expect(alert.getByRole('link', { name: 'ارجع إلى الحاسبة' })).toHaveAttribute('href', nitaqat);
   await expect(page.getByText('saudi-nitaqat-summary.csv', { exact: true })).toHaveCount(0);
 });
 
 test('A11 opens both localized synthetic starters and exports exact AcroForm values', async ({ page }) => {
   await page.goto(procurement);
+  const orderSpecimen = await page.locator('[aria-labelledby="purchase-order-heading"] .a11-spec bdi[dir="ltr"]').allTextContents();
+  const payslip = page.locator('[aria-labelledby="salary-payslip-heading"] .a11-spec');
+  const payslipSpecimen = await payslip.locator('bdi[dir="ltr"]').allTextContents();
+  await expect(payslip.locator('bdi[dir="rtl"]')).toHaveText('١ رمضان ١٤٤٥ هـ');
+  expect(payslipSpecimen).toEqual(expect.arrayContaining(['{{Tafqeet}}', '{{HijriDate}}', '±1']));
   await page.locator(`a[href="${launch('purchase-order')}"]`).click();
   await waitReady(page, 'purchase-order', 'purchase-order-synthetic-sample.csv', 2);
   const orders = await pdfExports(page, ['PO-00123.pdf', 'PO-00007.pdf']);
@@ -139,6 +201,7 @@ test('A11 opens both localized synthetic starters and exports exact AcroForm val
     ['PO-00007', '23.015', 'KWD', 'Pens', '4'],
   ].entries()) {
     const form = orders[index]!;
+    expect(orderSpecimen).toEqual(expect.arrayContaining([id, `${amount} ${currency}`, '{{Tafqeet}}']));
     expect(form.getTextField('OrderNo').getText()).toBe(id);
     expect(form.getTextField('Amount').getText()).toBe(amount);
     expect(form.getTextField('Currency').getText()).toBe(currency);
@@ -156,6 +219,13 @@ test('A11 opens both localized synthetic starters and exports exact AcroForm val
     ['PS-00007', '00007', '900.000', 'OMR', '2024-04-10', '١ شوال ١٤٤٥ هـ'],
   ].entries()) {
     const form = payslips[index]!;
+    if (index === 0) {
+      expect(payslipSpecimen).toEqual(expect.arrayContaining([id, employee, `${amount} ${currency}`, date]));
+      for (const [field, value] of Object.entries({ Basic: '6000.00', Housing: '1500.00', Transport: '500.00', GOSI: '585.25', Deductions: '14.75' })) {
+        expect(form.getTextField(field).getText()).toBe(value);
+        expect(payslipSpecimen).toContain(value);
+      }
+    }
     expect(form.getTextField('PaySlipNo').getText()).toBe(id);
     expect(form.getTextField('EmployeeID').getText()).toBe(employee);
     expect(form.getTextField('Amount').getText()).toBe(amount);

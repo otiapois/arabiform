@@ -101,17 +101,17 @@ ArabiForm 还支持从零创建或在扁平/扫描 PDF 上手动绘制 AcroForm 
 
 在[沙特离职补偿估算页](https://otiapois.github.io/arabiform/ar/saudi-end-of-service-calculator-pdf/)输入最后一期月工资（沙特里亚尔）、公历入职和离职日期、离职原因。结果同时显示金额和阿语大写。工具按公历入职周年计整年，余下天数按当个服务年度的实际天数折算。点击「افتح المخالصة بالنتيجة」可打开已带入估算值的离职结算单（`eosb-settlement`）。补齐员工信息，核对记录和 PDF 预览后导出。
 
-本工具依据沙特《劳动法》第 84、85 条提供估算，正式应付金额请向沙特人力资源和社会发展部（HRSD）或通过 Qiwa 核实。员工主动辞职且工龄恰满五年时，A9 按基础补偿的三分之二估算。HRSD 公布的第 85 条规定工龄满两年且不超过五年时按三分之一计算，超过五年且未满十年才按三分之二计算。[HRSD 劳动关系，第 84、85 条](https://www.hrsd.gov.sa/en/%D8%B9%D9%84%D8%A7%D9%82%D8%A7%D8%AA-%D8%A7%D9%84%D8%B9%D9%85%D9%84)
+员工主动辞职时，本工具按沙特《劳动法》第 84、85 条估算。工龄满两年至满五年（含恰满五年）按基础补偿的三分之一计算，超过五年且未满十年按三分之二计算。正式应付金额请向沙特人力资源和社会发展部（HRSD）或通过 Qiwa 核实。[HRSD 劳动关系，第 84、85 条](https://www.hrsd.gov.sa/en/%D8%B9%D9%84%D8%A7%D9%82%D8%A7%D8%AA-%D8%A7%D9%84%D8%B9%D9%85%D9%84)
 
 在[伊斯兰历与公历换算页](https://otiapois.github.io/arabiform/ar/hijri-gregorian-date-converter-pdf/)选择换算方向，以 `YYYY-MM-DD` 输入日期。结果包含 ISO 公历日期、数字及阿语伊斯兰历日期，以及英阿双语星期。工具使用固定规则的表算伊斯兰历，支持公历 1900 至 2100 年。实际观月确定的日期可能相差一天。点击「افتح سند التسليم بالتاريخ المحوّل」打开带入换算日期的仓库交货单（`delivery-note`），PDF 的 `{{HijriDate}}` 字段由该行的 `GregorianDate` 列计算得出。其他交货信息可补到本地名单后载入，也可以打开独立的合成样本查看完整单据。[模板字段](docs/subsystems/pdf-engine.md#mena-starter-templates) · [批量日期字段要求](docs/subsystems/roster-mapper.md#hijri-date-in-batch-fill)
 
-这两个操作都在同一浏览器标签页打开工作台。工作台读取并移除暂存在该标签页会话存储中的单行数据。两个工具也都可以下载本地 CSV。
+算出有效结果后，可以下载单行 CSV 备份，或在同一标签页打开工作台。传递的数据 60 秒后过期，工作台读取后即删除。员工或交货信息可以用工作台的行内编辑器补齐。刷新后可使用已保存的 CSV，也可点击提示中的链接返回计算器。
 
 ## 沙特 Nitaqat 本地化用工比例估算
 
 打开[阿语 Nitaqat 估算页](https://otiapois.github.io/arabiform/ar/saudi-nitaqat-calculator/)，输入沙特籍和非沙特籍员工人数。做用工规划时，可以另外输入两类需折算的人数，分别给定 0% 至 100% 的权重，再设定目标比例。估算值为折算后的沙特籍人数除以折算后的总人数。页面显示两位小数，比较目标时使用未四舍五入的比例。折算总人数为零时停止计算。
 
-点击「افتح ملخص الموارد البشرية بصيغة PDF」，即可在阿语工作台预览并导出摘要。摘要行只在同一标签页传递并读取一次。ArabiForm 在本机独立计算此规划比例。企业的官方评估使用其经济活动和员工数据，请从沙特人力资源和社会发展部的服务页进入 Qiwa。[HRSD Nitaqat 服务](https://www.hrsd.gov.sa/en/ministry-services/services/%D8%AD%D8%A7%D8%B3%D8%A8%D8%A9-%D9%86%D8%B7%D8%A7%D9%82%D8%A7%D8%AA) · [离线命令与摘要文件](docs/subsystems/cli-automation.md#saudi-nitaqat-walkthrough)
+算出有效结果后，可下载单行 CSV 备份，也可点击「افتح ملخص الموارد البشرية بصيغة PDF」，在阿语工作台预览并导出摘要。摘要行在同一标签页传递，60 秒后过期，工作台只读取一次。ArabiForm 在本机独立计算此规划比例。企业的官方评估使用其经济活动和员工数据，请从沙特人力资源和社会发展部的服务页进入 Qiwa。[HRSD Nitaqat 服务](https://www.hrsd.gov.sa/en/ministry-services/services/%D8%AD%D8%A7%D8%B3%D8%A8%D8%A9-%D9%86%D8%B7%D8%A7%D9%82%D8%A7%D8%AA) · [离线命令与摘要文件](docs/subsystems/cli-automation.md#saudi-nitaqat-walkthrough)
 
 ---
 
@@ -352,7 +352,7 @@ npm run test:e2e
 
 考勤和请假指南直接呈现静态 HTML，打开时无需加载 JavaScript。样本在阿语工作台中打开。简体中文从工作台页眉选择。
 
-`SITE_URL` 填公开的 HTTPS 源，只包含协议和主机。`VITE_BASE` 填 `dist/` 的 URL 挂载路径，默认是 `/`。分别在 `/`、`/arabiform/` 和 `/tools/arabiform/` 构建并运行严格发布检查，每次构建和检查使用同一组配置。三种挂载下，各路由的入口 JavaScript 必须小于 248,000 原始字节和 78,000 gzip 字节。PDF、HarfBuzz 和 QR 相关 JavaScript 在操作需要时从本地加载。[静态路由与发布校验](docs/subsystems/commercial-and-seo.md#static-routes-and-metadata)
+`SITE_URL` 填公开的 HTTPS 源，只包含协议和主机。`VITE_BASE` 填 `dist/` 的 URL 挂载路径，默认是 `/`。分别在 `/`、`/arabiform/` 和 `/tools/arabiform/` 构建并运行严格发布检查，每次构建和检查使用同一组配置。v4.1.0 要求三种挂载下各路由的入口 JavaScript 不超过 237,000 原始字节和 74,000 gzip 字节。PDF、HarfBuzz 和 QR 相关 JavaScript 在操作需要时从本地加载。[静态路由与发布校验](docs/subsystems/commercial-and-seo.md#static-routes-and-metadata)
 
 | 公开地址 | `SITE_URL` | `VITE_BASE` |
 | --- | --- | --- |
@@ -371,4 +371,4 @@ npm.cmd run verify:release -- --strict-origin $env:SITE_URL
 
 运行 `npm run preview` 时保留相同的 `VITE_BASE`，按构建路径预览站点。子路径页面在 HTML 中声明内容安全策略。Cloudflare Pages 和本地预览还会应用 `_headers` 中的 HTTP 响应头。其他支持自定义响应头的主机也可配置等效规则。 [Cloudflare Pages 发布检查](docs/launch/cloudflare-pages-7day-launch.md)
 
-详细更新记录见 [CHANGELOG.md](CHANGELOG.md) 与 [v4.0.0 A11 任务书](docs/tasks/A11-arabiform-nitaqat-10templates-and-cli-recipes.md)，开源许可见 [LICENSE](LICENSE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+详细更新记录见 [CHANGELOG.md](CHANGELOG.md)，路由及模板范围见 [A11 任务书](docs/tasks/A11-arabiform-nitaqat-10templates-and-cli-recipes.md)，开源许可见 [LICENSE](LICENSE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
