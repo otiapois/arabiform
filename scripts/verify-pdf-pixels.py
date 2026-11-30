@@ -1472,6 +1472,81 @@ def check_m35_ledger(spec, directory):
                 "minimumRowBoundaryInsetAt4x": minimum_gap, "clippedInkPixels": 0}
 
 
+def check_commercial_pdf(spec, directory):
+    pdf = directory / spec["pdf"]
+    assert hashlib.sha256(pdf.read_bytes()).hexdigest() == spec["sha256"], spec["pdf"]
+    proof = {"id": spec["id"], "variant": spec["variant"], "sha256": spec["sha256"], "glyphs": 0,
+             "clippedPixels": 0, "missingGlyphs": 0, "imageStamps": 0, "templateLanguage": "zh" if spec["chinese"] else "en"}
+    with fitz.open(pdf) as document:
+        assert len(document) == len(spec["layout"]["pages"]) == 1, spec["pdf"]
+        page = document[0]
+        assert math.isclose(page.rect.width, 595.28, abs_tol=0.01) and math.isclose(page.rect.height, 841.89, abs_tol=0.01), spec["pdf"]
+        assert not list(page.widgets()), (spec["pdf"], "commercial output should be printable")
+        printable = fitz.Rect(12, 12, page.rect.width - 12, page.rect.height - 12)
+        actual = " ".join(page.get_text().split())
+        for text in spec["expectedText"]:
+            assert text in actual, (spec["pdf"], text, actual)
+        assert not re.search(r"[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff\ufb50-\ufdff\ufe70-\ufeff]", actual), spec["pdf"]
+        if not spec["chinese"]:
+            assert not re.search(r"[\u3400-\u9fff]", actual), spec["pdf"]
+        assert not any(placeholder in actual for placeholder in ("N/A", "____", "undefined", "—", "\u25a1", "\ufffd")), spec["pdf"]
+        if spec["variant"] == "minimal":
+            assert not re.search(r"(?<![\d.,])0\.00(?![\d.])", actual), spec["pdf"]
+            assert all(field not in actual for field in ("Tax ID", "统一社会信用代码", "Housing allowance", "住房津贴", "Tax rate", "税率")), spec["pdf"]
+        assert bool(page.search_for(spec["expectedText"][0])), spec["pdf"]
+        proof["subjectTopPt"] = min(box.y0 for box in page.search_for(spec["expectedText"][0]))
+
+        # Render the actual page and preserve a clear 12 pt edge at 4x.
+        pix = page.get_pixmap(matrix=SCALE, colorspace=fitz.csRGB, alpha=False)
+        stride, margin = pix.width * CHANNELS, 48
+        pixels = pix.samples
+        white_row = bytes([255]) * stride
+        assert pixels[:stride * margin] == pixels[-stride * margin:] == white_row * margin, spec["pdf"]
+        white_edge = bytes([255]) * (margin * CHANNELS)
+        for row in range(margin, pix.height - margin):
+            assert pixels[row * stride:row * stride + len(white_edge)] == white_edge, spec["pdf"]
+            assert pixels[(row + 1) * stride - len(white_edge):(row + 1) * stride] == white_edge, spec["pdf"]
+        assert pixels.count(255) < len(pixels), (spec["pdf"], "empty raster")
+        assert all(not re.search(rb"(?:^|\s)W\*?(?=\s|$)", document.xref_stream(xref)) for xref in page.get_contents()), spec["pdf"]
+
+        for span in page.get_texttrace():
+            for code, glyph, _, bbox in span["chars"]:
+                if code > 0 and chr(code).isspace():
+                    continue
+                assert code > 0 and code != 0xfffd and glyph > 0, (spec["pdf"], code, glyph)
+                assert printable.contains(fitz.Rect(bbox)), (spec["pdf"], "ink outside safe area", bbox)
+                proof["glyphs"] += 1
+        assert proof["glyphs"], spec["pdf"]
+        if spec["chinese"]:
+            programs = [document.extract_font(font[0])[-1] for font in page.get_fonts()]
+            assert any(hashlib.sha256(program).hexdigest() == spec["cjkFontSha256"] for program in programs), spec["pdf"]
+
+        images = page.get_image_info(xrefs=True)
+        assert len(images) == int("image" in spec), spec["pdf"]
+        stamp_boxes = [element["bounds"] for element in spec["layout"]["pages"][0]["elements"] if element["kind"] == "stamp"]
+        assert len(stamp_boxes) == int(spec["slot"] or "image" in spec), spec["pdf"]
+        if spec["slot"]:
+            assert any(any(char.isdigit() and char != "0" for char in (path.get("dashes") or "").split("]")[0])
+                       for path in page.get_drawings()), (spec["pdf"], "blank slot lacks a dashed frame")
+        if "image" in spec:
+            image = spec["image"]
+            box = fitz.Rect(images[0]["bbox"])
+            assert printable.contains(box), (spec["pdf"], "stamp crosses the edge")
+            assert images[0]["width"] == image["widthPx"] and images[0]["height"] == image["heightPx"], spec["pdf"]
+            assert math.isclose(box.width / box.height, image["widthPx"] / image["heightPx"], abs_tol=0.0001), spec["pdf"]
+            diameter = max(box.width, box.height) * 25.4 / 72
+            assert math.isclose(diameter, image["diameterMm"], abs_tol=0.001), (spec["pdf"], diameter)
+            assert any(document.xref_get_key(xref, "BM")[1] == "/Multiply"
+                       for xref in range(1, document.xref_length())), spec["pdf"]
+            mark = page.get_pixmap(matrix=SCALE, clip=box, colorspace=fitz.csRGB, alpha=False).samples
+            assert any(red > green + 35 and red > blue + 35
+                       for red, green, blue in zip(mark[0::3], mark[1::3], mark[2::3])), spec["pdf"]
+            proof["imageStamps"] = 1
+            proof["diameterMm"] = round(diameter, 4)
+        proof["pageSizePt"] = [page.rect.width, page.rect.height]
+    return proof
+
+
 def main():
     default_manifest = Path("test-results/pdf-pixels/manifest.json").resolve()
     arguments = argparse.ArgumentParser(description=__doc__)
@@ -1504,6 +1579,14 @@ def main():
     m24_proofs = [check_imposition(spec, path.parent) for spec in manifest.get("m24Proofs", [])]
     studio_proofs = [check_studio(spec, path.parent) for spec in manifest.get("studioProofs", [])]
     mena_starter_proofs = [check_mena_starter(spec, path.parent, results) for spec in mena_starters]
+    commercial_proofs = [check_commercial_pdf(spec, path.parent) for spec in manifest.get("commercialProofs", [])]
+    if commercial_proofs:
+        templates = {proof["id"] for proof in commercial_proofs}
+        assert len(templates) == 8 and len(commercial_proofs) == 32
+        for template in templates:
+            layouts = {proof["variant"]: proof for proof in commercial_proofs if proof["id"] == template}
+            assert set(layouts) == {"minimal", "full-hidden", "full-slot", "full-image"}, template
+            assert layouts["minimal"]["subjectTopPt"] < layouts["full-hidden"]["subjectTopPt"], (template, "empty fields did not compact")
     nitaqat = manifest.get("nitaqatSummaryProof")
     nitaqat_summary = check_mena_original_text(path.parent / nitaqat["before"], nitaqat["labels"]) if nitaqat else None
     m20 = check_m20_proof(manifest["m20Proof"], path.parent) if "m20Proof" in manifest else None
@@ -1523,6 +1606,7 @@ def main():
         "coveredMerged": covered, "watermarkProofs": watermarks, "qrProofs": qr_proofs, "impositionProofs": imposition_proofs,
         "studioProofs": studio_proofs,
         "menaStarterProofs": mena_starter_proofs,
+        **({"commercialProofs": commercial_proofs} if commercial_proofs else {}),
         **({"nitaqatSummaryVisibleLabelsAt4x": nitaqat_summary} if nitaqat_summary is not None else {}),
         "m24Proofs": m24_proofs,
         **({"m20Proof": m20} if m20 else {}),
@@ -1574,6 +1658,10 @@ def main():
         print(f"MENA starters: {len(mena_starter_proofs)} bilingual A4 forms, {sum(item['filledRows'] for item in mena_starter_proofs)} exact rows, "
               f"{sum(item['widgetsWithInk'] for item in mena_starter_proofs)} ink-bearing widgets, {grid_note}"
               "identical preview, editable and printed pages and 0 clipped or outside-change pixels at 4x.")
+    if commercial_proofs:
+        print(f"P2 commercial: {len(commercial_proofs)} A4 PDFs across 8 English and Chinese templates, "
+              f"{sum(proof['glyphs'] for proof in commercial_proofs)} checked glyphs and 8 user-image stamps, "
+              "exact text, compact optional fields, 0 clipping and 0 missing glyphs at 4x.")
     if m24_proofs:
         sheets = [sheet for proof in m24_proofs for sheet in proof["sheets"]]
         print(f"M24: {len(sheets)} imposed A4 sheets, {sum(len(sheet['records']) for sheet in sheets)} A6 records, "

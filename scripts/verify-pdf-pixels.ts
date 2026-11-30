@@ -30,6 +30,7 @@ import { generateStudioTemplate, STUDIO_TEMPLATE_IDS } from '../src/core/studio/
 import { generateMenaStarterTemplate, MENA_STARTER_IDS } from '../src/core/templates/mena-starters';
 import { generateNitaqatSummaryPdf, generateNitaqatSummaryTemplate } from '../src/core/templates/saudi-nitaqat-summary';
 import { calculateSaudiNitaqat, SAUDI_NITAQAT_DISCLAIMER } from '../src/core/calculators/saudi-nitaqat';
+import { buildCommercialPdf } from '../src/core/commercial/index';
 import { HIJRI_DATE_FIELD, hijriSourceRow } from '../src/core/calculators/hijri-fields';
 import { TAFQEET_FIELD, tafqeetSourceRow } from '../src/core/tafqeet/fields';
 import { preflightPacket, type PacketTemplate } from '../src/core/packet/assembler';
@@ -45,6 +46,7 @@ import type { PrintJobEstimate } from '../src/core/export/print-estimator';
 import { lookupWorkbook } from '../tests/core/m30-lookup-proof';
 import { proveStatementPack } from '../tests/core/m33-statement-proof';
 import { proveCustodyLedger } from '../tests/core/m35-ledger-proof';
+import { commercialSample, commercialStampBytes, p2CommercialTemplates } from '../tests/core/p2-commercial-proof';
 import { prepareHarfBuzzFont } from '../src/core/pdf/seal-harfbuzz';
 import { embeddedCustomProgram } from '../src/core/pdf/custom-font';
 import { cleanSafeBidiIssues } from '../src/core/prepress/bidi-preflight';
@@ -1728,5 +1730,48 @@ cases.push({ before: nitaqatSummaryBefore, after: nitaqatSummaryFilled.filename,
 const nitaqatSummaryProof = { before: nitaqatSummaryBefore, labels: ['Saudization Planning Summary', 'ملخص التخطيط للتوطين',
   SAUDI_NITAQAT_DISCLAIMER.en, SAUDI_NITAQAT_DISCLAIMER.ar] };
 
-await writeFile(resolve(root, 'manifest.json'), JSON.stringify({ cases, merged: { pdf: mergedName, rows: staged.map(({ filename }) => filename) }, mixedMerged, m4Merged, coveredMerged, choiceZip, watermarkProofs, qrProofs, impositionProofs, studioProofs, m20Proof, packetProof, m24Proofs, m27Summary, m28Proofs, m29Proof, m30Proof, m32Proof, m33Proof, m34Proof, m35Proof, menaStarterProofs, nitaqatSummaryProof, leadingZeros: { csv: ids, xlsx: ids }, m2Templates: m2TemplateResults, publicTemplates: templateResults }, null, 2));
+const cjkFont = await readFile(asset('public/fonts/NotoSansSC-Subset-Regular.ttf'));
+const cjkFontSha256 = createHash('sha256').update(cjkFont).digest('hex');
+const commercialProofs = [];
+for (const [index, id] of p2CommercialTemplates.entries()) {
+  const chinese = id.startsWith('zh-');
+  const financial = id !== 'zh-certificate';
+  const parts = id.endsWith('invoice') || id.endsWith('quotation');
+  const expectedSubject = parts ? chinese ? '精密零件' : 'Precision parts' : chinese ? '张三' : 'Alex Morgan';
+  const minimumAmount = chinese ? '人民币壹万肆仟肆佰陆拾肆元整' : 'Three thousand one hundred seventy-five US dollars and 20/100';
+  const fullAmount = parts
+    ? chinese ? '人民币壹万伍仟壹佰捌拾柒元贰角' : 'Three thousand three hundred thirty-three US dollars and 96/100'
+    : id.endsWith('payslip')
+      ? chinese ? '人民币壹万肆仟伍佰壹拾肆元贰角伍分' : 'Three thousand two hundred twenty-five US dollars and 45/100'
+      : minimumAmount;
+  const samples = ['minimal', 'full-hidden', 'full-slot', 'full-image'] as const;
+  for (const variant of samples) {
+    const full = variant !== 'minimal';
+    const input = commercialSample(id, full);
+    const diameterMm = index % 2 === 0 ? 45 : 32;
+    const stamp = variant === 'full-hidden' ? { mode: 'hidden' as const }
+      : variant === 'full-slot' ? { mode: 'blank-slot' as const }
+        : variant === 'full-image' ? { mode: 'image' as const, format: 'png' as const, bytes: commercialStampBytes(), diameterMm: diameterMm === 45 ? 99 : 1 }
+          : undefined;
+    const result = await buildCommercialPdf(id, { ...input, ...(stamp && { stamp }) }, { ...(chinese && { cjkFont }) });
+    const defaultSlot = ['en-receipt', 'zh-receipt', 'zh-certificate'].includes(id);
+    const slot = variant === 'full-slot' || (variant === 'minimal' && defaultSlot);
+    const expectedText = [
+      expectedSubject, ...(financial ? [full ? fullAmount : minimumAmount] : ['工程师']),
+      ...(full ? [chinese ? '华星贸易有限公司' : 'Northwind Parts', '00918432', '00123'] : []),
+      ...(slot ? [chinese ? '公司盖章处' : 'Authorized Stamp'] : []),
+    ];
+    if (variant === 'full-image') assert(result.warnings.some(({ code }) => code === 'low-resolution'), id);
+    const pdf = 'p2-' + id + '-' + variant + '.pdf';
+    await writeFile(resolve(root, pdf), result.bytes);
+    commercialProofs.push({
+      id, variant, pdf, chinese, financial, expectedText, slot, layout: result.layout,
+      sha256: createHash('sha256').update(result.bytes).digest('hex'),
+      ...(chinese && { cjkFontSha256 }),
+      ...(variant === 'full-image' && { image: { diameterMm, widthPx: 240, heightPx: 160 } }),
+    });
+  }
+}
+
+await writeFile(resolve(root, 'manifest.json'), JSON.stringify({ cases, merged: { pdf: mergedName, rows: staged.map(({ filename }) => filename) }, mixedMerged, m4Merged, coveredMerged, choiceZip, watermarkProofs, qrProofs, impositionProofs, studioProofs, m20Proof, packetProof, m24Proofs, m27Summary, m28Proofs, m29Proof, m30Proof, m32Proof, m33Proof, m34Proof, m35Proof, menaStarterProofs, nitaqatSummaryProof, commercialProofs, leadingZeros: { csv: ids, xlsx: ids }, m2Templates: m2TemplateResults, publicTemplates: templateResults }, null, 2));
 console.log(`pdf-lib: ${cases.length} fills verified, 4 protections rejected, CSV/XLSX IDs and ZIP verified (${root}).`);

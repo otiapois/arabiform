@@ -11,6 +11,9 @@ import { createCustodyManifest, hashCustodySources, sha256 } from '../../src/cor
 import { gregorianToHijri, hijriToGregorian } from '../../src/core/calculators/hijri-converter';
 import { calculateSaudiEosb } from '../../src/core/calculators/saudi-eosb';
 import { calculateSaudiNitaqat } from '../../src/core/calculators/saudi-nitaqat';
+import { numberToChineseRmb } from '../../src/core/commercial/chinese-rmb';
+import { numberToEnglishWords } from '../../src/core/commercial/english-words';
+import { planCommercialDocument } from '../../src/core/commercial/index';
 import { auditBidiRows, cleanSafeBidiIssues } from '../../src/core/prepress/bidi-preflight';
 import { safeZoneDeficits } from '../../src/core/prepress/geometry';
 import { createFontIntegrityVerifier } from '../../src/core/pdf/tashkeel-integrity';
@@ -41,6 +44,9 @@ import { BUILT_IN_SEAL_PRESETS, MAX_SEAL_PRESET_BYTES, parseSealPreset, SEAL_GEO
   serializeSealPreset, type SealGeometry, type SealPreset } from '../../src/core/pdf/seal-presets';
 import { applyNumeralPolicy } from '../../src/core/shaping/numerals';
 import { maskText } from '../../src/core/shaping/redaction';
+import { stampImagePlacement } from '../../src/core/stamp/embed-stamp';
+import { removeWhiteBackgroundRgba } from '../../src/web/stamp/remove-white-bg';
+import { commercialSample, p2CommercialTemplates } from './p2-commercial-proof';
 import { suggestBatchFontSize } from '../../src/core/pdf/batch-font-suggestion';
 import { CAPACITY_SAMPLE_LIMIT, inspectTemplateCapacities } from '../../src/core/pdf/capacity-inspector';
 import { createGeneratedZip, createSplitMergedZip } from '../../src/core/pdf/exports';
@@ -231,7 +237,159 @@ async function verify<T extends unknown[]>(property: IAsyncProperty<T>, numRuns:
 afterAll(() => {
   console.info(`fast-check seed ${seed}: ${acceptedCases} total accepted cases, ${discardedCases} discarded, ${failedProperties} failed properties.`);
   expect(discardedCases).toBe(0);
-  expect(acceptedCases).toBeGreaterThanOrEqual(89_000);
+  expect(acceptedCases).toBeGreaterThanOrEqual(91_000);
+});
+
+const englishDigits = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine',
+  'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+const englishTens = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+const largeEnglishUnits = { thousand: 1_000n, million: 1_000_000n, billion: 1_000_000_000n };
+const chineseDigits = '零壹贰叁肆伍陆柒捌玖';
+const chineseUnits = { 拾: 10n, 佰: 100n, 仟: 1000n, 万: 10_000n, 亿: 100_000_000n };
+const minorAsDecimal = (minor: bigint) => (minor / 100n).toString() + '.' + (minor % 100n).toString().padStart(2, '0');
+
+function readEnglishMajor(words: string) {
+  let total = 0n;
+  let group = 0n;
+  for (const word of words.toLowerCase().split(/[ -]/u)) {
+    const digit = englishDigits.indexOf(word);
+    const ten = englishTens.indexOf(word);
+    if (digit >= 0) group += BigInt(digit);
+    else if (ten >= 2) group += BigInt(ten * 10);
+    else if (word === 'hundred') group *= 100n;
+    else if (Object.hasOwn(largeEnglishUnits, word)) {
+      total += group * largeEnglishUnits[word as keyof typeof largeEnglishUnits];
+      group = 0n;
+    } else break;
+  }
+  return total + group;
+}
+
+function readChineseMinor(words: string) {
+  const [major, fraction] = words.slice('人民币'.length).split('元');
+  let group = 0n;
+  let total = 0n;
+  let digit = 0n;
+  for (const character of fraction === undefined ? '' : major!) {
+    const next = chineseDigits.indexOf(character);
+    if (next >= 0) digit = BigInt(next);
+    else {
+      const unit = chineseUnits[character as keyof typeof chineseUnits];
+      if (unit >= 10_000n) {
+        total += (group + digit) * unit;
+        group = 0n;
+      } else group += digit * unit;
+      digit = 0n;
+    }
+  }
+  const parts = fraction ?? major!;
+  const before = (unit: string) => {
+    const index = parts.indexOf(unit);
+    return index < 1 ? 0n : BigInt(chineseDigits.indexOf(parts[index - 1]!));
+  };
+  return (total + group + digit) * 100n + before('角') * 10n + before('分');
+}
+
+describe('seeded P2 exact commercial documents and user marks', () => {
+  const minorAmounts = fc.oneof(fc.bigInt({ min: 0n, max: 9_999n }), fc.bigInt({ min: 0n, max: 99_999_999_999_999n }));
+
+  it('reads 420 English currency values back to exact minor units', async () => {
+    await verify(fc.asyncProperty(minorAmounts, fc.constantFrom('USD', 'GBP', 'EUR', 'CAD', 'AUD', 'SAR', 'AED'), async (minor, currency) => {
+      const words = numberToEnglishWords(minorAsDecimal(minor), currency);
+      expect(readEnglishMajor(words)).toBe(minor / 100n);
+      expect(words).toMatch(new RegExp(' and ' + (minor % 100n).toString().padStart(2, '0') + '/100$'));
+      expect(() => numberToEnglishWords('-' + minorAsDecimal(minor), currency)).toThrow();
+    }), 420);
+  });
+
+  it('reads 460 RMB financial-uppercase values back without losing interior zero groups', async () => {
+    await verify(fc.asyncProperty(minorAmounts, fc.integer({ min: 0, max: 2 }), async (seeded, shape) => {
+      const minor = shape === 0 ? seeded : shape === 1 ? (seeded / 10_000n) * 10_000n + seeded % 10n : seeded / 100n * 100n;
+      const words = numberToChineseRmb(minorAsDecimal(minor));
+      expect(words).toMatch(/^人民币[零壹贰叁肆伍陆柒捌玖拾佰仟万亿元角分整]+$/u);
+      expect(words).not.toContain('零零');
+      expect(readChineseMinor(words)).toBe(minor);
+      expect(words.endsWith('分')).toBe(minor % 10n !== 0n);
+      if (minor % 100n === 0n) expect(words.endsWith('元整')).toBe(true);
+      expect(() => numberToChineseRmb(minorAsDecimal(minor) + '1')).toThrow();
+    }), 460);
+  });
+
+  it('validates 512 complete and compact input pairs across all eight commercial templates', async () => {
+    await verify(fc.asyncProperty(fc.integer({ min: 1, max: 9_999_999 }), fc.integer({ min: 1, max: 30 }),
+      fc.array(fc.constantFrom('A', 'K', '元', '贸'), { minLength: 1, maxLength: 6 }), async (cents, quantity, suffix) => {
+        for (const id of p2CommercialTemplates) {
+          const isChinese = id.startsWith('zh-');
+          const companyName = isChinese ? '华星' + suffix.join('').replace(/[AK]/gu, '商') : 'Northwind ' + suffix.join('').replace(/[元贸]/gu, 'B');
+          function input(full: boolean) {
+            const sample = commercialSample(id, full);
+            const amount = minorAsDecimal(BigInt(cents));
+            return {
+              ...sample, ...(full && { companyName }),
+              ...(sample.amount !== undefined && { amount }),
+              ...(sample.baseSalary !== undefined && { baseSalary: amount }),
+              ...(sample.lineItems && { lineItems: sample.lineItems.map(row => ({ ...row, unitPrice: amount, quantity: String(quantity) })) }),
+              // This generated net remains nonnegative even with the smallest seeded base salary.
+              ...(sample.allowances && full && { allowances: [{ ...sample.allowances[0]!, amount: '100.00' }] }),
+            };
+          }
+          const compactInput = input(false);
+          const compact = planCommercialDocument(id, compactInput);
+          const expanded = planCommercialDocument(id, input(true));
+          expect(compact).toEqual(planCommercialDocument(id, structuredClone(compactInput)));
+          const visible = JSON.stringify([compact.fields, compact.rows, compact.totals, compact.signatureFields]);
+          expect(visible).not.toMatch(/companyName|taxId|signerLeft|signerRight|allowance|deduction|taxRatePct/u);
+          expect(compact.companyName).toBeUndefined();
+          expect(expanded.companyName).toBe(companyName);
+          expect(expanded.filename).toMatch(/\.pdf$/u);
+          expect(Boolean(expanded.amountInWords)).toBe(id !== 'zh-certificate');
+          if (compact.amountInWords) {
+            const minor = BigInt(cents) * BigInt(compactInput.lineItems ? quantity : 1);
+            if (isChinese) expect(readChineseMinor(compact.amountInWords)).toBe(minor);
+            else {
+              expect(readEnglishMajor(compact.amountInWords)).toBe(minor / 100n);
+              expect(compact.amountInWords.endsWith(minorAsDecimal(minor).split('.')[1]! + '/100')).toBe(true);
+            }
+          }
+        }
+      }), 512);
+  });
+
+  it('checks 384 physical stamp diameters and locked ratios across raster sizes', async () => {
+    await verify(fc.asyncProperty(fc.integer({ min: 1, max: 2000 }), fc.integer({ min: 1, max: 2000 }),
+      fc.integer({ min: -120, max: 180 }), fc.constantFrom(1, 2, 2.5), async (width, height, requested, userUnit) => {
+        const placement = stampImagePlacement(width, height, { x: 297, y: 180, userUnit }, requested);
+        const mm = Math.max(32, Math.min(requested, 45));
+        const { bounds } = placement;
+        expect(Math.max(bounds.width, bounds.height) * userUnit / (72 / 25.4)).toBeCloseTo(mm, 4);
+        expect(bounds.width / bounds.height).toBeCloseTo(width / height, 8);
+        expect(bounds.x + bounds.width / 2).toBeCloseTo(297, 8);
+        expect(bounds.y + bounds.height / 2).toBeCloseTo(180, 8);
+        if (Math.max(width, height) < 300) expect(placement.warning?.code).toBe('low-resolution');
+        if (Math.min(width, height) >= 300) expect(placement.warning).toBeUndefined();
+      }), 384);
+  });
+
+  it('checks 320 pale paper tints and anti-aliased red edges without mutating source pixels', async () => {
+    await verify(fc.asyncProperty(fc.integer({ min: 212, max: 255 }), fc.integer({ min: 207, max: 250 }),
+      fc.integer({ min: 204, max: 245 }), fc.integer({ min: 100, max: 255 }), async (r, g, b, alpha) => {
+        const width = 20;
+        const rgba = new Uint8ClampedArray(width * width * 4);
+        for (let i = 0; i < rgba.length; i += 4) rgba.set([r, g, b, 255], i);
+        const edge = (width * 10 + 10) * 4;
+        const ink = edge + 4;
+        rgba.set([r, Math.floor(g * 0.8), Math.floor(b * 0.81), alpha], edge);
+        rgba.set([r, 20, 26, alpha], ink);
+        const original = rgba.slice();
+        const clean = removeWhiteBackgroundRgba(rgba, width, width);
+        expect(rgba).toEqual(original);
+        expect(clean[3]).toBe(0);
+        expect(clean[edge + 3]).toBeGreaterThan(0);
+        expect(clean[edge + 3]).toBeLessThan(clean[ink + 3]!);
+        expect(clean[edge]! - clean[edge + 1]!).toBeGreaterThan(original[edge]! - original[edge + 1]!);
+        expect(clean[ink + 3]).toBeLessThanOrEqual(alpha);
+      }), 320);
+  });
 });
 
 describe('seeded A11 Saudization estimation, offline recipes and payroll', () => {

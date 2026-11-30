@@ -60,6 +60,10 @@ Use the Arabic Tafqeet page (`ar/tafqeet-numbers-to-arabic-words/`) to write one
 
 The starter invoice uses 15% VAT for its synthetic example only. It provides PDF formatting, carries no digital signature or ZATCA certification, and does not perform ZATCA Phase 2 signing or submission. [CLI examples](docs/subsystems/cli-automation.md#tafqeet-and-mena-starter-walkthrough) · [Batch field requirements](docs/subsystems/roster-mapper.md#tafqeet-amount-in-words)
 
+## Commercial PDF engine
+
+The v4.2.0 core exposes eight English and Simplified Chinese commercial templates for use from code. It writes A4 PDFs with exact amount-in-words formatting, omits blank optional sections, and can package multiple results into a ZIP. A document can hide its stamp area, reserve an empty frame for a physical stamp, or place a supplied PNG or JPEG. See the typed interface, template inputs and font limits in the [commercial PDF contract](docs/subsystems/commercial-pdf.md).
+
 ## Saudi end-of-service and Hijri date calculators
 
 On the [Saudi end-of-service estimator](https://otiapois.github.io/arabiform/ar/saudi-end-of-service-calculator-pdf/), enter the last monthly wage in SAR, the Gregorian start and end dates, and the reason the employment ended. The estimate shows the amount and its Arabic Tafqeet. It counts completed Gregorian service anniversaries and prorates the remaining days over the actual length of that service year. Choose **افتح المخالصة بالنتيجة** to open a final settlement voucher (`eosb-settlement`) with the estimate. Add the employee details and review the row and PDF before exporting.
@@ -411,7 +415,7 @@ Use these eight Arabic feature page paths relative to the mount.
 
 The Arabic HR guide is static HTML with no entry JavaScript. The samples open in the Arabic workbench. Simplified Chinese is a workbench language selected in the header.
 
-Set `SITE_URL` to the public HTTPS origin (scheme and host only) and `VITE_BASE` to the path where `dist/` will be served. The default base is `/`. Run a separate build and strict release check for `/`, `/arabiform/` and `/tools/arabiform/`, with the same origin and base for each build and verification pair. The gate rejects mismatched metadata or an `https://arabiform.example` fallback. For v4.1.0, each route’s entry JavaScript must be at most 237,000 raw bytes and 74,000 gzip bytes at all three mounts. PDF, HarfBuzz, and QR JavaScript load locally when an action needs them. Each page has its own canonical. Both landing pairs link back to each other as `en` and `ar`, with English as `x-default`. [Commercial and SEO contract](docs/subsystems/commercial-and-seo.md)
+Set `SITE_URL` to the public HTTPS origin (scheme and host only) and `VITE_BASE` to the path where `dist/` will be served. The default base is `/`. Run a separate build and strict release check for `/`, `/arabiform/` and `/tools/arabiform/`, with the same origin and base for each build and verification pair. The gate rejects mismatched metadata or an `https://arabiform.example` fallback. In v4.2.0, cold entry JavaScript must be at most 15,000 raw bytes and 6,000 gzip bytes at all three mounts. The workbench, PDF, CJK embedding font, HarfBuzz and QR code load locally when an action needs them. Each page has its own canonical. Both landing pairs link back to each other as `en` and `ar`, with English as `x-default`. [Commercial and SEO contract](docs/subsystems/commercial-and-seo.md)
 
 | Public URL | `SITE_URL` | `VITE_BASE` |
 | --- | --- | --- |
@@ -490,6 +494,10 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 | 3 | `KWD`، `BHD`، `OMR` |
 
 نسبة ضريبة القيمة المضافة 15٪ مخصّصة للمثال الاصطناعي في قالب الفاتورة. القالب أداة تنسيق PDF، وهو غير موقّع رقميًا وغير معتمد من هيئة الزكاة والضريبة والجمارك (ZATCA). لا يوقّع الفواتير أو يرسلها ضمن المرحلة الثانية من الفوترة الإلكترونية. [أمثلة الطرفية](docs/subsystems/cli-automation.md#tafqeet-and-mena-starter-walkthrough) · [أعمدة التفقيط](docs/subsystems/roster-mapper.md#tafqeet-amount-in-words)
+
+### محرك المستندات التجارية
+
+تتضمّن نواة الإصدار 4.2.0 ثمانية قوالب تجارية بالإنجليزية والصينية المبسّطة يمكن استخدامها برمجيًا. تُنشئ ملفات PDF بحجم A4 وتكتب المبالغ بالحروف وتحذف الحقول الاختيارية الفارغة. يمكن جمع المستندات في ملف ZIP. اختر إخفاء موضع الختم أو ترك إطار فارغ للختم اليدوي أو إدراج صورة PNG أو JPEG من جهازك. [عقد المحرك البرمجي](docs/subsystems/commercial-pdf.md)
 
 ### حاسبة نهاية الخدمة ومحول التاريخ الهجري
 
@@ -826,4 +834,4 @@ npm run build && npm run verify:release -- --strict-origin "$SITE_URL"
 
 في مستودع `otiapois/arabiform`، اختر **GitHub Actions** ضمن **Settings → Pages → Source**. يبني سير العمل الموقع ويفحصه عند الدفع إلى `main` أو التشغيل اليدوي من `main`، ثم ينشر `dist/` عبر بيئة `github-pages`. مسار واجهة العمل العربية هو `/arabiform/ar/pdf-mail-merge/`. [إعداد GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
 
-أبقِ `VITE_BASE` مضبوطًا عند تشغيل `npm run preview` لعرض النسخة المبنية على مسارها. تتضمّن صفحات المسار الفرعي سياسة أمان المحتوى في HTML. تطبّق Cloudflare Pages والمعاينة المحلية ترويسات HTTP الإضافية من `_headers`. يمكنك ضبط ترويسات مكافئة على أي استضافة أخرى تدعمها. يشترط إصدار v4.1.0 ألا يتجاوز حجم JavaScript الأوّلي لكل صفحة ولكل مسار نشر 237,000 بايت قبل الضغط و74,000 بايت بعد ضغط gzip. تُحمَّل شفرات PDF وHarfBuzz ورموز QR محليًا عند الحاجة إليها. [أوامر بناء الإصدار في PowerShell وPOSIX](docs/launch/cloudflare-pages-7day-launch.md#strict-origin-build) · [عقد الإعدادات التجارية وتهيئة محركات البحث](docs/subsystems/commercial-and-seo.md)
+أبقِ `VITE_BASE` مضبوطًا عند تشغيل `npm run preview` لعرض النسخة المبنية على مسارها. تتضمّن صفحات المسار الفرعي سياسة أمان المحتوى في HTML. تطبّق Cloudflare Pages والمعاينة المحلية ترويسات HTTP الإضافية من `_headers`. يمكنك ضبط ترويسات مكافئة على أي استضافة أخرى تدعمها. يشترط إصدار v4.2.0 ألا يتجاوز حجم JavaScript الأوّلي 15,000 بايت قبل الضغط و6,000 بايت بعد ضغط gzip في مسارات النشر الثلاثة. تُحمَّل واجهة العمل وشفرات PDF وHarfBuzz ورموز QR وخط تضمين الصينية محليًا عند الحاجة إليها. [أوامر بناء الإصدار في PowerShell وPOSIX](docs/launch/cloudflare-pages-7day-launch.md#strict-origin-build) · [عقد الإعدادات التجارية وتهيئة محركات البحث](docs/subsystems/commercial-and-seo.md)

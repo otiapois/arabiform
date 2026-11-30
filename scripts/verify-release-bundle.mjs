@@ -47,7 +47,7 @@ const languagePairs = [
   { en: '/arabic-pdf-bidi-preflight', ar: '/ar/arabic-pdf-bidi-preflight' },
 ]
 const routes = ['/', ...Object.values(languagePairs[0]), ...landingRoutes, '/preserve-leading-zeros-pdf', '/privacy-and-proof']
-const fontLicenses = ['public/fonts/NotoNaskhArabic-OFL.txt', 'public/fonts/NotoSans-OFL.txt']
+const fontLicenses = ['public/fonts/NotoNaskhArabic-OFL.txt', 'public/fonts/NotoSans-OFL.txt', 'public/fonts/NotoSansSC-OFL.txt']
 const scriptPath = /^assets\/[\w.-]+\.m?js$/
 
 function requireCheck(condition, message) {

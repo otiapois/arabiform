@@ -97,6 +97,10 @@ ArabiForm 还支持从零创建或在扁平/扫描 PDF 上手动绘制 AcroForm 
 
 发票模板中的 15% 增值税只用于合成示例。该模板用于 PDF 排版，未做数字签名，未获 ZATCA 认证，也不执行 ZATCA 第二阶段电子发票的签名或报送。[命令行示例](docs/subsystems/cli-automation.md#tafqeet-and-mena-starter-walkthrough) · [批量填充所用字段](docs/subsystems/roster-mapper.md#tafqeet-amount-in-words)
 
+## 商业单据 PDF 引擎
+
+v4.2.0 提供八种可通过代码调用的英文和简体中文商业模板。引擎生成 A4 PDF、写出准确的金额大写，并收起空选填栏。多份 PDF 可以打包为 ZIP。签章可隐藏、留空手盖，也可嵌入用户提供的 PNG 或 JPEG。中文字体从本地按需加载。 [模板输入与接口](docs/subsystems/commercial-pdf.md)
+
 ## 沙特离职补偿估算与伊斯兰历换算
 
 在[沙特离职补偿估算页](https://otiapois.github.io/arabiform/ar/saudi-end-of-service-calculator-pdf/)输入最后一期月工资（沙特里亚尔）、公历入职和离职日期、离职原因。结果同时显示金额和阿语大写。工具按公历入职周年计整年，余下天数按当个服务年度的实际天数折算。点击「افتح المخالصة بالنتيجة」可打开已带入估算值的离职结算单（`eosb-settlement`）。补齐员工信息，核对记录和 PDF 预览后导出。
@@ -352,7 +356,7 @@ npm run test:e2e
 
 考勤和请假指南直接呈现静态 HTML，打开时无需加载 JavaScript。样本在阿语工作台中打开。简体中文从工作台页眉选择。
 
-`SITE_URL` 填公开的 HTTPS 源，只包含协议和主机。`VITE_BASE` 填 `dist/` 的 URL 挂载路径，默认是 `/`。分别在 `/`、`/arabiform/` 和 `/tools/arabiform/` 构建并运行严格发布检查，每次构建和检查使用同一组配置。v4.1.0 要求三种挂载下各路由的入口 JavaScript 不超过 237,000 原始字节和 74,000 gzip 字节。PDF、HarfBuzz 和 QR 相关 JavaScript 在操作需要时从本地加载。[静态路由与发布校验](docs/subsystems/commercial-and-seo.md#static-routes-and-metadata)
+`SITE_URL` 填公开的 HTTPS 源，只包含协议和主机。`VITE_BASE` 填 `dist/` 的 URL 挂载路径，默认是 `/`。分别在 `/`、`/arabiform/` 和 `/tools/arabiform/` 构建并运行严格发布检查，每次构建和检查使用同一组配置。v4.2.0 要求三种挂载下各路由的冷入口 JavaScript 不超过 15,000 原始字节和 6,000 gzip 字节。工作台、PDF、CJK 嵌入字体、HarfBuzz 和 QR 模块在操作需要时从本地加载。[静态路由与发布校验](docs/subsystems/commercial-and-seo.md#static-routes-and-metadata)
 
 | 公开地址 | `SITE_URL` | `VITE_BASE` |
 | --- | --- | --- |

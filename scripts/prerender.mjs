@@ -379,7 +379,8 @@ const pagesFiles = base === '/' ? [] : [
 
 // Preserve the relative links inside the unchanged notices file.
 await mkdir(join(dist, 'public/fonts'), { recursive: true })
-const notices = ['LICENSE', 'THIRD_PARTY_NOTICES.md', 'public/fonts/NotoNaskhArabic-OFL.txt', 'public/fonts/NotoSans-OFL.txt']
+const notices = ['LICENSE', 'THIRD_PARTY_NOTICES.md', 'public/fonts/NotoNaskhArabic-OFL.txt',
+  'public/fonts/NotoSans-OFL.txt', 'public/fonts/NotoSansSC-OFL.txt']
 await Promise.all([
   ...routes.map(writeRoute),
   writeFile(join(dist, '_headers'), headers),
