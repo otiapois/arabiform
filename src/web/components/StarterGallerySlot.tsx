@@ -1,3 +1,4 @@
+import type { WorkbenchLanguage } from '../labels';
 import type { MenaStarterId } from '../../core/templates/mena-starters';
 
 export const starterCopy = {
@@ -5,9 +6,11 @@ export const starterCopy = {
   'tax-invoice': { en: 'Tax invoice', ar: 'فاتورة ضريبية' },
   quotation: { en: 'Price quotation', ar: 'عرض سعر' },
   'hr-certificate': { en: 'HR experience and salary certificate', ar: 'شهادة خبرة وتعريف بالراتب' },
+  'attendance-sheet': { en: 'Monthly attendance sheet', ar: 'سجل الحضور والانصراف الشهري' },
+  'leave-request': { en: 'Leave request form', ar: 'نموذج طلب إجازة' },
 } satisfies Record<MenaStarterId, { en: string; ar: string }>;
 
-const starterMeta: Record<MenaStarterId, {
+const starterMeta: Partial<Record<MenaStarterId, {
   code: string;
   titleAr: string;
   titleEn: string;
@@ -15,7 +18,7 @@ const starterMeta: Record<MenaStarterId, {
   descAr: string;
   chips: readonly { label: string; amber?: boolean; ltr?: boolean }[];
   iconPath: string;
-}> = {
+}>> = {
   'receipt-voucher': {
     code: 'RC-001',
     titleAr: 'سند قبض أو صرف',
@@ -57,29 +60,39 @@ const starterMeta: Record<MenaStarterId, {
   },
 };
 
-export default function StarterGallerySlot({ arabic, active, busy, onSelect }: {
-  arabic: boolean;
+export default function StarterGallerySlot({ language, active, busy, onSelect }: {
+  language: WorkbenchLanguage;
   active?: string;
   busy?: boolean;
   onSelect: (id: MenaStarterId) => void;
 }) {
+  const { arabic, zh } = language;
   return (
     <div className="mena-starter-wrap">
       <div className="mena-starter-intro">
         <p>
-          {arabic
-            ? 'اختر قالبًا جاهزًا لتحميل ملف PDF تفاعلي وجدول CSV اصطناعي مع التفقيط التلقائي {{Tafqeet}} فورًا داخل متصفحك.'
-            : 'Click any starter card to load a fillable bilingual A4 PDF template + synthetic CSV with automatic {{Tafqeet}} locally.'}
+          {zh?.starter.intro ?? (arabic
+            ? 'اختر قالبًا جاهزًا لتحميل ملف PDF تفاعلي وجدول CSV اصطناعي داخل متصفحك.'
+            : 'Load a fillable bilingual A4 PDF template and its synthetic CSV in your browser.')}
         </p>
       </div>
       <ul className="mena-starter-grid" data-testid="mena-starter-gallery">
         {(Object.keys(starterCopy) as MenaStarterId[]).map(id => {
           const meta = starterMeta[id];
-          const primaryTitle = arabic ? meta.titleAr : meta.titleEn;
+          const sampleLabel = zh?.starter.open ?? (arabic ? 'حمِّل القالب + عينة اصطناعية' : 'Load Template + Synthetic Sample');
+          const loadedLabel = zh?.starter.loaded ?? (arabic ? 'مُحمَّل الآن · عينة اصطناعية' : 'Loaded · Synthetic Sample');
+          if (!meta) {
+            return (
+              <li key={id}>
+                <button type="button" data-testid={'mena-starter-' + id} disabled={busy}
+                  aria-current={active === id || undefined} onClick={() => onSelect(id)}>
+                  {zh?.starter.names[id] ?? starterCopy[id][arabic ? 'ar' : 'en']} · {active === id ? loadedLabel : sampleLabel}
+                </button>
+              </li>
+            );
+          }
+          const primaryTitle = zh?.starter.names[id] ?? (arabic ? meta.titleAr : meta.titleEn);
           const secondaryTitle = arabic ? meta.titleEn : meta.titleAr;
-          const buttonLabel = arabic
-            ? 'حمّل القالب + عينة اصطناعية'
-            : 'Load Template + Synthetic Sample';
           return (
             <li key={id} className="mena-starter-card">
               <button
@@ -127,9 +140,7 @@ export default function StarterGallerySlot({ arabic, active, busy, onSelect }: {
                   </span>
                 </span>
                 <span className="mena-card-cta">
-                  {active === id
-                    ? (arabic ? 'مُحمَّل الآن · عينة اصطناعية' : 'Loaded · Synthetic Sample')
-                    : buttonLabel}
+                  {active === id ? loadedLabel : sampleLabel}
                 </span>
               </button>
             </li>

@@ -23,5 +23,8 @@ export default function ActiveGuidedProgress({ desk, language, emptySubset, zipE
     canDownloadPdf: pdfEligible,
     redacted: Boolean(desk.maskPolicies),
   });
-  return <GuidedProgress language={language} step={step} status={status} nextAction={nextAction[language.arabic ? 'ar' : 'en']} />;
+  const action = language.zh
+    ? status === 'idle' ? language.labels.guided.idleAction : language.zh.guidedActions[nextAction.en] ?? nextAction.en
+    : nextAction[language.arabic ? 'ar' : 'en'];
+  return <GuidedProgress language={language} step={step} status={status} nextAction={action} />;
 }

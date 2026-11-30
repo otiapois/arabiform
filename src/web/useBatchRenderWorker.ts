@@ -70,7 +70,7 @@ export type BatchSettings = {
   schema?: Omit<NonNullable<BatchInput['schema']>, 'rows'>;
 };
 
-export function useBatch(batch: BatchSettings | null, selected: number, output: OutputSettings, sealPreviewBlocked: boolean) {
+export function useBatchRenderWorker(batch: BatchSettings | null, selected: number, output: OutputSettings, sealPreviewBlocked: boolean) {
   const generation = useRef(0);
   const worker = useRef<BatchWorker | undefined>(undefined);
   const exportLock = useRef<symbol | undefined>(undefined);

@@ -1,9 +1,5 @@
 import type { deriveGuidedStepState } from '../core/ux/guided-flow';
 import type { translator } from './labels';
-import { saveDownload } from './resources';
-
-const terms = ['AcroForm', 'DeviceGray', '4-Up Cut-and-Stack', 'Lookup Table', 'Custody SHA-256'];
-
 type Language = ReturnType<typeof translator>;
 type Goal = Language['labels']['guided']['quickGoals'][number];
 type GoalMode = Goal['mode'] | NonNullable<Goal['alternateMode']>;
@@ -57,25 +53,4 @@ export function GuidedProgress({ language, step, status, nextAction }: {
       {step === 3 && <a href="#exports">{copy.downloads}</a>}
     </div>
   </section>;
-}
-
-export function SourceHelp({ language }: { language: Language }) {
-  const { labels: { guided: copy } } = language;
-  const [before, after] = copy.starter.split('CSV');
-  return <>
-    <div className="source-tools">
-      <button type="button" className="text-button" data-testid="quick-starter-csv"
-        onClick={() => void import('../core/ux/quick-starter').then(({ generateQuickStarterCsv }) =>
-          saveDownload(generateQuickStarterCsv(), 'arabiform-synthetic-starter.csv', 'text/csv;charset=utf-8'))}>
-        {before}<bdi dir="ltr">CSV</bdi>{after}
-      </button>
-      <a href="#preview">{copy.review}</a>
-    </div>
-    <details className="source-glossary">
-      <summary>{copy.help}</summary>
-      <dl>{terms.map((term, index) => <div key={term}>
-        <dt><bdi lang="en" dir="ltr">{term}</bdi></dt><dd>{copy.terms[index]}</dd>
-      </div>)}</dl>
-    </details>
-  </>;
 }

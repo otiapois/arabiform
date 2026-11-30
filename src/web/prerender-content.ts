@@ -1,9 +1,11 @@
 export { ExportPanelContent } from './ExportPanel';
 export { QueuePanelContent } from './QueuePanel';
+export { EmptyPreview, SourceGlossary } from './IdleWorkbenchCopy';
 export { translator } from './labels';
 export { commercialConfig } from './commercial-config';
 export { CompetitorProofCard } from './components/CompetitorProofCard';
 export { PricingComparisonSlot } from './components/PricingComparisonSlot';
 export { BidiPreflightLandingShell, bidiPreflightLandings } from './pages/BidiPreflightLandingShell';
 export { MenaDocLandingShell, menaLandings } from './pages/MenaDocLandingShell';
+export { HrLandingShell, hrLanding } from './pages/HrLandingShell';
 export { TafqeetLandingShell } from './pages/TafqeetLandingShell';

@@ -5,7 +5,7 @@ import type { BatchMergedResult } from '../core/worker/protocol';
 import type { ExportScope } from '../core/worker/row-selection';
 import { mergeCoverRequest } from './merge-cover-request';
 import { errorCode } from './resources';
-import type { BatchSettings, BatchWorker, ExportKind, OutputSettings } from './useBatch';
+import type { BatchSettings, BatchWorker, ExportKind, OutputSettings } from './useBatchRenderWorker';
 
 export type MergedPrintCache = { merged?: BatchMergedResult };
 const mergedFilename = 'arabiform-merged.pdf';

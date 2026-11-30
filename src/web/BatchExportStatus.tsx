@@ -1,4 +1,4 @@
-import { fillLabel } from './labels';
+import { fillLabel, type WorkbenchLanguage } from './labels';
 
 const copy = {
   en: {
@@ -17,13 +17,13 @@ const copy = {
   },
 };
 
-export function ExportCounts({ arabic, subset, ready, flagged }: { arabic: boolean; subset: boolean; ready: number; flagged: number }) {
-  const locale = arabic ? copy.ar : copy.en;
+export function ExportCounts({ language, subset, ready, flagged }: { language: WorkbenchLanguage; subset: boolean; ready: number; flagged: number }) {
+  const locale = language.zh?.exports ?? (language.arabic ? copy.ar : copy.en);
   return <p data-testid="export-counts">{subset ? locale.help : fillLabel(locale.ready, { ready, flagged })}</p>;
 }
 
-export function SelectedExportScope({ arabic, count, showEmpty }: { arabic: boolean; count: number; showEmpty: boolean }) {
-  const locale = arabic ? copy.ar : copy.en;
+export function SelectedExportScope({ language, count, showEmpty }: { language: WorkbenchLanguage; count: number; showEmpty: boolean }) {
+  const locale = language.zh?.exports ?? (language.arabic ? copy.ar : copy.en);
   return (
     <>
       <p role="status" className="tag tag-subset" data-testid="export-scope">{fillLabel(locale.scope, { count })}</p>
@@ -32,6 +32,6 @@ export function SelectedExportScope({ arabic, count, showEmpty }: { arabic: bool
   );
 }
 
-export function ExportProgress({ arabic }: { arabic: boolean }) {
-  return <p role="status">{(arabic ? copy.ar : copy.en).working}</p>;
+export function ExportProgress({ language }: { language: WorkbenchLanguage }) {
+  return <p role="status">{language.zh?.exports.working ?? (language.arabic ? copy.ar : copy.en).working}</p>;
 }

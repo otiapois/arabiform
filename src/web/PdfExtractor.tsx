@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import type { ExtractBatchResult, ExtractFieldKind, ExtractFieldValue, ExtractInput, ExtractStatus } from '../core/extractor/extract';
 import { Filename } from './Filename';
-import { errorCode, saveDownload } from './resources';
 import './pdf-extractor.css';
 
 const copy = {
@@ -146,7 +145,7 @@ function ExtractionResults({ result, labels }: { result: ExtractBatchResult; lab
         <div className="actions compact" role="group" aria-label={labels.downloads}>
           {downloads.map(({ type, label, name, mime }) => (
             <button key={type} type="button" className={`button ${type === 'csv' ? 'primary' : 'secondary'}`}
-              data-testid={`extract-download-${type}`} onClick={() => saveDownload(artifacts[type], name, mime)}>{labels[label]}</button>
+              data-testid={`extract-download-${type}`} onClick={() => void import('./resources').then(({ saveDownload }) => saveDownload(artifacts[type], name, mime))}>{labels[label]}</button>
           ))}
         </div>
       </header>
@@ -223,6 +222,7 @@ export default function PdfExtractor({ arabic }: { arabic: boolean }) {
       const result = await extractBatch(await readInputs(), (done, total) => setState({ stage: 'running', done, total }));
       setState({ stage: 'complete', result, synthetic });
     } catch (error) {
+      const { errorCode } = await import('./resources');
       setState({ stage: 'error', error: errorCode(error, '') === 'extract-spreadsheet-limit' ? 'excelLimit' : 'failed' });
     }
   }

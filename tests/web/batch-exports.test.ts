@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { archivePathReport, planArchivePaths } from '../../src/core/archive/path-planner';
 import { planGroupedOutput } from '../../src/core/export/grouping';
 import { buildDownload, type MergedPrintCache } from '../../src/web/batch-exports';
-import type { OutputSettings } from '../../src/web/useBatch';
+import type { OutputSettings } from '../../src/web/useBatchRenderWorker';
 
 const values: Record<string, string>[] = [{ ID: '' }, { ID: '00007', PADDED_ROW_001: 'physical' }, { ID: '00123' }];
 const source = {

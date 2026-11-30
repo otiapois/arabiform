@@ -1,9 +1,9 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type SyntheticEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode, type SyntheticEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { MoreToolsMenuSlot } from './components/MoreToolsMenuSlot';
 import FilePicker, { chooseLocalFile } from './FilePicker';
-import { GuidedProgress, QuickStart, SourceHelp } from './GuidedStart';
-import type { translator } from './labels';
+import { GuidedProgress, QuickStart } from './GuidedStart';
+import type { translator, WorkbenchLocale } from './labels';
 import type { PrepressAudit } from '../core/prepress/inspector';
 import type { CommercialOfferId } from './commercial-config';
 import type { MenaStarterId } from '../core/templates/mena-starters';
@@ -12,6 +12,8 @@ import type { useWorkbench } from './useWorkbench';
 import { DEFAULT_FILENAME, sampleWorkflows } from './workbench-defaults';
 import type { DesignSession, UtilityMode } from './UtilityModes';
 
+const EmptyPreview = lazy(() => import('./IdleWorkbenchCopy').then(({ EmptyPreview }) => ({ default: EmptyPreview })));
+const SourceGlossary = lazy(() => import('./IdleWorkbenchCopy').then(({ SourceGlossary }) => ({ default: SourceGlossary })));
 const ExportPanelContent = lazy(() => import('./ExportPanel'));
 const DeferredFillView = lazy(() => import('./DeferredFillView'));
 const LocalCliCommand = lazy(() => import('./LocalCliCommand'));
@@ -28,6 +30,7 @@ type Mode = 'fill' | 'extract' | UtilityMode;
 const modes: readonly Mode[] = ['fill', 'extract', 'design', 'create', 'verify', 'packet', 'compare', 'compare-batches', 'statement'];
 const base = import.meta.env.BASE_URL;
 const appPath = (path: string) => base + path + (base !== '/' && path ? '/' : '');
+const arabicWorkbench = appPath('ar/pdf-mail-merge');
 
 type AppProps = {
   language: ReturnType<typeof translator>;
@@ -36,11 +39,34 @@ type AppProps = {
   details?: { __html: string };
   initialPrepressDemo?: boolean;
   initialStarter?: MenaStarterId;
-  idlePanels?: { queue: string; exports: string };
+  idlePanels?: { queue: string; exports: string; preview: string; glossary: string };
 };
 
-export function App({ language, heading, summary, details, initialPrepressDemo = false, initialStarter, idlePanels }: AppProps) {
-  const { arabic, labels } = language;
+export function App({ language: initialLanguage, heading, summary, details, initialPrepressDemo = false, initialStarter, idlePanels }: AppProps) {
+  const [language, setLanguage] = useState(initialLanguage);
+  const { arabic, labels, zh } = language;
+  const initialCopy = language.locale === initialLanguage.locale;
+  const initialPanels = initialCopy ? idlePanels : undefined;
+
+  const localeAction = useRef(0);
+  const localePath = useRef(location.pathname);
+  const chooseLanguage = useCallback(async (locale: WorkbenchLocale, path?: string, push?: boolean) => {
+    const action = ++localeAction.current;
+    const { loadWorkbenchLanguage, applyWorkbenchLanguage } = await import('./labels');
+    const copy = locale === initialLanguage.locale ? initialLanguage : await loadWorkbenchLanguage(locale);
+    if (action !== localeAction.current) return;
+    if (path) localePath.current = path;
+    applyWorkbenchLanguage(copy, path, push);
+    setLanguage(copy);
+  }, [initialLanguage]);
+  useEffect(() => {
+    const followHistory = () => {
+      if (location.pathname === localePath.current) return;
+      void chooseLanguage(location.pathname === arabicWorkbench ? 'ar' : 'en', location.pathname);
+    };
+    window.addEventListener('popstate', followHistory);
+    return () => window.removeEventListener('popstate', followHistory);
+  }, [chooseLanguage]);
   const [desk, setDesk] = useState<Desk>();
   const [started, setStarted] = useState(initialPrepressDemo || Boolean(initialStarter));
   const [starterOpen, setStarterOpen] = useState(false);
@@ -81,8 +107,8 @@ export function App({ language, heading, summary, details, initialPrepressDemo =
   const [sealOpen, setSealOpen] = useState<boolean>();
   const showSealOptions = sealOpen ?? Boolean(desk?.approvalSeal);
   const modeLabels = {
-    fill: arabic ? <>تعبئة ملفات <bdi dir="ltr">PDF</bdi></> : 'Fill PDFs',
-    extract: arabic ? <>استخراج بيانات <bdi dir="ltr">PDF</bdi> إلى <bdi dir="ltr">CSV / .xlsx</bdi></> : 'Extract PDFs → CSV / .xlsx',
+    fill: arabic ? <>تعبئة ملفات <bdi dir="ltr">PDF</bdi></> : (zh?.fill ?? 'Fill PDFs'),
+    extract: arabic ? <>استخراج بيانات <bdi dir="ltr">PDF</bdi> إلى <bdi dir="ltr">CSV / .xlsx</bdi></> : (zh?.extract ?? 'Extract PDFs → CSV / .xlsx'),
     design: labels.shell.design,
     create: labels.shell.create,
     verify: labels.shell.verify,
@@ -91,6 +117,13 @@ export function App({ language, heading, summary, details, initialPrepressDemo =
     'compare-batches': labels.shell.compareBatches,
     statement: labels.shell.statement,
   };
+
+  function localeLink(event: MouseEvent<HTMLAnchorElement>, locale: 'en' | 'ar') {
+    if ((!started && !opened && !extractOpened && initialCopy) || event.defaultPrevented || event.button
+        || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    void chooseLanguage(locale, event.currentTarget.pathname, true);
+  }
 
   function openMode(next: Mode, source?: FlatSource) {
     activeMode.current = next;
@@ -151,6 +184,9 @@ export function App({ language, heading, summary, details, initialPrepressDemo =
   const pdfEligible = Boolean(desk && exportCount && !desk.printSettingsBlocked);
   const idleProgress = <GuidedProgress language={language} step={1} status="idle" nextAction={labels.guided.idleAction} />;
   const loadingStatus = <p className="quiet" role="status">{labels.loading}</p>;
+  const fillView = (props: ComponentProps<typeof DeferredFillView>, fallback?: ReactNode) =>
+    <Suspense fallback={fallback}><DeferredFillView {...props} /></Suspense>;
+  const [starterBefore, starterAfter] = labels.guided.starter.split('CSV');
 
   function startOnToggle(setOpen: (open: boolean) => void) {
     return (event: SyntheticEvent<HTMLDetailsElement>) => {
@@ -166,7 +202,7 @@ export function App({ language, heading, summary, details, initialPrepressDemo =
       <a className="skip-link" href="#workbench">{labels.skip}</a>
       <header className="site-header">
         <div className="shell header-inner">
-          <a href={appPath(arabic ? 'ar/pdf-mail-merge' : '')} className="brand">
+          <a href={arabic ? arabicWorkbench : base} className="brand">
             <span className="brand-mark" aria-hidden="true"><span /></span>
             <span>ArabiForm</span>
           </a>
@@ -176,15 +212,20 @@ export function App({ language, heading, summary, details, initialPrepressDemo =
             <a href={appPath('preserve-leading-zeros-pdf')}>{labels.zeroGuide}</a>
             <a href={appPath('privacy-and-proof')}>{labels.privacyGuide}</a>
           </nav>
-          <a className="locale" href={appPath(arabic ? '' : 'ar/pdf-mail-merge')} lang={arabic ? 'en' : 'ar'}>{labels.locale}</a>
+          <span className="locale">
+            {zh && <><a className="locale" href={base} lang="en" onClick={event => localeLink(event, 'en')}>English</a>{' · '}</>}
+            <a className="locale" href={arabic ? base : arabicWorkbench} lang={arabic ? 'en' : 'ar'}
+              onClick={event => localeLink(event, arabic ? 'en' : 'ar')}>{labels.locale}</a>
+            {!zh && <>{' · '}<button className="text-button" type="button" lang="zh-CN" onClick={() => void chooseLanguage('zh-CN')}>简体中文</button></>}
+          </span>
         </div>
       </header>
 
       <main className="shell">
         <section className="hero" aria-labelledby="studio-title">
           <div>
-            <h1 id="studio-title">{heading || labels.title}</h1>
-            <p className="hero-summary">{summary || labels.summary}</p>
+            <h1 id="studio-title">{(initialCopy && heading) || labels.title}</h1>
+            <p className="hero-summary">{(initialCopy && summary) || labels.summary}</p>
           </div>
           <div className="hero-actions">
             <div className="privacy-badge" title={labels.privacyPolicy}>
@@ -196,27 +237,26 @@ export function App({ language, heading, summary, details, initialPrepressDemo =
             </button>
             <button type="button" id="check-before-export" className="button secondary prepress-trigger" hidden={!fillMode}
               aria-haspopup="dialog" aria-expanded={prepressOpen === true} data-severity={prepressAudit?.severity}
-              aria-description={prepressAudit && (prepressAudit.severity === 'RED' ? (labels.shell.needsAttention)
-                : prepressAudit.severity === 'YELLOW' ? (labels.shell.review) : labels.shell.looksGood)}
+              aria-description={prepressAudit && labels.shell[prepressAudit.severity === 'RED' ? 'needsAttention'
+                : prepressAudit.severity === 'YELLOW' ? 'review' : 'looksGood']}
               onClick={() => { setStarted(true); setPrepressOpen(true); }}>
               <span aria-hidden="true" className="prepress-light" />
               {labels.shell.prepress}
             </button>
           </div>
         </section>
-        {prepressOpen !== undefined && <Suspense>
-          <DeferredFillView view="PrepressCheck" {...(initialPrepressDemo && { initialDemo: true })}
-            desk={desk} language={language} open={prepressOpen} publish={setPrepressAudit}
-            onClose={() => { setPrepressOpen(false); document.getElementById('check-before-export')?.focus(); }} />
-        </Suspense>}
+        {prepressOpen !== undefined && fillView({
+          view: 'PrepressCheck', initialDemo: initialPrepressDemo || undefined, desk, language,
+          open: prepressOpen, publish: setPrepressAudit,
+          onClose: () => { setPrepressOpen(false); document.getElementById('check-before-export')?.focus(); },
+        })}
 
         <div id="workbench" tabIndex={-1}>
           <QuickStart language={language} mode={mode} open={openGoal} />
           <div className="workbench" hidden={!fillMode}>
-            {desk && (desk.template || desk.roster) ? <Suspense fallback={idleProgress}>
-              <DeferredFillView view="ActiveGuidedProgress" desk={desk} language={language}
-                emptySubset={emptySubset} zipEligible={zipEligible} pdfEligible={pdfEligible} />
-            </Suspense> : idleProgress}
+            {desk && (desk.template || desk.roster)
+              ? fillView({ view: 'ActiveGuidedProgress', desk, language, emptySubset, zipEligible, pdfEligible }, idleProgress)
+              : idleProgress}
             <div className="workbench-grid">
               <section className="panel source-panel" aria-labelledby="files-heading">
                 <header className="wide-heading">
@@ -238,11 +278,10 @@ export function App({ language, heading, summary, details, initialPrepressDemo =
                         onChoose={(file) => withDesk((current) => void current.loadPdf(file))}
                         allowDrop
                       />
-                      {desk?.errors.pdf && <Suspense><DeferredFillView view="SourceError" code={desk.errors.pdf} arabic={arabic}
-                        onDesign={desk.flatSource ? () => {
-                          openMode('design', desk.flatSource);
-                          document.getElementById('mode-design')?.focus();
-                        } : undefined} /></Suspense>}
+                      {desk?.errors.pdf && fillView({ view: 'SourceError', code: desk.errors.pdf, arabic, onDesign: desk.flatSource ? () => {
+                        openMode('design', desk.flatSource);
+                        document.getElementById('mode-design')?.focus();
+                      } : undefined })}
                     </div>
                     <div>
                       <FilePicker
@@ -256,55 +295,44 @@ export function App({ language, heading, summary, details, initialPrepressDemo =
                         loadingLabel={labels.loading}
                         onChoose={(file) => withDesk((current) => void current.loadRoster(file))}
                       />
-                      {desk?.errors.roster && <Suspense><DeferredFillView view="SourceError" code={desk.errors.roster} arabic={arabic} /></Suspense>}
-                      {desk?.roster?.workbook && <Suspense><DeferredFillView view="WorksheetPicker" desk={desk} language={language} /></Suspense>}
+                      {desk?.errors.roster && fillView({ view: 'SourceError', code: desk.errors.roster, arabic })}
+                      {desk?.roster?.workbook && fillView({ view: 'WorksheetPicker', desk, language })}
                     </div>
                   </div>
-                  <SourceHelp language={language} />
+                  <div className="source-tools">
+                    <button type="button" className="text-button" data-testid="quick-starter-csv"
+                      onClick={() => void import('./download-quick-starter').then(({ downloadQuickStarter }) => downloadQuickStarter())}>
+                      {starterBefore}<bdi dir="ltr">CSV</bdi>{starterAfter}
+                    </button>
+                    <a href="#preview">{labels.guided.review}</a>
+                  </div>
+                  {initialPanels
+                    ? <details className="source-glossary" dangerouslySetInnerHTML={{ __html: initialPanels.glossary }} />
+                    : <Suspense><SourceGlossary language={language} /></Suspense>}
                   <details className="conditional-rules source-lookup" onToggle={startOnToggle(setLookupOpen)}>
                     <summary data-testid="lookup-join-toggle">
-                      {arabic ? <>إرفاق جدول البحث <bdi dir="ltr">(CSV/XLSX)</bdi></> : 'Attach lookup table (CSV/XLSX)'}
+                      {arabic ? <>إرفاق جدول البحث <bdi dir="ltr">(CSV/XLSX)</bdi></> : (zh?.lookup ?? 'Attach lookup table (CSV/XLSX)')}
                     </summary>
-                    {lookupOpen && desk && <Suspense fallback={loadingStatus}>
-                      <DeferredFillView view="LookupJoinDrawer" desk={desk} arabic={arabic} loading={labels.loading} />
-                    </Suspense>}
+                    {lookupOpen && desk && fillView({ view: 'LookupJoinDrawer', desk, arabic, loading: labels.loading }, loadingStatus)}
                   </details>
                 </div>
               </section>
-              <section id="preview" tabIndex={-1} className="panel preview" aria-labelledby="preview-heading">
-                {desk?.template
-                  ? (
-                    <Suspense fallback={<>
-                      <h2 className="preview-heading" id="preview-heading">{labels.preview}</h2>
-                      <div className="preview-bed"><p className="preview-message" role="status">{labels.previewBusy}</p></div>
-                    </>}>
-                      <DeferredFillView view="WorkbenchPreview" template={desk.template} desk={desk} language={language} prepressPages={prepressAudit?.pages} />
-                    </Suspense>
-                  )
-                  : (
-                    <>
-                    <header className="preview-heading wide-heading">
-                      <div><h2 id="preview-heading">{labels.preview}</h2><p>{labels.previewHelp}</p></div>
-                    </header>
-                    <div className="preview-bed empty-preview" data-testid="empty-preview">
-                      <div className="document-placeholder" aria-hidden="true">
-                        <span className="document-title" />
-                        <span className="document-lines" />
-                        <span className="document-field" />
-                        <span className="document-fields"><span /><span /></span>
-                        <span className="document-field document-notes" />
-                        <span className="document-signature" />
-                      </div>
-                      <p className="preview-message">{labels.previewEmpty}</p>
-                    </div>
-                    </>
-                  )}
-              </section>
+              <section id="preview" tabIndex={-1} className="panel preview" aria-labelledby="preview-heading" {...(
+                !desk?.template && initialPanels ? { dangerouslySetInnerHTML: { __html: initialPanels.preview } } : {
+                  children: <Suspense fallback={<>
+                    <h2 className="preview-heading" id="preview-heading">{labels.preview}</h2>
+                    <div className="preview-bed"><p className="preview-message" role="status">{labels.previewBusy}</p></div>
+                  </>}>{desk?.template
+                    ? <DeferredFillView view="WorkbenchPreview" template={desk.template} desk={desk} language={language} prepressPages={prepressAudit?.pages} />
+                    : <EmptyPreview language={language} />}
+                  </Suspense>,
+                }
+              )} />
 
               <div className="setup">
-                {desk?.sample && <div className="source-note" aria-live="polite"><p>{desk.sample.notice}</p></div>}
+                {desk?.sample && <div className="source-note" aria-live="polite"><p>{zh?.syntheticNotice ?? desk.sample.notice}</p></div>}
                 {desk?.template && (
-                  <Suspense><DeferredFillView view="CapacityDisclosure" template={desk.template.info} minFontSize={desk.minFontSize} arabic={arabic} labels={labels} /></Suspense>
+                  fillView({ view: 'CapacityDisclosure', template: desk.template.info, minFontSize: desk.minFontSize, arabic, labels })
                 )}
                 <section className="panel mapping-panel" aria-labelledby="mapping-heading">
                   <header className="wide-heading">
@@ -315,19 +343,15 @@ export function App({ language, heading, summary, details, initialPrepressDemo =
                   </header>
                   <div className="panel-body">
                     {desk && desk.templateFields.length > 0
-                      ? <Suspense fallback={loadingStatus}><DeferredFillView view="MappingRows" desk={desk} language={language} /></Suspense>
+                      ? fillView({ view: 'MappingRows', desk, language }, loadingStatus)
                       : <p className="quiet">{labels.mappingWait}</p>}
                     <details className="conditional-rules" onToggle={startOnToggle(setRulesOpen)}>
                       <summary data-testid="conditional-rules-toggle">{labels.shell.rules}</summary>
-                      {rulesOpen && desk && <Suspense fallback={loadingStatus}>
-                        <DeferredFillView view="ConditionalRules" desk={desk} arabic={arabic} />
-                      </Suspense>}
+                      {rulesOpen && desk && fillView({ view: 'ConditionalRules', desk, arabic }, loadingStatus)}
                     </details>
                     <details className="conditional-rules" onToggle={startOnToggle(setValidationOpen)}>
                       <summary data-testid="data-validation-toggle">{labels.shell.validation}</summary>
-                      {validationOpen && desk && <Suspense fallback={loadingStatus}>
-                        <DeferredFillView view="DataValidation" desk={desk} arabic={arabic} />
-                      </Suspense>}
+                      {validationOpen && desk && fillView({ view: 'DataValidation', desk, arabic }, loadingStatus)}
                     </details>
                   </div>
                 </section>
@@ -351,9 +375,7 @@ export function App({ language, heading, summary, details, initialPrepressDemo =
                     }}>
                       <summary>{labels.shell.printOptions}</summary>
                       {showSettings && desk && <div className="settings-fields">
-                        <Suspense fallback={loadingStatus}>
-                          <DeferredFillView view="WorkbenchSettings" desk={desk} language={language} />
-                        </Suspense>
+                        {fillView({ view: 'WorkbenchSettings', desk, language }, loadingStatus)}
                       </div>}
                     </details>
                     <div>
@@ -362,13 +384,9 @@ export function App({ language, heading, summary, details, initialPrepressDemo =
                         <summary id="approval-seal-heading" data-testid="approval-seal-toggle">
                           {labels.shell.seal}
                         </summary>
-                        {showSealOptions && desk && <Suspense fallback={loadingStatus}>
-                          <DeferredFillView view="ApprovalSealControl" desk={desk} arabic={arabic} />
-                        </Suspense>}
+                        {showSealOptions && desk && fillView({ view: 'ApprovalSealControl', desk, arabic }, loadingStatus)}
                       </details>
-                      {desk && (showSealOptions || desk.approvalSeal) && <Suspense>
-                        <DeferredFillView view="ApprovalSealStatus" desk={desk} arabic={arabic} />
-                      </Suspense>}
+                      {desk && (showSealOptions || desk.approvalSeal) && fillView({ view: 'ApprovalSealStatus', desk, arabic })}
                     </div>
                     <div className="preset-controls">
                       <h3>{labels.preset}</h3>
@@ -383,7 +401,7 @@ export function App({ language, heading, summary, details, initialPrepressDemo =
                           onClick={() => void desk?.exportPreset()}>{labels.presetExport}</button>
                       </div>
                       {desk && (desk.presetError || desk.presetWarnings) && (
-                        <Suspense><DeferredFillView view="PresetFeedback" invalid={desk.presetError} warnings={desk.presetWarnings} arabic={arabic} /></Suspense>
+                        fillView({ view: 'PresetFeedback', invalid: desk.presetError, warnings: desk.presetWarnings, arabic })
                       )}
                     </div>
                     <details className="cli-command" data-testid="cli-command-helper" onToggle={(event) => setCliOpen(event.currentTarget.open)}>
@@ -394,9 +412,7 @@ export function App({ language, heading, summary, details, initialPrepressDemo =
                     </details>
                     <details className="print-options" data-testid="archive-path-studio" onToggle={startOnToggle(setArchiveOpen)}>
                       <summary>{labels.shell.archive}</summary>
-                      {archiveOpen && <Suspense fallback={loadingStatus}>
-                        {desk ? <DeferredFillView view="ArchivePathStudio" desk={desk} arabic={arabic} /> : loadingStatus}
-                      </Suspense>}
+                      {archiveOpen && (desk ? fillView({ view: 'ArchivePathStudio', desk, arabic }, loadingStatus) : loadingStatus)}
                     </details>
                   </div>
                 </section>
@@ -418,9 +434,9 @@ export function App({ language, heading, summary, details, initialPrepressDemo =
                 ))}
               </div>
               <details onToggle={event => setStarterOpen(event.currentTarget.open)}>
-                <summary>{arabic ? 'نماذج جاهزة للشرق الأوسط وشمال أفريقيا' : 'MENA starter templates'}</summary>
+                <summary>{zh?.starter.title ?? (arabic ? 'نماذج جاهزة للشرق الأوسط وشمال أفريقيا' : 'MENA starter templates')}</summary>
                 {starterOpen && <Suspense fallback={loadingStatus}>
-                  <StarterGallerySlot arabic={arabic} active={desk?.sample?.workflow} busy={desk?.busy.pdf || desk?.busy.roster}
+                  <StarterGallerySlot language={language} active={desk?.sample?.workflow} busy={desk?.busy.pdf || desk?.busy.roster}
                     onSelect={id => withDesk(current => void current.loadSample(id))} />
                 </Suspense>}
               </details>
@@ -432,19 +448,17 @@ export function App({ language, heading, summary, details, initialPrepressDemo =
               </Suspense>
             )}
             <section className="panel queue" aria-labelledby="queue-heading" {...(
-              idlePanels && !desk?.template && !desk?.roster
-                ? { dangerouslySetInnerHTML: { __html: idlePanels.queue } }
+              initialPanels && !desk?.template && !desk?.roster
+                ? { dangerouslySetInnerHTML: { __html: initialPanels.queue } }
                 : { children: <Suspense><QueuePanelContent desk={desk} language={language} characterKeys={characterKeys} /></Suspense> }
             )} />
 
             <section id="exports" tabIndex={-1} className="panel exports" aria-labelledby="export-heading" {...(
-              idlePanels && !hasExportState
-                ? { dangerouslySetInnerHTML: { __html: idlePanels.exports } }
-                : { children: <Suspense>{desk && hasExportState
-                  ? <DeferredFillView view="ActiveExports" desk={desk} language={language} subset={subset} emptySubset={emptySubset}
-                    exportCount={exportCount} zipEligible={zipEligible} pdfEligible={pdfEligible} />
-                  : <ExportPanelContent language={language} />}
-                </Suspense> }
+              initialPanels && !hasExportState
+                ? { dangerouslySetInnerHTML: { __html: initialPanels.exports } }
+                : { children: desk && hasExportState
+                  ? fillView({ view: 'ActiveExports', desk, language, subset, emptySubset, exportCount, zipEligible, pdfEligible })
+                  : <Suspense><ExportPanelContent language={language} /></Suspense> }
             )} />
           </div>
 
@@ -462,7 +476,7 @@ export function App({ language, heading, summary, details, initialPrepressDemo =
           </div>
         </div>
 
-        {details && <div className="route-details" onClick={(event) => {
+        {details && <div className="route-details" lang={initialLanguage.locale} dir={initialLanguage.arabic ? 'rtl' : 'ltr'} onClick={(event) => {
           const button = (event.target as Element | null)?.closest<HTMLButtonElement>('button[data-pricing-action]');
           const offer = button?.dataset.pricingAction as CommercialOfferId | undefined;
           if (button && offer) setPricingModal({ offer, trigger: button });

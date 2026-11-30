@@ -4,7 +4,7 @@ import { Diagnostics } from './Diagnostics';
 import PdfPreview from './PdfPreview';
 import type { FillTemplate } from './fill-template-source';
 import { fillLabel, type translator } from './labels';
-import type { BatchWorker } from './useBatch';
+import type { BatchWorker } from './useBatchRenderWorker';
 import { useRecordPreview, type RenderRecord } from './useRecordPreview';
 import type { RowResult } from './useWorkbench';
 

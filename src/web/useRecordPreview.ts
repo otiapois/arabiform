@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ApprovalSealError } from '../core/pdf/approval-seal-settings';
 import { errorCode } from './resources';
-import type { BatchWorker } from './useBatch';
+import type { BatchWorker } from './useBatchRenderWorker';
 
 export type RenderRecord = (client: BatchWorker, row: number) => Promise<Uint8Array | undefined>;
 type RecordPreview = { bytes?: Uint8Array; problem?: { code: string; pageNumber?: number; fieldName?: string } };

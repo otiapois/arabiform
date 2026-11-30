@@ -29,9 +29,9 @@ function withBundle(site: string | undefined, check: (dist: string, verify: (arg
       'src/web/workbench-labels.json', 'src/core/ux/base-path.mjs',
       'src/web/bidi-preflight-route.ts', 'src/web/pages/BidiPreflightLandingShell.tsx', 'package.json', 'tsconfig.json',
       'src/web/commercial-config.ts', 'src/web/components/CompetitorProofCard.tsx', 'src/web/components/PricingComparisonSlot.tsx',
-      'src/web/prerender-content.ts', 'src/web/labels.ts', 'src/web/QueuePanel.tsx', 'src/web/ExportPanel.tsx',
+      'src/web/prerender-content.ts', 'src/web/labels.ts', 'src/web/IdleWorkbenchCopy.tsx', 'src/web/QueuePanel.tsx', 'src/web/ExportPanel.tsx',
       'src/web/mena-routes.ts', 'src/web/components/StarterGallerySlot.tsx',
-      'src/web/pages/MenaDocLandingShell.tsx', 'src/web/pages/TafqeetLandingShell.tsx',
+      'src/web/pages/MenaDocLandingShell.tsx', 'src/web/pages/TafqeetLandingShell.tsx', 'src/web/pages/HrLandingShell.tsx',
       'src/core/ux/guided-copy.json',
       'public/fonts/NotoNaskhArabic-OFL.txt', 'public/fonts/NotoSans-OFL.txt', '.github/workflows/ci.yml',
     ];
@@ -85,7 +85,7 @@ it('accepts the default local build and rejects an extra HTML page', () => {
     writeFileSync(join(dist, 'extra.html'), '<title>Extra</title>');
     const extra = verify();
     expect(extra.status).toBe(1);
-    expect(extra.stderr).toContain('exactly the ten');
+    expect(extra.stderr).toContain('exactly the eleven');
   });
 }, 30_000);
 

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { archivePathReport, type ArchivePathPlan } from '../core/archive/path-contract';
 import { createCustodyManifest, CUSTODY_PREFIX_LENGTH, type CustodySources } from '../core/audit/custody';
 import type { ExportScope } from '../core/worker/row-selection';
-import type { CustodyOutputs } from './useBatch';
+import type { CustodyOutputs } from './useBatchRenderWorker';
 import { saveDownload } from './resources';
 
 type CustodyPanelProps = {

@@ -101,9 +101,9 @@ function searchable(value: string) {
 }
 
 export default function Queue({ desk, language, characterKeys }: QueueProps) {
-  const { labels, arabic } = language;
-  const fieldLabels = activeFillLabels(arabic);
-  const copy = arabic ? ar : en;
+  const { labels, arabic, zh } = language;
+  const fieldLabels = zh?.fields ?? activeFillLabels(arabic);
+  const copy = zh?.rowReview ?? (arabic ? ar : en);
   const [editSession, setEditSession] = useState<{
     sheet: typeof desk.primarySheet; row: number; revision: number; original: typeof desk.rowEdit;
   }>();
