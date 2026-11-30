@@ -31,3 +31,10 @@ Microsoft Edge 124.0.2478.80 按六个分片串行运行，每片 1 个 worker�
 ## 文件保护与证据位置
 
 与基线 `df761182689307914666e0d0a496cd3b7c371a42` 相比，24 份 CSS 共 134,959 B，逐文件磁盘 SHA-256、字节数与 Git blob 全部一致。包与锁文件版本为 4.0.0。A11 任务说明保留历史 blob。63 B 的 `fixtures/.gitattributes` 保留 Git blob `16687c743d52cd6832cb834023e0b8160b38bf1e` 和磁盘 SHA-256 `ae9ffd9ead7fb974cdd02e20058d126d6b789349f82a3592cc1313db5dbb6f47`。补充字体及四份 PDF 均取自本库，使用前已核对固定 SHA-256。本报告链接的原始运行证据位于主工作区 Git 忽略的 `test-results`。[保护文件复核](../../test-results/a11-evidence/qa-main/673a1676ca5e/protected-proof.json) · [补充输入指纹](../../test-results/m35-evidence/qa-main/pinned-inputs.json)
+
+
+## 主分支收口
+
+独立验收提交 `622d575dcade6f302977e56388ee30e3323a0606` 已快进至 `main`，四个 A11 临时工作树及对应分支均已清理。默认 `/` 构建恢复后再次通过发布检查。24 份源 CSS 及 fixture 属性文件均通过逐字节核对。 [清理凭据](../../test-results/a11-evidence/lead-worktree-cleanup.json) · [默认构建复核](../../test-results/a11-evidence/lead-default-release-final.log)
+
+A11-Infra 已通过本地工程验收，可交给 Claude Opus 5.5（Art Direction）与 Gemini（Execution）开始 Stage A11-UI。
