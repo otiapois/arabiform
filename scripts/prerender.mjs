@@ -263,6 +263,11 @@ function workbenchContent(route, lang) {
   const header = renderToStaticMarkup(createElement(SiteHeaderCopy, { language, base }))
   const hero = renderToStaticMarkup(createElement(HeroCopy, { language, heading: route.heading, summary: route.summary }))
   const footer = renderToStaticMarkup(createElement(SiteFooterCopy, { language, shortcuts: lang === 'ar' ? '? ؟' : '?' }))
+  const idle = Object.entries({
+    queue, preview, glossary, exports, quickstart: quickstart('fill'),
+    'quickstart-extract': quickstart('extract'), 'quickstart-verify': quickstart('verify'),
+    progress, samples, checklist, fill, header, hero, footer,
+  }).map(([name, html]) => `<template data-idle-${name} data-idle="${name}">${html}</template>`).join('\n')
   const showCommercial = route.path === '/' || route.path === '/arabic-pdf-form-filler' || route.path === '/ar/pdf-mail-merge'
   const pricing = showCommercial
     ? renderToStaticMarkup(createElement(PricingComparisonSlot, { config: commercialConfig, locale: lang }))
@@ -271,20 +276,7 @@ function workbenchContent(route, lang) {
     ? renderToStaticMarkup(createElement(CompetitorProofCard, { locale: lang }))
     : ''
   return `<script type="application/json" data-workbench-labels>${escapeScriptJson(language.labels)}</script>
-<template data-idle-queue>${queue}</template>
-<template data-idle-preview>${preview}</template>
-<template data-idle-glossary>${glossary}</template>
-<template data-idle-exports>${exports}</template>
-<template data-idle-quickstart>${quickstart('fill')}</template>
-<template data-idle-quickstart-extract>${quickstart('extract')}</template>
-<template data-idle-quickstart-verify>${quickstart('verify')}</template>
-<template data-idle-progress>${progress}</template>
-<template data-idle-samples>${samples}</template>
-<template data-idle-checklist>${checklist}</template>
-<template data-idle-fill>${fill}</template>
-<template data-idle-header>${header}</template>
-<template data-idle-hero>${hero}</template>
-<template data-idle-footer>${footer}</template>
+${idle}
 <section data-route-content>
   <h1>${escapeHtml(route.heading)}</h1>
   <p data-route-summary>${escapeHtml(route.summary)}</p>

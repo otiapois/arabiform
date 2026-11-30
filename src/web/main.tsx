@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { App } from './App';
+import { App, type IdlePanels } from './App';
 import type { translator } from './labels';
 import type { MenaStarterLaunch } from './mena-routes';
 import './styles.css';
@@ -12,20 +12,14 @@ const base = import.meta.env.BASE_URL;
 const routePath = '/' + (location.pathname.startsWith(base) ? location.pathname.slice(base.length).replace(/\/$/, '') : '');
 
 function mountWorkbench(language: ReturnType<typeof translator>, initialPrepressDemo: boolean, initialStarter?: MenaStarterLaunch) {
-  const route = root.querySelector('[data-route-content]');
-  const details = route?.querySelector('[data-route-details]');
-  const idle = (name: string) => root.querySelector<HTMLTemplateElement>('[data-idle-' + name + ']')!.innerHTML;
-  const idlePanels = import.meta.env.DEV ? undefined : {
-    queue: idle('queue'), exports: idle('exports'), preview: idle('preview'), glossary: idle('glossary'),
-    quickstart: { fill: idle('quickstart'), extract: idle('quickstart-extract'), verify: idle('quickstart-verify') },
-    progress: idle('progress'), samples: idle('samples'), checklist: idle('checklist'), fill: idle('fill'),
-    header: idle('header'), hero: idle('hero'), footer: idle('footer'),
-  };
+  const details = root.querySelector('[data-route-details]');
+  const idlePanels = import.meta.env.DEV ? undefined : Object.fromEntries(Array.from(
+    root.querySelectorAll<HTMLTemplateElement>('template[data-idle]'),
+    ({ dataset, innerHTML }) => [dataset.idle!, innerHTML],
+  )) as IdlePanels;
   createRoot(root).render(
     <App
       language={language}
-      heading={route?.querySelector('h1')?.textContent?.trim()}
-      summary={route?.querySelector('[data-route-summary]')?.textContent?.trim()}
       details={details ? { __html: details.innerHTML } : undefined}
       idlePanels={idlePanels}
       initialPrepressDemo={initialPrepressDemo}
@@ -90,12 +84,8 @@ if (import.meta.env.DEV) {
   })();
 } else {
   const arabic = routePath === '/ar/pdf-mail-merge';
-  const locale = arabic ? 'ar' : 'en';
-  document.documentElement.lang = locale;
-  document.documentElement.dir = arabic ? 'rtl' : 'ltr';
-
   const language: ReturnType<typeof translator> = {
-    locale, arabic,
+    locale: arabic ? 'ar' : 'en', arabic,
     labels: JSON.parse(root.querySelector<HTMLScriptElement>('[data-workbench-labels]')!.text),
   };
   const hash = location.hash;

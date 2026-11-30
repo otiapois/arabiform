@@ -53,16 +53,22 @@ export function SiteHeaderCopy({ language: { arabic, labels, zh }, base }: { lan
   );
 }
 
-export function HeroCopy({ language: { labels }, heading, summary, fillMode = true, sampleBusy, prepressOpen, severity, description }: {
+export type HeroSeverity = 'RED' | 'YELLOW' | 'GREEN';
+
+export function prepressDescription(language: Language, severity?: HeroSeverity) {
+  return severity && language.labels.shell[severity === 'RED' ? 'needsAttention' : severity === 'YELLOW' ? 'review' : 'looksGood'];
+}
+
+export function HeroCopy({ language, heading, summary, fillMode = true, sampleBusy, prepressOpen, severity }: {
   language: Language;
   heading?: string;
   summary?: string;
   fillMode?: boolean;
   sampleBusy?: boolean;
   prepressOpen?: boolean;
-  severity?: string;
-  description?: string;
+  severity?: HeroSeverity;
 }) {
+  const { labels } = language;
   return <>
     <div>
       <h1 id="studio-title">{heading || labels.title}</h1>
@@ -77,7 +83,7 @@ export function HeroCopy({ language: { labels }, heading, summary, fillMode = tr
         {labels.trySample}
       </button>
       <button type="button" id="check-before-export" className="button secondary prepress-trigger" hidden={!fillMode}
-        aria-haspopup="dialog" aria-expanded={prepressOpen === true} data-severity={severity} aria-description={description}>
+        aria-haspopup="dialog" aria-expanded={prepressOpen === true} data-severity={severity} aria-description={prepressDescription(language, severity)}>
         <span aria-hidden="true" className="prepress-light" />
         {labels.shell.prepress}
       </button>

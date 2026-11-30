@@ -152,8 +152,10 @@ function entrySize(html, route, manifest, chunksByFile, sourcesByFile) {
   } else {
     const idlePanels = ['queue', 'exports', 'preview', 'glossary', 'quickstart', 'quickstart-extract',
       'quickstart-verify', 'progress', 'samples', 'checklist', 'fill', 'header', 'hero', 'footer']
-    for (const marker of idlePanels.map(panel => 'data-idle-' + panel)) {
-      requireCheck(tags(html, 'template').filter(tag => tag.has(marker)).length === 1, route + ' needs one ' + marker + ' template')
+    for (const panel of idlePanels) {
+      const marker = 'data-idle-' + panel
+      const templates = tags(html, 'template').filter(tag => tag.has(marker))
+      requireCheck(templates.length === 1 && templates[0].get('data-idle') === panel, route + ' needs one ' + marker + ' template')
     }
   }
   requireCheck(scripts.some(tag => tag.get('type') === 'module'), route + ' needs a local entry script')

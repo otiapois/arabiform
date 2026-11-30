@@ -11,6 +11,7 @@ type FilePickerProps = {
   loadingLabel?: string;
   onChoose: (file: File) => void;
   allowDrop?: boolean;
+  fillCommand?: 'loadPdf' | 'loadRoster';
 };
 
 export function chooseLocalFile(event: ChangeEvent<HTMLInputElement>, onChoose: (file: File) => void) {
@@ -19,7 +20,7 @@ export function chooseLocalFile(event: ChangeEvent<HTMLInputElement>, onChoose: 
   if (file) onChoose(file);
 }
 
-export default function FilePicker({ id, label, pickerLabel, accept, filename, placeholder, isLoading, loadingLabel, onChoose, allowDrop }: FilePickerProps) {
+export default function FilePicker({ id, label, pickerLabel, accept, filename, placeholder, isLoading, loadingLabel, onChoose, allowDrop, fillCommand }: FilePickerProps) {
   return (
     <div className="file-picker">
       <label className="field-label" htmlFor={id}>{label}</label>
@@ -38,6 +39,7 @@ export default function FilePicker({ id, label, pickerLabel, accept, filename, p
             type="file"
             id={id}
             data-testid={id}
+            data-fill-command={fillCommand}
             accept={accept}
             aria-label={pickerLabel}
             onChange={(event) => chooseLocalFile(event, onChoose)}

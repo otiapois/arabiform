@@ -88,6 +88,7 @@ export function FillWorkbenchPane({
             <div data-fill-pdf>
               <FilePicker
                 id="pdf-upload"
+                fillCommand="loadPdf"
                 label={labels.yourTemplate}
                 pickerLabel={labels.choosePdf}
                 accept=".pdf,application/pdf"
@@ -103,6 +104,7 @@ export function FillWorkbenchPane({
             <div>
               <FilePicker
                 id="roster-upload"
+                fillCommand="loadRoster"
                 label={labels.yourRoster}
                 pickerLabel={labels.chooseRoster}
                 accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -213,7 +215,7 @@ export function FillWorkbenchPane({
               <div className="actions compact">
                 <label className="button secondary preset-picker">
                   {labels.presetImport}
-                  <input type="file" data-testid="preset-upload" aria-label={labels.presetImport} accept=".json,application/json" disabled={desk?.exporting}
+                  <input type="file" data-testid="preset-upload" data-fill-command="importPreset" aria-label={labels.presetImport} accept=".json,application/json" disabled={desk?.exporting}
                     onChange={(event) => chooseLocalFile(event, (file) => withDesk((current) => void current.importPreset(file)))} />
                 </label>
                 <button type="button" className="button secondary" data-testid="preset-download" disabled={!desk?.template || !desk.sheet || desk.settingsSaveBlocked || desk.virtualTemplateBlocked || desk.conditionalSaveBlocked}
