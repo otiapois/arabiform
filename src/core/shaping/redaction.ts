@@ -1,6 +1,6 @@
 import { DEFAULT_FILENAME_PATTERN, physicalFilenameColumns } from '../roster/filenames';
 import { conditionalRuleColumns, type ConditionalFieldRule } from '../rules/conditional-fields';
-import type { TafqeetSourceRow } from '../tafqeet/fields';
+import { TAFQEET_INPUT_COLUMNS, type TafqeetSourceRow } from '../tafqeet/fields';
 
 export type MaskPolicy = 'none' | 'keep-last-4' | 'full-mask';
 
@@ -33,8 +33,7 @@ export function protectedTafqeetInputs(
   mapping: Readonly<Record<string, string>>,
   rules: readonly ConditionalFieldRule[] = [],
 ): (keyof TafqeetSourceRow)[] {
-  const inputs = ['Amount', 'Currency', 'Subtotal'] as const;
-  return inputs.filter((field) => protectedColumns.has(field) || protectedColumns.has(mapping[field] ?? '') ||
+  return TAFQEET_INPUT_COLUMNS.filter((field) => protectedColumns.has(field) || protectedColumns.has(mapping[field] ?? '') ||
     rules.some((rule) => rule.field === field && conditionalRuleColumns(rule).some((column) => protectedColumns.has(column))));
 }
 

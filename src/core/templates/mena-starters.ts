@@ -3,10 +3,10 @@ import { renderStarterTemplate, type StarterTemplate } from '../studio/templates
 import { MENA_TAX_INVOICE_SUBJECT } from '../tafqeet/fields';
 import { menaHrStarters } from './mena-hr-starters';
 import { menaCompanionStarters } from './mena-companion-starters';
+import { menaProcurementPayrollStarters } from './mena-procurement-payroll';
+import { MENA_STARTER_IDS, type MenaStarterId } from './mena-starter-ids';
 
-export const MENA_STARTER_IDS = ['receipt-voucher', 'tax-invoice', 'quotation', 'hr-certificate',
-  'attendance-sheet', 'leave-request', 'eosb-settlement', 'delivery-note'] as const;
-export type MenaStarterId = typeof MENA_STARTER_IDS[number];
+export { MENA_STARTER_IDS, type MenaStarterId } from './mena-starter-ids';
 
 const a4: [number, number] = [595.28, 841.89];
 const text = (name: string, en: string, ar: string) => ({ name, kind: 'text', label: [en, ar] } as const);
@@ -19,6 +19,7 @@ const details = text('Description', 'Description', 'البيان');
 const templates: Record<MenaStarterId, StarterTemplate> = {
   ...menaHrStarters,
   ...menaCompanionStarters,
+  ...menaProcurementPayrollStarters,
   'receipt-voucher': {
     size: a4,
     title: ['Cash Receipt & Payment Voucher', 'سند قبض وصرف نقدي'],
