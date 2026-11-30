@@ -10,6 +10,9 @@ const assets = {
     arabic: 'public/fonts/NotoNaskhArabic-Regular.ttf',
     latin: 'public/fonts/NotoSans-Regular.ttf',
   },
+  'fonts-cjk': {
+    cjk: 'public/fonts/NotoSansSC-Subset-Regular.ttf',
+  },
   sample: {
     template: 'fixtures/golden/template.pdf',
     roster: 'fixtures/golden/roster.csv',
@@ -62,9 +65,14 @@ function chunkSources(): Plugin {
       // Vite's manifest identifies chunks, but omits sources merged into an entry.
       const sources = Object.fromEntries(Object.values(bundle).flatMap((output) => output.type !== 'chunk' ? [] : [[
         output.fileName,
-        Object.keys(output.modules).flatMap((id) => id.startsWith(root + 'src/')
-          ? [id.slice(root.length)]
-          : id === '\0virtual:arabiform/fonts' ? [id.slice(1)] : []).sort(),
+        Object.keys(output.modules).flatMap((moduleId) => {
+          const id = moduleId.replace(/^\0/, '').replaceAll('\\', '/');
+          if (id.startsWith(root + 'src/')) return [id.slice(root.length)];
+          if (id === 'virtual:arabiform/fonts' || id === 'virtual:arabiform/fonts-cjk') return [id];
+          // Linked worktrees may resolve runtime packages from the main worktree.
+          const runtime = /\/(node_modules\/(?:react|react-dom|scheduler)\/.+)/.exec(id);
+          return runtime ? [runtime[1]!] : [];
+        }).sort(),
       ]]));
       this.emitFile({ type: 'asset', fileName: '.vite/chunk-sources.json', source: JSON.stringify(sources) });
     },

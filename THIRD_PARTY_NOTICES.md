@@ -1,10 +1,10 @@
 # Third-party notices
 
-This notice covers the fonts and runtime packages distributed with ArabiForm. It also includes the notices for the JavaScript fuzz-test dependencies. The release build includes this file, the ArabiForm [MIT license](LICENSE), and both original font licenses.
+This notice covers the fonts and runtime packages distributed with ArabiForm. It also includes the notices for the JavaScript fuzz-test dependencies. The release build includes this file, the ArabiForm [MIT license](LICENSE), and the font licenses.
 
 ## Bundled fonts
 
-ArabiForm distributes two fonts. Both files are the unchanged static Regular, unhinted TrueType binaries from the official Noto releases. Each release's original OFL text is included alongside its font.
+ArabiForm distributes Noto Naskh Arabic Regular and Noto Sans Regular as unchanged static, unhinted TrueType binaries from the official Noto releases. Each release's original OFL text is included alongside its font.
 
 | Font | Release and archive member | SHA-256 | Original OFL 1.1 |
 | --- | --- | --- | --- |
@@ -14,6 +14,8 @@ ArabiForm distributes two fonts. Both files are the unchanged static Regular, un
 The [Noto Naskh Arabic release archive](https://github.com/notofonts/arabic/releases/download/NotoNaskhArabic-v2.021/NotoNaskhArabic-v2.021.zip) has SHA-256 `6c050ab9bd087d69b733c505a7576e60c528c2f33cd7b91005a5bd7da4514032`. Its original OFL file has SHA-256 `a7a5a25eb188bf1cd96982030d53e23c33485c69b1044a562254226857ee13af`.
 
 The [Noto Sans release archive](https://github.com/notofonts/latin-greek-cyrillic/releases/download/NotoSans-v2.015/NotoSans-v2.015.zip) has SHA-256 `0c34df072a3fa7efbb7cbf34950e1f971a4447cffe365d3a359e2d4089b958f5`. Its original OFL file has SHA-256 `cee9892f9f0cc8fe882c9e9537ee6a89621d86ee7ceaf70b02e2b2b1c25c061a`.
+
+ArabiForm CJK Regular (`NotoSansSC-Subset-Regular.ttf`) is a static Regular TrueType subset of the local Noto Sans SC version 2.04 variable font. The source font has SHA-256 `763146584cf0710223441356b4395e279021b0806c196614377a7a0174ae074a`. Copyright 2014–2021 Adobe. The Reserved Font Name is `Source`. The distributed license has SHA-256 `1c05c68c34f9708415aada51f17e1b0092d2cea709bf4a94cd38114f9e73d7d9`. [SIL Open Font License 1.1](public/fonts/NotoSansSC-OFL.txt) · [Upstream license](https://raw.githubusercontent.com/google/fonts/main/ofl/notosanssc/OFL.txt) · [Rebuild instructions](public/fonts/README.md)
 
 Custom `.ttf` and `.otf` files are supplied by the user and processed locally in the current browser tab. Generated PDFs may embed data from the selected font. Use a font whose license permits PDF embedding and the intended distribution of those PDFs.
 
