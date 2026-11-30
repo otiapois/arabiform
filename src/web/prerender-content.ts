@@ -1,3 +1,4 @@
+export { App } from './App';
 export { ExportPanelContent } from './ExportPanel';
 export { QueuePanelContent } from './QueuePanel';
 export { EmptyPreview, SourceGlossary } from './IdleWorkbenchCopy';

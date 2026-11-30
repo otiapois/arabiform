@@ -31,6 +31,7 @@ function withBundle(site: string | undefined, check: (dist: string, verify: (arg
       'src/web/commercial-config.ts', 'src/web/components/CompetitorProofCard.tsx', 'src/web/components/PricingComparisonSlot.tsx',
       'src/web/prerender-content.ts', 'src/web/labels.ts', 'src/web/IdleWorkbenchCopy.tsx', 'src/web/QueuePanel.tsx', 'src/web/ExportPanel.tsx',
       'src/web/FillWorkbenchPane.tsx', 'src/web/FilePicker.tsx', 'src/web/DeferredFillView.tsx',
+      'src/web/App.tsx', 'src/web/startup-actions.ts', 'src/web/components/MoreToolsMenuSlot.tsx',
       'src/web/GuidedStart.tsx', 'src/web/WorkbenchStaticCopy.tsx', 'src/web/workbench-defaults.ts',
       'src/web/mena-routes.ts', 'src/web/components/StarterGallerySlot.tsx',
       'src/web/pages/MenaDocLandingShell.tsx', 'src/web/pages/TafqeetLandingShell.tsx', 'src/web/pages/HrLandingShell.tsx',
@@ -50,7 +51,7 @@ function withBundle(site: string | undefined, check: (dist: string, verify: (arg
     mkdirSync(join(dist, 'assets'), { recursive: true });
     mkdirSync(join(dist, '.vite'));
     const index = readFileSync(join(project, 'index.html'), 'utf8');
-    writeFileSync(join(dist, 'index.html'), index.replace('/src/web/main.tsx', base + 'assets/index-test.js'));
+    writeFileSync(join(dist, 'index.html'), index.replace('/src/web/startup.ts', base + 'assets/index-test.js'));
     writeFileSync(join(dist, 'assets/index-test.js'), '// synthetic entry');
     writeFileSync(join(dist, 'assets/tafqeet-test.js'), '// synthetic Tafqeet entry');
     writeFileSync(join(dist, 'assets/tafqeet-engine-test.js'), '// synthetic Tafqeet engine');
@@ -108,25 +109,25 @@ it('accepts the default local build and rejects an extra HTML page', () => {
 it('enforces the raw and gzip entry limits independently', () => {
   withBundle(undefined, (dist, verify) => {
     const entry = join(dist, 'assets/index-test.js');
-    writeFileSync(entry, ' '.repeat(237_000));
+    writeFileSync(entry, ' '.repeat(15_000));
     const atRawLimit = verify();
     expect(atRawLimit.status, atRawLimit.stderr).toBe(0);
-    writeFileSync(entry, ' '.repeat(237_001));
+    writeFileSync(entry, ' '.repeat(15_001));
     const aboveRawLimit = verify();
     expect(aboveRawLimit.status).toBe(1);
-    expect(aboveRawLimit.stderr).toContain('entry JS exceeds its budget: 237001 raw');
+    expect(aboveRawLimit.stderr).toContain('entry JS exceeds its budget: 15001 raw');
 
-    const lowCompressibility = createHash('shake256', { outputLength: 74_000 }).update('release budget fixture').digest();
+    const lowCompressibility = createHash('shake256', { outputLength: 6_000 }).update('release budget fixture').digest();
     const gzipOverhead = gzipSync(lowCompressibility).length - lowCompressibility.length;
-    const rawAtGzipLimit = 74_000 - gzipOverhead;
+    const rawAtGzipLimit = 6_000 - gzipOverhead;
     writeFileSync(entry, lowCompressibility.subarray(0, rawAtGzipLimit));
     const atGzipLimit = verify();
     expect(atGzipLimit.status, atGzipLimit.stderr).toBe(0);
-    expect(atGzipLimit.stdout).toContain(' / 74000 gzip bytes');
+    expect(atGzipLimit.stdout).toContain(' / 6000 gzip bytes');
     writeFileSync(entry, lowCompressibility.subarray(0, rawAtGzipLimit + 1));
     const aboveGzipLimit = verify();
     expect(aboveGzipLimit.status).toBe(1);
-    expect(aboveGzipLimit.stderr).toContain('entry JS exceeds its budget: ' + (rawAtGzipLimit + 1) + ' raw / 74001 gzip bytes');
+    expect(aboveGzipLimit.stderr).toContain('entry JS exceeds its budget: ' + (rawAtGzipLimit + 1) + ' raw / 6001 gzip bytes');
   });
 }, 30_000);
 
@@ -151,15 +152,15 @@ it('charges each transitive static and preloaded chunk once and defers dynamic c
       'assets/shared.js': [], 'assets/preloaded.js': [], 'assets/transitive.js': [], 'assets/later.js': [],
     }));
     const entry = readFileSync(join(dist, 'assets/index-test.js'));
-    writeFileSync(join(dist, 'assets/shared.js'), ' '.repeat(100_000));
-    writeFileSync(join(dist, 'assets/preloaded.js'), ' '.repeat(50_000));
-    writeFileSync(join(dist, 'assets/transitive.js'), ' '.repeat(237_000 - 150_000 - entry.length));
-    writeFileSync(join(dist, 'assets/later.js'), ' '.repeat(237_002));
+    writeFileSync(join(dist, 'assets/shared.js'), ' '.repeat(5_000));
+    writeFileSync(join(dist, 'assets/preloaded.js'), ' '.repeat(5_000));
+    writeFileSync(join(dist, 'assets/transitive.js'), ' '.repeat(5_000 - entry.length));
+    writeFileSync(join(dist, 'assets/later.js'), ' '.repeat(15_002));
     const below = verify();
     expect(below.status, below.stderr).toBe(0);
-    expect(below.stdout).toContain('237000 raw');
-    writeFileSync(join(dist, 'assets/transitive.js'), ' '.repeat(237_001 - 150_000 - entry.length));
-    expect(verify().stderr).toContain('/ entry JS exceeds its budget: 237001 raw');
+    expect(below.stdout).toContain('15000 raw');
+    writeFileSync(join(dist, 'assets/transitive.js'), ' '.repeat(5_001 - entry.length));
+    expect(verify().stderr).toContain('/ entry JS exceeds its budget: 15001 raw');
   });
 }, 30_000);
 
@@ -168,10 +169,13 @@ it('rejects deferred entry modules by chunk file and coalesced source', () => {
     const auditPath = join(dist, '.vite/chunk-sources.json');
     const sources = JSON.parse(readFileSync(auditPath, 'utf8'));
     const entry = 'assets/index-test.js';
-    writeFileSync(auditPath, JSON.stringify({ ...sources, [entry]: ['src/web/ActiveModesHost.tsx'] }));
-    expect(verify().stderr).toContain('a deferred workbench module: ' + entry + ' (src/web/ActiveModesHost.tsx)');
+    for (const source of ['src/web/WorkbenchApp.tsx', 'src/web/commercial.ts', 'src/core/commercial/index.ts',
+      'node_modules/react-dom/cjs/react-dom-client.production.js', 'virtual:arabiform/fonts', 'virtual:arabiform/fonts-cjk']) {
+      writeFileSync(auditPath, JSON.stringify({ ...sources, [entry]: [source] }));
+      expect(verify().stderr).toContain('a deferred workbench module: ' + entry + ' (' + source + ')');
+    }
 
-    const lazyFile = 'assets/GuidedStart-abcdefgh.js';
+    const lazyFile = 'assets/statement-pack.worker-abcdefgh.js';
     writeFileSync(auditPath, JSON.stringify({ ...sources, [lazyFile]: [] }));
     const manifestPath = join(dist, '.vite/manifest.json');
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));

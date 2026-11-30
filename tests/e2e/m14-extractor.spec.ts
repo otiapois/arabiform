@@ -189,8 +189,9 @@ for (const arabic of [false, true]) {
     await expect(panel).toHaveCSS('direction', arabic ? 'rtl' : 'ltr');
     await page.waitForLoadState('networkidle');
     const activated = snapshot().slice(idle.length);
+    expect(activated[0]).toMatch(/\/WorkbenchApp-[\w-]+\.js$/);
     expect(activated.some(path => /\/PdfExtractor-/.test(path))).toBe(true);
-    expect(activated.filter(path => !/\/(PdfExtractor|Filename)-/.test(path))).toEqual([]);
+    expect(activated.slice(1).filter(path => !/\/(PdfExtractor|Filename)-/.test(path))).toEqual([]);
     await noOverflow(page);
     const demo = page.getByTestId('extract-demo');
     await expect(demo).toHaveText(arabic ? /جرّب/ : /Synthetic/);

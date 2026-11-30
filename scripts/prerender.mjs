@@ -11,7 +11,7 @@ const { module: {
   BidiPreflightLandingShell, bidiPreflightLandings, MenaDocLandingShell, menaLandings, TafqeetLandingShell, HrLandingShell, hrLanding,
   SaudiEosbLandingShell, eosbLanding, HijriDateLandingShell, hijriLanding,
   NitaqatLandingShell, nitaqatLanding, ProcurementPayslipLandingShell, procurementPayrollLanding,
-  commercialConfig, CompetitorProofCard, ExportPanelContent, PricingComparisonSlot, QueuePanelContent, EmptyPreview, SourceGlossary, GuidedProgress, QuickStart, SampleCards, ScopeChecklist, SiteHeaderCopy, HeroCopy, SiteFooterCopy, FillWorkbenchPane, translator,
+  App, commercialConfig, CompetitorProofCard, ExportPanelContent, PricingComparisonSlot, QueuePanelContent, EmptyPreview, SourceGlossary, GuidedProgress, QuickStart, SampleCards, ScopeChecklist, SiteHeaderCopy, HeroCopy, SiteFooterCopy, FillWorkbenchPane, translator,
 } } =
   await runnerImport('/src/web/prerender-content.ts', { root: project })
 const base = normalizeBasePath(process.env.VITE_BASE)
@@ -184,9 +184,10 @@ function entryAsset(id) {
 }
 const metaMarker = '<!-- ARABIFORM_META -->'
 const contentMarker = '<!-- ARABIFORM_CONTENT -->'
+const idleCopyMarker = '<!-- ARABIFORM_IDLE_COPY -->'
 const defaultLanguage = '<html lang="en" dir="ltr">'
 const titleTag = /<title>[^<]*<\/title>/
-if (!template.includes(metaMarker) || !template.includes(contentMarker) ||
+if (!template.includes(metaMarker) || !template.includes(contentMarker) || !template.includes(idleCopyMarker) ||
     !template.includes(defaultLanguage) || !titleTag.test(template)) {
   throw new Error('Vite output is missing the ArabiForm prerender template markers')
 }
@@ -263,11 +264,11 @@ function workbenchContent(route, lang) {
   const header = renderToStaticMarkup(createElement(SiteHeaderCopy, { language, base }))
   const hero = renderToStaticMarkup(createElement(HeroCopy, { language, heading: route.heading, summary: route.summary }))
   const footer = renderToStaticMarkup(createElement(SiteFooterCopy, { language, shortcuts: lang === 'ar' ? '? ؟' : '?' }))
-  const idle = Object.entries({
-    queue, preview, glossary, exports, quickstart: quickstart('fill'),
+  const deferredCopy = {
+    queue, preview, glossary, exports,
     'quickstart-extract': quickstart('extract'), 'quickstart-verify': quickstart('verify'),
-    progress, samples, checklist, fill, header, hero, footer,
-  }).map(([name, html]) => `<template data-idle-${name} data-idle="${name}">${html}</template>`).join('\n')
+    progress, samples,
+  }
   const showCommercial = route.path === '/' || route.path === '/arabic-pdf-form-filler' || route.path === '/ar/pdf-mail-merge'
   const pricing = showCommercial
     ? renderToStaticMarkup(createElement(PricingComparisonSlot, { config: commercialConfig, locale: lang }))
@@ -275,12 +276,7 @@ function workbenchContent(route, lang) {
   const proof = showCommercial
     ? renderToStaticMarkup(createElement(CompetitorProofCard, { locale: lang }))
     : ''
-  return `<script type="application/json" data-workbench-labels>${escapeScriptJson(language.labels)}</script>
-${idle}
-<section data-route-content>
-  <h1>${escapeHtml(route.heading)}</h1>
-  <p data-route-summary>${escapeHtml(route.summary)}</p>
-  <div data-route-details>
+  const details = { __html: `
     ${pricing}
     ${proof}
     <div class="route-prose">
@@ -291,8 +287,15 @@ ${idle}
       <dl>${faq}</dl>
       <ul>${links}</ul>
     </div>
-  </div>
-</section>`
+  ` }
+  const content = renderToString(createElement(App, {
+    language, base, initialPath: mountedPath(route.path), details,
+    idlePanels: { ...deferredCopy, quickstart: quickstart('fill'), checklist, fill, header, hero, footer },
+  }))
+  const labels = `<script type="application/json" data-workbench-labels>${escapeScriptJson(language.labels)}</script>`
+  const templates = Object.entries(deferredCopy)
+    .map(([name, html]) => `<template data-idle-${name} data-idle="${name}">${html}</template>`)
+  return { content, idleCopy: [labels, ...templates].join('\n') }
 }
 
 // Landing HTML uses plain workbench links and calculators have their own client entries.
@@ -329,12 +332,13 @@ async function writeRoute(route) {
     }),
   ].join('\n    ')
 
-  const content = route.render ? route.render() : workbenchContent(route, lang)
+  const { content, idleCopy = '' } = route.render ? { content: route.render() } : workbenchContent(route, lang)
   const html = (route.render ? staticTemplate : template)
     .replace(defaultLanguage, `<html lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}">`)
     .replace(titleTag, () => `<title>${escapeHtml(route.title)}</title>`)
     .replace(metaMarker, () => metadata)
     .replace(contentMarker, () => content)
+    .replace(idleCopyMarker, () => idleCopy)
     .replace('</body>', () => route.script
       ? `<script type="module" src="${entryAsset(route.script)}"></script>\n  </body>`
       : '</body>')

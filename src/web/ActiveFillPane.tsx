@@ -1,12 +1,13 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
-import { FillWorkbenchPane, type FillDrawer, type FillPaneProps, type FillPaneSeed } from './FillWorkbenchPane';
+import { FillWorkbenchPane, type FillPaneProps, type FillPaneSeed } from './FillWorkbenchPane';
+import type { FillDrawer } from './startup-actions';
 
 type Props = FillPaneProps & {
   host: HTMLDivElement;
   initialLanguage: FillPaneProps['language'];
   idlePanels?: FillPaneProps['initialPanels'];
-  coldDrawers: ReadonlySet<HTMLDetailsElement>;
+  coldDrawers: ReadonlyMap<FillDrawer, HTMLDetailsElement>;
   onReady: () => void;
 };
 
@@ -31,7 +32,7 @@ export default function ActiveFillPane({ host, initialLanguage, idlePanels, cold
       cliSummary: host.querySelector('[data-fill-drawer="cli"] > summary')?.outerHTML,
       details: {},
     };
-    for (const drawer of first.coldDrawers) seed.details[drawer.dataset.fillDrawer as FillDrawer] = drawer.open;
+    for (const [drawer, element] of first.coldDrawers) seed.details[drawer] = element.open;
     const pane = <MountedPane {...first.current} seed={seed} onCommit={onCommit}
       language={staticPane ? first.initialLanguage : first.current.language}
       initialPanels={staticPane ? first.idlePanels : first.current.initialPanels}
