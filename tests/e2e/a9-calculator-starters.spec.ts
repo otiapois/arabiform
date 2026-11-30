@@ -27,8 +27,9 @@ async function noCalculatorOverflow(page: Page) {
 }
 
 async function ready(page: Page, template: string, roster: string, rows: number) {
-  await expect(page.getByText(template, { exact: true })).toBeVisible();
-  await expect(page.getByText(roster, { exact: true })).toBeVisible();
+  const sources = page.locator('.source-panel .primary-sources');
+  await expect(sources.getByText(template, { exact: true })).toBeVisible();
+  await expect(sources.getByText(roster, { exact: true })).toBeVisible();
   await expect(page.getByTestId('total-count')).toHaveText(String(rows));
   await expect(page.getByTestId('ready-count')).toHaveText(String(rows));
   await expect(page.getByTestId('flagged-count')).toHaveText('0');
