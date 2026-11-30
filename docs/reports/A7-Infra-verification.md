@@ -40,3 +40,10 @@ PyMuPDF 1.26.7 在 4× 分辨率执行 114 个案例，包含原有全部 110 �
 基线 `3ca508445355ef154c272147f33e96c9daa31042`。24 份源 CSS 的路径、文件长度、磁盘 SHA-256 与 Git blob 逐一相同。`fixtures/.gitattributes` 的 Git blob 为 `16687c743d52cd6832cb834023e0b8160b38bf1e`，磁盘文件为 63 B，SHA-256 为 `ae9ffd9ead7fb974cdd02e20058d126d6b789349f82a3592cc1313db5dbb6f47`。package 与 lockfile 根版本均为 3.8.0，依赖版本与基线相同。默认构建已恢复，4187、4189 均实测拒绝新连接。[受保护文件](../../test-results/a7-evidence/qa-main/17c058a7e94d/protected-proof.json) · [端口回执](../../test-results/a7-evidence/qa-main/17c058a7e94d/ports-closed.json)
 
 本报告交付本地 A7-Infra 工程验收。原始证据保存在本机 Git 忽略的 test-results 目录。视觉设计由 A7-UI 接续，正式产品验收与发布由 A7-QA 负责。
+
+
+## 主分支收口
+
+独立验收提交 `fd6165907bd3006cc89267065afc2122e34f26b2` 已快进至 `main`，四个 A7 临时工作树及对应分支均已清理。默认 `/` 构建恢复后再次通过发布检查。24 份源 CSS 及 fixture 属性文件均通过逐字节核对。 [清理凭据](../../test-results/a7-evidence/lead-worktree-cleanup.json) · [默认构建复核](../../test-results/a7-evidence/lead-default-release-final.log)
+
+A7-Infra 已验收，可以交给 Antigravity 进入 Stage A7-UI。
