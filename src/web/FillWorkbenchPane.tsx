@@ -6,11 +6,11 @@ import type { FlatSource } from './fill-template-source';
 import type { translator } from './labels';
 import type { useWorkbench } from './useWorkbench';
 import type { PrepressAudit } from '../core/prepress/inspector';
+import type { FillDrawer } from './startup-actions';
 
 type Desk = ReturnType<typeof useWorkbench>;
 type Language = ReturnType<typeof translator>;
 export type IdleFillCopy = { queue: string; exports: string; preview: string; glossary: string; progress: string; samples: string };
-export type FillDrawer = 'starter' | 'archive' | 'rules' | 'lookup' | 'validation' | 'settings' | 'seal';
 
 export type FillPaneSeed = { pattern?: string; cliSummary?: string; details: Partial<Record<FillDrawer, boolean>> };
 export type FillPaneProps = {

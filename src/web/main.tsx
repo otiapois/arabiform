@@ -1,27 +1,17 @@
 import { createRoot } from 'react-dom/client';
-import { App, type IdlePanels } from './App';
+import { App } from './App';
 import type { translator } from './labels';
 import type { MenaStarterLaunch } from './mena-routes';
-import './styles.css';
-import './pages/bidi-landing.css';
-import './components/a2-ui.css';
-import './pages/a5-mena.css';
 
 const root = document.querySelector('#root')!;
 const base = import.meta.env.BASE_URL;
 const routePath = '/' + (location.pathname.startsWith(base) ? location.pathname.slice(base.length).replace(/\/$/, '') : '');
 
 function mountWorkbench(language: ReturnType<typeof translator>, initialPrepressDemo: boolean, initialStarter?: MenaStarterLaunch) {
-  const details = root.querySelector('[data-route-details]');
-  const idlePanels = import.meta.env.DEV ? undefined : Object.fromEntries(Array.from(
-    root.querySelectorAll<HTMLTemplateElement>('template[data-idle]'),
-    ({ dataset, innerHTML }) => [dataset.idle!, innerHTML],
-  )) as IdlePanels;
   createRoot(root).render(
     <App
       language={language}
-      details={details ? { __html: details.innerHTML } : undefined}
-      idlePanels={idlePanels}
+      initialPath={location.pathname}
       initialPrepressDemo={initialPrepressDemo}
       initialStarter={initialStarter}
     />,
@@ -82,17 +72,4 @@ if (import.meta.env.DEV) {
         workbench ? menaStarterFromHash(location.hash) : undefined);
     }
   })();
-} else {
-  const arabic = routePath === '/ar/pdf-mail-merge';
-  const language: ReturnType<typeof translator> = {
-    locale: arabic ? 'ar' : 'en', arabic,
-    labels: JSON.parse(root.querySelector<HTMLScriptElement>('[data-workbench-labels]')!.text),
-  };
-  const hash = location.hash;
-  const workbench = arabic || routePath === '/';
-  if (workbench && hash.startsWith('#mena-starter=')) {
-    void import('./mena-routes').then(({ menaStarterFromHash }) => mountWorkbench(language, false, menaStarterFromHash(hash)));
-  } else {
-    mountWorkbench(language, workbench && hash === '#bidi-preflight-demo');
-  }
 }

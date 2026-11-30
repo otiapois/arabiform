@@ -62,7 +62,10 @@ for (const language of ['en', 'ar'] as const) {
     await expect(status).toHaveRole('status');
     await page.waitForLoadState('networkidle');
     const helperScripts = scripts().slice(idle.length);
-    expect(helperScripts).toEqual([expect.stringMatching(/^\/assets\/LocalCliCommand-[\w-]+\.js$/)]);
+    expect(helperScripts).toEqual([
+      expect.stringMatching(/^\/assets\/WorkbenchApp-[\w-]+\.js$/),
+      expect.stringMatching(/^\/assets\/LocalCliCommand-[\w-]+\.js$/),
+    ]);
     await page.keyboard.press('Tab');
     await expect(field).toBeFocused();
     await page.keyboard.press('Tab');

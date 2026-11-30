@@ -7,9 +7,12 @@ import type { CommercialOfferId } from './commercial-config';
 import type { MenaStarterLaunch } from './mena-routes';
 import type { FlatSource, MigratedTemplate } from './fill-template-source';
 import type { useWorkbench } from './useWorkbench';
-import type { SampleWorkflow } from './workbench-defaults';
 import type { IdleFillCopy } from './FillWorkbenchPane';
-import type { DesignSession, UtilityMode } from './UtilityModes';
+import type { DesignSession } from './UtilityModes';
+import {
+  captureFillIntent, captureShellClick, characterShortcut, fillEventTypes, workbenchModes,
+  type FillDrawer, type WorkbenchIntent, type WorkbenchMode as Mode,
+} from './startup-actions';
 
 const WorkbenchRuntime = lazy(() => import('./WorkbenchRuntime'));
 const DeferredFillView = lazy(() => import('./DeferredFillView'));
@@ -23,30 +26,32 @@ function closest<T extends Element>(event: MouseEvent, selector: string) {
 }
 
 type Desk = ReturnType<typeof useWorkbench>;
-type Mode = 'fill' | 'extract' | UtilityMode;
-const modes: readonly Mode[] = ['fill', 'extract', 'design', 'create', 'verify', 'packet', 'compare', 'compare-batches', 'statement'];
-const base = import.meta.env.BASE_URL;
-const arabicWorkbench = base + 'ar/pdf-mail-merge' + (base !== '/' ? '/' : '');
-
 export type IdlePanels = IdleFillCopy & {
   fill: string; checklist: string; header: string; hero: string; footer: string; quickstart: string;
 } & Partial<Record<`quickstart-${Mode}`, string>>;
 
 type AppProps = {
   language: ReturnType<typeof translator>;
+  base?: string;
+  initialPath: string;
   details?: { __html: string };
   initialPrepressDemo?: boolean;
   initialStarter?: MenaStarterLaunch;
   idlePanels?: IdlePanels;
+  onReady?: (receive: (intent: WorkbenchIntent) => void) => void;
 };
 
-export function App({ language: initialLanguage, details, initialPrepressDemo = false, initialStarter, idlePanels }: AppProps) {
+export function App({
+  language: initialLanguage, base = import.meta.env.BASE_URL, initialPath, details,
+  initialPrepressDemo = false, initialStarter, idlePanels, onReady,
+}: AppProps) {
   const [language, setLanguage] = useState(initialLanguage);
   const { arabic, labels } = language;
   const initialCopy = language.locale === initialLanguage.locale;
   const initialPanels = initialCopy ? idlePanels : undefined;
 
-  const localeSession = useRef<WorkbenchLanguageSession>({ action: 0, path: location.pathname });
+  const arabicWorkbench = base + 'ar/pdf-mail-merge' + (base !== '/' ? '/' : '');
+  const localeSession = useRef<WorkbenchLanguageSession>({ action: 0, path: initialPath });
   const chooseLanguage = useCallback(async (locale: WorkbenchLocale, path?: string, push?: boolean) => {
     const session = localeSession.current;
     const action = ++session.action;
@@ -63,13 +68,15 @@ export function App({ language: initialLanguage, details, initialPrepressDemo = 
     };
     window.addEventListener('popstate', followHistory);
     return () => window.removeEventListener('popstate', followHistory);
-  }, [chooseLanguage]);
+  }, [arabicWorkbench, chooseLanguage]);
   const [desk, setDesk] = useState<Desk>();
-  const [started, setStarted] = useState(initialPrepressDemo || Boolean(initialStarter));
+  // URL launches must start after hydration of the idle server markup.
+  const prepressAtMount = !onReady && initialPrepressDemo;
+  const [started, setStarted] = useState(prepressAtMount || (!onReady && Boolean(initialStarter)));
   const [fillHost, setFillHost] = useState<HTMLDivElement | null>(null);
   const [fillOpened, setFillOpened] = useState(false);
   const [cliDrawer, setCliDrawer] = useState<HTMLDetailsElement>();
-  const coldDrawers = useRef(new Set<HTMLDetailsElement>());
+  const coldDrawers = useRef(new Map<FillDrawer, HTMLDetailsElement>());
   const fillReady = useRef(false);
   const markFillReady = useCallback(() => { fillReady.current = true; }, []);
   const pending = useRef<((current: Desk) => void)[]>(initialStarter ? [(current) => void current.loadSample(initialStarter)] : []);
@@ -87,6 +94,7 @@ export function App({ language: initialLanguage, details, initialPrepressDemo = 
   }
 
   const [mode, setMode] = useState<Mode>('fill');
+  const [moreToolsOpen, setMoreToolsOpen] = useState(true);
   const fillMode = mode === 'fill';
   const activeMode = useRef(mode);
   const [extractOpened, setExtractOpened] = useState(false);
@@ -95,7 +103,7 @@ export function App({ language: initialLanguage, details, initialPrepressDemo = 
   const [shortcutTrigger, setShortcutTrigger] = useState<HTMLElement>();
   const [pricingModal, setPricingModal] = useState<{ offer: CommercialOfferId; trigger: HTMLElement }>();
   const [characterKeys, setCharacterKeys] = useState(true);
-  const [prepressOpen, setPrepressOpen] = useState<boolean | undefined>(initialPrepressDemo || undefined);
+  const [prepressOpen, setPrepressOpen] = useState<boolean | undefined>(prepressAtMount || undefined);
   const [prepressAudit, setPrepressAudit] = useState<PrepressAudit>();
   const modeLabels = Object.fromEntries(Object.entries(labels.modeLabels).map(([mode, label]) => [
     mode, Array.isArray(label) ? label.map((part, index) => index % 2 ? <bdi key={index} dir="ltr">{part}</bdi> : part) : label,
@@ -145,19 +153,13 @@ export function App({ language: initialLanguage, details, initialPrepressDemo = 
   useEffect(() => {
     if (!characterKeys) return;
     function handleCharacterShortcut(event: KeyboardEvent) {
-      const helpKey = event.key === '?' || (arabic && event.key === '؟');
-      if ((!helpKey && event.key !== '/') || event.defaultPrevented || event.isComposing || event.repeat
-        || event.altKey || event.ctrlKey || event.metaKey || document.designMode === 'on'
-        || document.querySelector(':modal')) return;
-      const target = event.target;
-      if (target instanceof HTMLElement && target.isContentEditable) return;
-      if (target instanceof Element && target.closest('input, textarea, select, [role="textbox"], [role="combobox"]')) return;
-      if (helpKey) {
+      const shortcut = characterShortcut(event, arabic);
+      if (shortcut === 'help') {
         const trigger = document.activeElement;
         if (!(trigger instanceof HTMLElement)) return;
         event.preventDefault();
         setShortcutTrigger((current) => current ?? trigger);
-      } else {
+      } else if (shortcut === 'search') {
         if (!fillMode) return;
         const search = document.getElementById('queue-search');
         if (!search) return;
@@ -172,11 +174,6 @@ export function App({ language: initialLanguage, details, initialPrepressDemo = 
   const loadingStatus = <p className="quiet" role="status">{labels.loading}</p>;
   const fillView = (props: ComponentProps<typeof DeferredFillView>, fallback?: ReactNode) =>
     <Suspense fallback={fallback}><DeferredFillView {...props} /></Suspense>;
-  const staticQuickStart = (html: string) => <section className="quick-start" aria-labelledby="quick-start-heading" onClick={(event) => {
-    const goal = closest<HTMLButtonElement>(event, 'button[data-quick-goal]');
-    const next = goal?.dataset.quickGoal as Mode | undefined;
-    if (next) openGoal(next, goal ?? undefined);
-  }} dangerouslySetInnerHTML={{ __html: html }} />;
   const quickStart = initialPanels?.[fillMode ? 'quickstart' : `quickstart-${mode}` as const];
   const severity = prepressAudit?.severity;
   const sampleBusy = desk?.busy.pdf && desk.busy.roster;
@@ -194,59 +191,56 @@ export function App({ language: initialLanguage, details, initialPrepressDemo = 
     if (shortcuts) button?.setAttribute('aria-keyshortcuts', shortcuts);
     else button?.removeAttribute('aria-keyshortcuts');
   };
-  const coldFillAction = useRef<(event: Event) => void>(() => {});
-  coldFillAction.current = (event) => {
-    const target = event.target;
-    if (!(target instanceof Element)) return;
-    if (event.type === 'toggle' && target instanceof HTMLDetailsElement) {
-      const drawer = target.dataset.fillDrawer;
-      if (drawer === 'cli') {
-        setCliDrawer(target.open ? target : undefined);
-        return;
-      }
-      if (fillReady.current || !drawer) return;
-      event.stopImmediatePropagation();
-      coldDrawers.current.add(target);
-      if (!target.open) return;
-      if (drawer === 'starter') setFillOpened(true);
-      else setStarted(true);
-      return;
-    }
-    if (fillReady.current) return;
-    if (event.type === 'click') {
-      const button = target.closest<HTMLButtonElement>('button[data-sample-workflow], [data-testid="quick-starter-csv"]');
-      if (!button || button.disabled) return;
-      // Hydration can attach listeners before the first commit. A cold action has one owner.
-      event.stopImmediatePropagation();
-      const workflow = button.dataset.sampleWorkflow as SampleWorkflow | undefined;
-      if (workflow) withDesk(current => void current.loadSample(workflow));
-      else void import('./download-quick-starter').then(({ downloadQuickStarter }) => downloadQuickStarter());
-    } else if (event instanceof DragEvent && target.closest('[data-fill-pdf] .file-box')) {
-      event.stopImmediatePropagation();
-      event.preventDefault();
-      const file = event.type === 'drop' ? event.dataTransfer?.files[0] : undefined;
-      if (file) withDesk(current => void current.loadPdf(file));
-    } else if (target instanceof HTMLInputElement) {
-      if (event.type === 'input' && target.classList.contains('pattern-input')) {
-        event.stopImmediatePropagation();
-        const value = target.value;
-        withDesk(current => current.changePattern(value));
-      } else if (event.type === 'change' && target.dataset.fillCommand) {
-        event.stopImmediatePropagation();
-        const file = target.files?.[0];
-        target.value = '';
-        const action = target.dataset.fillCommand as 'loadPdf' | 'loadRoster' | 'importPreset';
-        if (file) withDesk(current => void current[action](file));
-      }
+  const receive = useRef<(intent: WorkbenchIntent) => void>(() => {});
+  receive.current = (intent) => {
+    switch (intent.type) {
+      case 'drawer':
+        if (intent.drawer === 'cli') setCliDrawer(intent.open ? intent.element : undefined);
+        else {
+          coldDrawers.current.set(intent.drawer, intent.element);
+          if (intent.open) {
+            if (intent.drawer === 'starter') setFillOpened(true);
+            else setStarted(true);
+          }
+        }
+        break;
+      case 'sample': withDesk(current => void current.loadSample(intent.workflow)); break;
+      case 'starter-csv': void import('./download-quick-starter').then(({ downloadQuickStarter }) => downloadQuickStarter()); break;
+      case 'file': withDesk(current => void current[intent.command](intent.file)); break;
+      case 'pattern': withDesk(current => current.changePattern(intent.value)); break;
+      case 'mode': openMode(intent.mode); break;
+      case 'goal': openGoal(intent.mode, intent.trigger); break;
+      case 'more-tools': setMoreToolsOpen(value => !value); break;
+      case 'prepress': setStarted(true); setPrepressOpen(true); break;
+      case 'default-sample': withDesk(current => void current.loadSample()); break;
+      case 'locale-zh': void chooseLanguage('zh-CN'); break;
+      case 'checklist': void import('./scope-checklist').then(({ downloadScopeChecklist }) => downloadScopeChecklist(arabic)); break;
+      case 'pricing': setPricingModal(intent); break;
+      case 'shortcuts': setShortcutTrigger(current => current ?? intent.trigger); break;
     }
   };
   useLayoutEffect(() => {
     if (!fillHost) return;
-    const events = ['toggle', 'click', 'dragover', 'drop', 'input', 'change'];
-    const activate = (event: Event) => coldFillAction.current(event);
-    for (const event of events) fillHost.addEventListener(event, activate, true);
-    return () => { for (const event of events) fillHost.removeEventListener(event, activate, true); };
-  }, [fillHost]);
+    const activate = (event: Event) => {
+      const intent = captureFillIntent(event, fillReady.current);
+      if (intent) receive.current(intent);
+    };
+    for (const event of fillEventTypes) fillHost.addEventListener(event, activate, true);
+    if (onReady) queueMicrotask(() => {
+      if (initialPrepressDemo || initialStarter) setStarted(true);
+      if (initialPrepressDemo) setPrepressOpen(true);
+      onReady(intent => receive.current(intent));
+    });
+    return () => { for (const event of fillEventTypes) fillHost.removeEventListener(event, activate, true); };
+  }, [fillHost, initialPrepressDemo, initialStarter, onReady]);
+
+  function handleShellClick(event: MouseEvent<HTMLElement>) {
+    const intent = captureShellClick(event.nativeEvent);
+    if (intent) receive.current(intent);
+  }
+
+  const staticQuickStart = (html: string) => <section className="quick-start" aria-labelledby="quick-start-heading"
+    onClick={handleShellClick} dangerouslySetInnerHTML={{ __html: html }} />;
 
   const copyShell = (html: string | undefined, children: ReactNode) =>
     html === undefined ? { children } : { dangerouslySetInnerHTML: { __html: html } };
@@ -259,11 +253,8 @@ export function App({ language: initialLanguage, details, initialPrepressDemo = 
         {...copyShell(initialPanels?.header, fillView({ view: 'SiteHeaderCopy', language, base }))} />
 
       <main className="shell">
-        <section className="hero" aria-labelledby="studio-title" ref={initialPanels && syncHero} onClick={(event) => {
-          const button = closest(event, 'button');
-          if (button?.id === 'check-before-export') { setStarted(true); setPrepressOpen(true); }
-          else if (button?.classList.contains('sample-button')) withDesk(current => void current.loadSample());
-        }} {...copyShell(initialPanels?.hero, fillView({ view: 'HeroCopy', language, fillMode, sampleBusy, prepressOpen, severity }))} />
+        <section className="hero" aria-labelledby="studio-title" ref={initialPanels && syncHero} onClick={handleShellClick}
+          {...copyShell(initialPanels?.hero, fillView({ view: 'HeroCopy', language, fillMode, sampleBusy, prepressOpen, severity }))} />
         {prepressOpen !== undefined && <Suspense>
           <ActiveOverlays view="prepress" initialDemo={initialPrepressDemo || undefined} desk={desk} language={language}
             open={prepressOpen} severity={severity} syncStatic={Boolean(initialPanels)}
@@ -290,7 +281,8 @@ export function App({ language: initialLanguage, details, initialPrepressDemo = 
           </Suspense>, cliDrawer)}
 
           <div id="workspace-modes" tabIndex={-1} className="workbench-modes" role="group" aria-label={labels.shell.modeGroup}>
-            <MoreToolsMenuSlot tools={modes} primaryCount={3} activeTool={mode} labels={modeLabels} onSelect={openMode} copy={labels.shell} />
+            <MoreToolsMenuSlot tools={workbenchModes} primaryCount={3} activeTool={mode} labels={modeLabels} onSelect={openMode}
+              copy={labels.shell} open={moreToolsOpen} onToggle={() => receive.current({ type: 'more-tools' })} />
           </div>
 
           <div id="active-mode" tabIndex={-1}>
@@ -303,21 +295,13 @@ export function App({ language: initialLanguage, details, initialPrepressDemo = 
           </div>
         </div>
 
-        {details && <div className="route-details" lang={initialLanguage.locale} dir={initialLanguage.arabic ? 'rtl' : 'ltr'} onClick={(event) => {
-          const button = closest<HTMLButtonElement>(event, 'button[data-pricing-action]');
-          const offer = button?.dataset.pricingAction as CommercialOfferId | undefined;
-          if (button && offer) setPricingModal({ offer, trigger: button });
-        }} dangerouslySetInnerHTML={details} />}
-        <section className="checklist" aria-labelledby="checklist-heading" onClick={(event) => {
-          if (closest(event, 'button[data-scope-checklist]')) {
-            void import('./scope-checklist').then(({ downloadScopeChecklist }) => downloadScopeChecklist(arabic));
-          }
-        }} {...copyShell(initialPanels?.checklist, fillView({ view: 'ScopeChecklist', language }))} />
+        {details && <div className="route-details" lang={initialLanguage.locale} dir={initialLanguage.arabic ? 'rtl' : 'ltr'}
+          onClick={handleShellClick} dangerouslySetInnerHTML={details} />}
+        <section className="checklist" aria-labelledby="checklist-heading" onClick={handleShellClick}
+          {...copyShell(initialPanels?.checklist, fillView({ view: 'ScopeChecklist', language }))} />
       </main>
-      <footer className="site-footer" ref={initialPanels && syncFooter} onClick={(event) => {
-        const button = closest<HTMLButtonElement>(event, '[data-testid="shortcuts-open"]');
-        if (button) setShortcutTrigger(button);
-      }} {...copyShell(initialPanels?.footer, fillView({ view: 'SiteFooterCopy', language, shortcuts }))} />
+      <footer className="site-footer" ref={initialPanels && syncFooter} onClick={handleShellClick}
+        {...copyShell(initialPanels?.footer, fillView({ view: 'SiteFooterCopy', language, shortcuts }))} />
       {pricingModal && (
         <Suspense>
           <ActiveOverlays view="pricing" offerId={pricingModal.offer} trigger={pricingModal.trigger} arabic={arabic}

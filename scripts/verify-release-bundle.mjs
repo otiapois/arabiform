@@ -117,7 +117,8 @@ function localAsset(asset, route, pattern) {
   return local
 }
 
-const deferredModule = /^(?:pdf|harfbuzz|seal-harfbuzz|shaping|fonts|qr|zh-CN|HrLandingShell|batch-render-worker|batch\.worker|mena-hr-starters|saudi-(?:eosb|nitaqat)-engine|hijri-date-engine|tafqeet-engine|ActiveOverlays|ActiveModesHost|UtilityModes|PdfExtractor|ActiveFillPane|FillWorkbenchPane|DeferredFillView|GuidedStart|StarterGallerySlot|LocalCliCommand|WorkbenchStaticCopy)(?:[.-]|$)/i
+const deferredModule = /^(?:pdf|harfbuzz|seal-harfbuzz|shaping|fonts|qr|zh-CN|commercial|App|WorkbenchApp|WorkbenchRuntime|HrLandingShell|batch-render-worker|mena-hr-starters|saudi-(?:eosb|nitaqat)-engine|hijri-date-engine|tafqeet-engine|ActiveOverlays|ActiveModesHost|UtilityModes|PdfExtractor|ActiveFillPane|FillWorkbenchPane|DeferredFillView|GuidedStart|StarterGallerySlot|LocalCliCommand|WorkbenchStaticCopy)(?:[.-]|$)|\.worker(?:[.-]|$)/i
+const deferredSource = /^(?:virtual:arabiform\/fonts(?:-cjk)?$|src\/core\/(?:commercial|pdf|shaping|qr)\/|node_modules\/(?:react|react-dom|scheduler)\/)/
 
 function entrySize(html, route, manifest, chunksByFile, sourcesByFile) {
   const scripts = tags(html, 'script').filter(tag => !['application/json', 'application/ld+json'].includes(tag.get('type')) || tag.has('src'))
@@ -125,9 +126,9 @@ function entrySize(html, route, manifest, chunksByFile, sourcesByFile) {
   const preloads = links.filter(tag => tag.get('rel') === 'modulepreload' || (tag.get('rel') === 'preload' && tag.get('as') === 'script'))
   const styles = links.filter(tag => tag.get('rel')?.toLowerCase().split(/\s+/).includes('stylesheet'))
   for (const tag of styles) readFileSync(join(dist, localAsset(tag.get('href'), route, /^assets\/[\w.-]+\.css$/)))
-  if (landingRoutes.has(route)) {
-    requireCheck(!tags(html, 'style').length, route + ' must use only the local stylesheet')
-  }
+  requireCheck(!tags(html, 'style').length, route + ' must use only the local stylesheet')
+  requireCheck(!links.some(tag => tag.get('rel') === 'preload' && /^(?:font|worker)$/.test(tag.get('as'))),
+    route + ' must not preload fonts or workers outside its startup script audit')
   const tool = standaloneTools.get(route)
   if (landingRoutes.has(route) && !tool) {
     requireCheck(!preloads.length, route + ' has script preloads without an entry')
@@ -150,13 +151,15 @@ function entrySize(html, route, manifest, chunksByFile, sourcesByFile) {
         route + ' needs a local calculator handoff without data in the URL')
     }
   } else {
-    const idlePanels = ['queue', 'exports', 'preview', 'glossary', 'quickstart', 'quickstart-extract',
-      'quickstart-verify', 'progress', 'samples', 'checklist', 'fill', 'header', 'hero', 'footer']
+    const idlePanels = ['queue', 'exports', 'preview', 'glossary', 'quickstart-extract', 'quickstart-verify', 'progress', 'samples']
     for (const panel of idlePanels) {
       const marker = 'data-idle-' + panel
       const templates = tags(html, 'template').filter(tag => tag.has(marker))
       requireCheck(templates.length === 1 && templates[0].get('data-idle') === panel, route + ' needs one ' + marker + ' template')
     }
+    const livePickers = tags(html, 'input').filter(tag => ['pdf-upload', 'roster-upload'].includes(tag.get('id')) && tag.get('type') === 'file')
+    requireCheck(new Set(livePickers.map(tag => tag.get('id'))).size === 2 && livePickers.length === 2,
+      route + ' must prerender both native workbench file inputs')
   }
   requireCheck(scripts.some(tag => tag.get('type') === 'module'), route + ' needs a local entry script')
   const pending = [
@@ -175,8 +178,7 @@ function entrySize(html, route, manifest, chunksByFile, sourcesByFile) {
     const moduleName = file.slice('assets/'.length).replace(/-[\w-]{8}\.[^.]+$/, '')
     const sources = sourcesByFile[file]
     requireCheck(Array.isArray(sources), route + ' entry asset has no source audit: ' + file)
-    const blocked = sources.find(source => source === 'virtual:arabiform/fonts'
-      || /^src\/core\/(?:pdf|shaping|qr)\//.test(source) || deferredModule.test(source.split('/').at(-1)))
+    const blocked = sources.find(source => deferredSource.test(source) || deferredModule.test(source.split('/').at(-1)))
     requireCheck(!deferredModule.test(moduleName) && !blocked,
       route + ' eagerly loads a deferred workbench module: ' + file + (blocked ? ' (' + blocked + ')' : ''))
     for (const id of chunk.imports ?? []) {
@@ -332,8 +334,8 @@ function verifyRelease() {
     'robots.txt must allow the build mount and point to the canonical sitemap')
   checkLicensesAndCi()
   for (const { route, raw, gzip } of sizes) {
-    requireCheck(raw <= 237_000 && gzip <= 74_000, route + ' entry JS exceeds its budget: ' + raw + ' raw / ' + gzip + ' gzip bytes')
-    if (route === nitaqatRoute) requireCheck(raw <= 12_000, route + ' standalone entry JS exceeds 12000 raw bytes: ' + raw)
+    if (standaloneTools.has(route)) requireCheck(raw <= 12_000, route + ' standalone entry JS exceeds 12000 raw bytes: ' + raw)
+    else requireCheck(raw <= 15_000 && gzip <= 6_000, route + ' entry JS exceeds its budget: ' + raw + ' raw / ' + gzip + ' gzip bytes')
   }
   console.log('Verified fifteen routes, sitemap, response headers, notices and CI for ' + site.origin + (strict ? ' (strict origin)' : ''))
   const entryFree = sizes.filter(({ gzip }) => gzip === 0).map(({ route }) => mountedPath(route))
@@ -342,8 +344,9 @@ function verifyRelease() {
     const tool = standaloneTools.get(route)
     if (tool) console.log(tool[3] + ' entry JS: ' + raw + ' raw / ' + gzip + ' gzip bytes')
   }
-  console.log('Largest entry JS: ' + Math.max(...sizes.map(size => size.raw)) + ' raw / ' +
-    Math.max(...sizes.map(size => size.gzip)) + ' gzip bytes')
+  const workbenches = sizes.filter(({ route }) => !landingRoutes.has(route))
+  console.log('Largest workbench entry JS: ' + Math.max(...workbenches.map(size => size.raw)) + ' raw / ' +
+    Math.max(...workbenches.map(size => size.gzip)) + ' gzip bytes')
 }
 
 try {

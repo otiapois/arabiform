@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 type ToolActions<Tool extends string> = {
   tools: readonly Tool[];
@@ -16,11 +16,14 @@ export function MoreToolsMenuSlot<Tool extends string>({
   onSelect,
   primaryCount,
   copy,
+  open,
+  onToggle,
 }: ToolActions<Tool> & {
   primaryCount: number;
   copy: MenuCopy;
+  open: boolean;
+  onToggle: () => void;
 }) {
-  const [open, setOpen] = useState(true);
   const secondary = tools.slice(primaryCount);
   const show = open || secondary.includes(activeTool);
   const btn = (name: Tool, cls: string) => (
@@ -35,7 +38,7 @@ export function MoreToolsMenuSlot<Tool extends string>({
         <span className="mt-e">{copy.coreTools}</span>
         <div className="mt-p">{tools.slice(0, primaryCount).map((n) => btn(n, 'button'))}</div>
         <button type="button" className="button secondary mt-t" data-testid="more-tools-toggle"
-          aria-expanded={show} aria-controls="mt-s" onClick={() => setOpen((v) => !v)}>
+          aria-expanded={show} aria-controls="mt-s" onClick={onToggle}>
           <span>{show ? copy.moreOpen : copy.moreClosed}</span>
         </button>
       </div>
