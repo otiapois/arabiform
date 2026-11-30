@@ -28,8 +28,10 @@ import { createCustodyManifest, MERGED_CUSTODY_FILENAME } from '../src/core/audi
 import { parseCustodyManifest, verifyCustodyPdf, verifyCustodyQr } from '../src/core/custody/verify';
 import { generateStudioTemplate, STUDIO_TEMPLATE_IDS } from '../src/core/studio/templates';
 import { generateMenaStarterTemplate, MENA_STARTER_IDS } from '../src/core/templates/mena-starters';
+import { generateNitaqatSummaryPdf, generateNitaqatSummaryTemplate } from '../src/core/templates/saudi-nitaqat-summary';
+import { calculateSaudiNitaqat, SAUDI_NITAQAT_DISCLAIMER } from '../src/core/calculators/saudi-nitaqat';
 import { HIJRI_DATE_FIELD, hijriSourceRow } from '../src/core/calculators/hijri-fields';
-import { tafqeetSourceRow } from '../src/core/tafqeet/fields';
+import { TAFQEET_FIELD, tafqeetSourceRow } from '../src/core/tafqeet/fields';
 import { preflightPacket, type PacketTemplate } from '../src/core/packet/assembler';
 import { dispatchCli } from '../src/core/cli/dispatch';
 import { parseCliArgs } from '../src/core/cli/arguments';
@@ -1577,6 +1579,8 @@ const menaHeaders = {
   'leave-request': ['Leave Request Form', 'نموذج طلب إجازة', 'Enter the leave type, requested days and reason.'],
   'eosb-settlement': ['Final Settlement Voucher', 'مخالصة نهاية خدمة', 'Record an estimated Saudi end-of-service benefit.'],
   'delivery-note': ['Warehouse Delivery Note', 'سند تسليم مخازن', 'Record dispatch and receipt of goods from the warehouse.'],
+  'purchase-order': ['Purchase Order', 'أمر شراء', 'Record the supplier, requested items, quantities and order total.'],
+  'salary-payslip': ['Salary Payslip', 'كشف راتب / مفردات مرتب', 'Net pay uses the supplied earnings and deductions, including GOSI.'],
 };
 const menaExpected: Readonly<Record<string, readonly Record<string, string>[]>> = {
   'receipt-voucher': [
@@ -1609,6 +1613,16 @@ const menaExpected: Readonly<Record<string, readonly Record<string, string>[]>> 
     { DeliveryNo: '00123', ItemCode: '00007', [HIJRI_DATE_FIELD]: '١ رمضان ١٤٤٥ هـ' },
     { DeliveryNo: '00007', ItemCode: '00109', [HIJRI_DATE_FIELD]: '١ شوال ١٤٤٥ هـ' },
   ],
+  'purchase-order': [
+    { OrderNo: 'PO-00123', Amount: '1250.50', [TAFQEET_FIELD]: 'فقط ألف ومئتان وخمسون ريالًا سعوديًا وخمسون هللةً لا غير' },
+    { OrderNo: 'PO-00007', Amount: '23.015', [TAFQEET_FIELD]: 'فقط ثلاثة وعشرون دينارًا كويتيًا وخمسة عشر فلسًا لا غير' },
+  ],
+  'salary-payslip': [
+    { PaySlipNo: 'PS-00123', EmployeeID: '00123', Amount: '7400.00', [TAFQEET_FIELD]: 'فقط سبعة آلاف وأربعمئة ريال سعودي لا غير',
+      [HIJRI_DATE_FIELD]: '١ رمضان ١٤٤٥ هـ' },
+    { PaySlipNo: 'PS-00007', EmployeeID: '00007', Amount: '900.000', [TAFQEET_FIELD]: 'فقط تسعمئة ريال عماني لا غير',
+      [HIJRI_DATE_FIELD]: '١ شوال ١٤٤٥ هـ' },
+  ],
 };
 const menaStarterProofs = [];
 const starterProgress = () => {};
@@ -1623,14 +1637,16 @@ for (const id of MENA_STARTER_IDS) {
   const { width, height } = pdf.getPage(0).getSize();
   assert.deepEqual([width, height], [595.28, 841.89], id);
   const fields = pdf.getForm().getFields();
-  const tafqeet = fields.find((field) => field.getName() === 'Tafqeet');
-  if (id === 'receipt-voucher' || id === 'tax-invoice' || id === 'quotation' || id === 'eosb-settlement') {
+  const procurementPayroll = id === 'purchase-order' || id === 'salary-payslip';
+  const hasHijri = id === 'delivery-note' || id === 'salary-payslip';
+  const tafqeet = fields.find((field) => field.getName() === (procurementPayroll ? TAFQEET_FIELD : 'Tafqeet'));
+  if (id === 'receipt-voucher' || id === 'tax-invoice' || id === 'quotation' || id === 'eosb-settlement' || procurementPayroll) {
     assert(tafqeet instanceof PDFTextField && tafqeet.isMultiline(), id);
     assert.equal(tafqeet.acroField.dict.lookup(key('Q'), PDFNumber).asNumber(), 2, id);
-  } else {
-    assert.deepEqual(headers, fields.map((field) => field.getName()).filter((name) => name !== HIJRI_DATE_FIELD), id);
-    assert.equal(tafqeet, undefined, id);
-  }
+  } else assert.equal(tafqeet, undefined, id);
+  const generated = new Set([HIJRI_DATE_FIELD, 'Tafqeet', TAFQEET_FIELD,
+    ...(id === 'tax-invoice' || id === 'salary-payslip' ? ['Amount'] : []), ...(id === 'tax-invoice' ? ['VatAmount'] : [])]);
+  if (id !== 'eosb-settlement') assert.deepEqual(headers, fields.map((field) => field.getName()).filter((name) => !generated.has(name)), id);
   if (id === 'leave-request') {
     assert(pdf.getForm().getTextField('Reason').isMultiline(), id);
   }
@@ -1640,13 +1656,13 @@ for (const id of MENA_STARTER_IDS) {
     assert.match(rows[0]!.BoundaryNotice!, /الثلثين.*المادة ٨٥.*الثلث/u);
     assert.equal(rows[1]!.BoundaryNotice, '');
   }
-  if (id === 'delivery-note') {
+  if (hasHijri) {
     const target = pdf.getForm().getTextField(HIJRI_DATE_FIELD);
     assert.equal(target.acroField.dict.lookup(key('Q'), PDFNumber).asNumber(), 2, id);
   }
   const worker = createBatchProcessor();
   const checked = await worker({ phase: 'preflight', input: { template, roster, rows, tafqeetRows: rows.map(tafqeetSourceRow),
-    hijriRows: id === 'delivery-note' ? rows.map(hijriSourceRow) : undefined, options: settings } }, starterProgress) as BatchPreflightResult;
+    hijriRows: hasHijri ? rows.map(hijriSourceRow) : undefined, options: settings } }, starterProgress) as BatchPreflightResult;
   assert.equal(checked.rows.length, 2, id);
   assert(checked.rows.every(({ status }) => status === 'pass'), JSON.stringify(checked.rows));
   const after = rows.map((_, index) => `mena-${id}-${index + 1}.pdf`);
@@ -1687,11 +1703,30 @@ for (const id of MENA_STARTER_IDS) {
       alignments.ItemCode = { mode: 'ltr', anchor: 'ltr' };
       alignments[HIJRI_DATE_FIELD] = { mode: 'auto', anchor: 'rtl' };
     }
+    if (procurementPayroll) {
+      alignments[id === 'purchase-order' ? 'OrderNo' : 'PaySlipNo'] = { mode: 'auto', anchor: 'ltr' };
+      alignments.Amount = { mode: 'auto', anchor: 'ltr' };
+      alignments[TAFQEET_FIELD] = { mode: 'auto', anchor: 'rtl' };
+      if (hasHijri) alignments[HIJRI_DATE_FIELD] = { mode: 'auto', anchor: 'rtl' };
+    }
     cases.push({ before, after: name, values: expected, alignments, label: `MENA ${id} row ${index + 1}` });
   }
   menaStarterProofs.push({ id, before, after, previews, printed, sizePt: [width, height],
     header: ['Sample Organization / مؤسسة نموذجية', ...menaHeaders[id]], filename });
 }
 
-await writeFile(resolve(root, 'manifest.json'), JSON.stringify({ cases, merged: { pdf: mergedName, rows: staged.map(({ filename }) => filename) }, mixedMerged, m4Merged, coveredMerged, choiceZip, watermarkProofs, qrProofs, impositionProofs, studioProofs, m20Proof, packetProof, m24Proofs, m27Summary, m28Proofs, m29Proof, m30Proof, m32Proof, m33Proof, m34Proof, m35Proof, menaStarterProofs, leadingZeros: { csv: ids, xlsx: ids }, m2Templates: m2TemplateResults, publicTemplates: templateResults }, null, 2));
+const nitaqatInput = { saudiCount: 6, nonSaudiCount: 14, weightedSaudiCount: 2, saudiWeightBps: 5000 };
+const nitaqatSummarySource = await generateNitaqatSummaryTemplate(settings.fonts);
+const nitaqatSummaryFilled = await generateNitaqatSummaryPdf(nitaqatInput, calculateSaudiNitaqat(nitaqatInput), settings.fonts);
+const nitaqatExpected = { SaudiCount: '6', NonSaudiCount: '14', WeightedSaudiCount: '2', WeightedNonSaudiCount: '0',
+  SaudiWeight: '50.00%', NonSaudiWeight: '100.00%', SaudiWeightedWorkers: '7.0000', NonSaudiWeightedWorkers: '14.0000',
+  SaudizationPercentage: '33.33%', PlanningTarget: '30.00%', PlanningBand: 'Meets planning target / يبلغ هدف التخطيط' };
+await compareRawPdf(nitaqatSummarySource.pdfBytes, nitaqatSummaryFilled.pdfBytes, nitaqatExpected, {});
+await writeFile(resolve(root, nitaqatSummaryFilled.filename), nitaqatSummaryFilled.pdfBytes);
+const nitaqatSummaryBefore = await snapshotSource(nitaqatSummarySource.pdfBytes);
+cases.push({ before: nitaqatSummaryBefore, after: nitaqatSummaryFilled.filename, values: nitaqatExpected, label: 'A11 Nitaqat planning summary' });
+const nitaqatSummaryProof = { before: nitaqatSummaryBefore, labels: ['Saudization Planning Summary', 'ملخص التخطيط للتوطين',
+  SAUDI_NITAQAT_DISCLAIMER.en, SAUDI_NITAQAT_DISCLAIMER.ar] };
+
+await writeFile(resolve(root, 'manifest.json'), JSON.stringify({ cases, merged: { pdf: mergedName, rows: staged.map(({ filename }) => filename) }, mixedMerged, m4Merged, coveredMerged, choiceZip, watermarkProofs, qrProofs, impositionProofs, studioProofs, m20Proof, packetProof, m24Proofs, m27Summary, m28Proofs, m29Proof, m30Proof, m32Proof, m33Proof, m34Proof, m35Proof, menaStarterProofs, nitaqatSummaryProof, leadingZeros: { csv: ids, xlsx: ids }, m2Templates: m2TemplateResults, publicTemplates: templateResults }, null, 2));
 console.log(`pdf-lib: ${cases.length} fills verified, 4 protections rejected, CSV/XLSX IDs and ZIP verified (${root}).`);
