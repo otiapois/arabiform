@@ -1481,12 +1481,12 @@ def main():
     assert manifest["cases"], "the pixel verification manifest has no cases"
     mena_starters = manifest.get("menaStarterProofs", [])
     expected_starters = {"receipt-voucher", "tax-invoice", "quotation", "hr-certificate", "attendance-sheet", "leave-request",
-                         "eosb-settlement", "delivery-note"}
+                         "eosb-settlement", "delivery-note", "purchase-order", "salary-payslip"}
     assert isinstance(mena_starters, list), "expected a list of MENA starter proofs"
     starter_ids = {spec["id"] for spec in mena_starters}
     assert len(starter_ids) == len(mena_starters) and starter_ids <= expected_starters, "unknown or repeated MENA starter proof"
     if path == default_manifest:
-        assert starter_ids == expected_starters, "expected all eight distinct MENA originals and filled starters"
+        assert starter_ids == expected_starters, "expected all ten distinct MENA originals and filled starters"
     snapshots = {case["before"] for case in manifest["cases"]}
     snapshots.update(case["designer"]["source"] for case in manifest["cases"] if case.get("designer"))
     for filename in snapshots:
@@ -1504,6 +1504,8 @@ def main():
     m24_proofs = [check_imposition(spec, path.parent) for spec in manifest.get("m24Proofs", [])]
     studio_proofs = [check_studio(spec, path.parent) for spec in manifest.get("studioProofs", [])]
     mena_starter_proofs = [check_mena_starter(spec, path.parent, results) for spec in mena_starters]
+    nitaqat = manifest.get("nitaqatSummaryProof")
+    nitaqat_summary = check_mena_original_text(path.parent / nitaqat["before"], nitaqat["labels"]) if nitaqat else None
     m20 = check_m20_proof(manifest["m20Proof"], path.parent) if "m20Proof" in manifest else None
     packet = check_packet(manifest["packetProof"], path.parent) if "packetProof" in manifest else None
     m27 = check_batch_diff_summary(manifest["m27Summary"], path.parent) if manifest.get("m27Summary") else None
@@ -1521,6 +1523,7 @@ def main():
         "coveredMerged": covered, "watermarkProofs": watermarks, "qrProofs": qr_proofs, "impositionProofs": imposition_proofs,
         "studioProofs": studio_proofs,
         "menaStarterProofs": mena_starter_proofs,
+        **({"nitaqatSummaryVisibleLabelsAt4x": nitaqat_summary} if nitaqat_summary is not None else {}),
         "m24Proofs": m24_proofs,
         **({"m20Proof": m20} if m20 else {}),
         **({"packetProof": packet} if packet else {}),

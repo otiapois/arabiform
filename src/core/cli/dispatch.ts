@@ -65,7 +65,8 @@ export type CliJob =
   | ((Omit<Extract<CliCommand, { mode: 'studio'; template: unknown }>, 'outDir'>
     | Omit<Extract<CliCommand, { mode: 'studio'; starterTemplate: unknown }>, 'outDir'>) & { fonts: FontBytes })
   | Extract<CliCommand, { mode: 'tafqeet' | 'hijri-date' }>
-  | { mode: 'saudi-eosb'; input: Extract<CliCommand, { mode: 'saudi-eosb' }>['input']; includeHandoff?: boolean };
+  | { mode: 'saudi-eosb'; input: Extract<CliCommand, { mode: 'saudi-eosb' }>['input']; includeHandoff?: boolean }
+  | { mode: 'saudi-nitaqat'; input: Extract<CliCommand, { mode: 'saudi-nitaqat' }>['input']; loadFonts?: () => Promise<FontBytes> };
 
 type CliArtifact = { name: string; data: string | Uint8Array };
 type CliResult = { exitCode: 0 | 1 | 2; report: { status: string } & Record<string, unknown>; artifacts: CliArtifact[]; diagnostic?: boolean };
@@ -292,6 +293,13 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
   const autoTafqeet = hasTafqeetTarget(template.fields);
   const autoHijri = hasHijriTarget(template.fields);
   const actualMappings = Object.entries(preset?.mapping ?? autoMap(automaticFields, headers)).filter(([, column]) => column);
+  const requireCurrency = command.mode === 'fill' ? command.requireCurrency : undefined;
+  if (requireCurrency !== undefined) {
+    const currencyColumn = actualMappings.find(([field]) => field === 'Currency')?.[1];
+    if (!currencyColumn || rows.some(({ values }) => values[currencyColumn]?.trim().toUpperCase() !== requireCurrency)) {
+      return blockedBatch(mode, 'recipe-currency-mismatch', `Every roster row must use ${requireCurrency} in the Currency column.`);
+    }
+  }
   const virtualMappings = Object.entries(preset && 'virtualMappings' in preset ? preset.virtualMappings : {});
   const alignOverrides = preset && 'alignOverrides' in preset ? preset.alignOverrides : undefined;
   const fieldTypography = preset && 'fieldTypography' in preset ? preset.fieldTypography : undefined;
@@ -324,10 +332,15 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
   if (groupBy != null && protectedColumns.has(groupBy)) {
     return blockedBatch(mode, 'redaction-protected-group', 'Choose a grouping column outside the redacted fields.');
   }
-  const missingFilenameColumns = preset
-    ? [...new Set(physicalFilenameColumns(preset.filenamePattern))].filter((column) => !headers.includes(column)) : [];
+  const explicitPattern = command.mode === 'fill' ? command.filenamePattern : undefined;
+  const selectedPattern = explicitPattern ?? preset?.filenamePattern;
+  const missingFilenameColumns = selectedPattern === undefined
+    ? [] : [...new Set(physicalFilenameColumns(selectedPattern))].filter((column) => !headers.includes(column));
+  if (explicitPattern !== undefined && missingFilenameColumns.length) {
+    return blockedBatch(mode, 'missing-filename-columns', 'Use exact roster headers in --filename-pattern: ' + missingFilenameColumns.join(', '));
+  }
   const localDate = files.date ?? sources.date;
-  const filenamePattern = reviewFilenamePattern(preset?.filenamePattern, protectedColumns);
+  const filenamePattern = reviewFilenamePattern(selectedPattern, protectedColumns);
   const grouping = groupBy == null ? undefined : planGroupedOutput(rows, groupBy, filenamePattern, { localDate });
   const archivePaths = archivePathSettings && planArchivePaths(rows, filenamePattern, archivePathSettings, { localDate });
   const pathRows = archivePaths?.rows ?? grouping?.rows;
@@ -418,7 +431,7 @@ async function runBatch(command: BatchCommandLine, sources: BatchSources): Promi
     let editable: BatchZipResult;
     if (command.dispatch) {
       dispatch = await run({ phase: 'dispatch', filenames, grouping, archivePaths, rows: cells, settings: command.dispatch, includePdfZip: true, colorMode,
-        unsafeFilenameRows: unsafeDispatchFilenameRows(cells, preset?.filenamePattern, groupBy, archivePathSettings?.folderPattern),
+        unsafeFilenameRows: unsafeDispatchFilenameRows(cells, selectedPattern, groupBy, archivePathSettings?.folderPattern),
         protectedColumns: [...protectedColumns] }, idle) as BatchDispatchResult;
       if (dispatch.status === 'blocked') {
         return { exitCode: 2, report: { status: 'blocked', issues: dispatch.issues }, artifacts: [], diagnostic: true };
@@ -475,6 +488,27 @@ export async function dispatchCli(job: CliJob): Promise<CliResult> {
     } catch (error) {
       if (!(error instanceof SaudiEosbError)) throw error;
       return { exitCode: 2, report: { status: 'blocked', code: error.code, message: error.message }, artifacts: [], diagnostic: true };
+    }
+  }
+  if (job.mode === 'saudi-nitaqat') {
+    const { calculateSaudiNitaqat, createNitaqatSummaryHandoff, SaudiNitaqatError, SAUDI_NITAQAT_DISCLAIMER }
+      = await import('../calculators/saudi-nitaqat');
+    try {
+      const { saudiUnits, nonSaudiUnits, totalUnits, ...estimate } = calculateSaudiNitaqat(job.input);
+      const report = { status: 'clean', ...estimate, saudiUnits: String(saudiUnits), nonSaudiUnits: String(nonSaudiUnits),
+        totalUnits: String(totalUnits), disclaimer: SAUDI_NITAQAT_DISCLAIMER };
+      const artifacts: CliArtifact[] = [];
+      if (job.loadFonts) {
+        const [{ generateNitaqatSummaryPdf }, fonts] = await Promise.all([import('../templates/saudi-nitaqat-summary'), job.loadFonts()]);
+        const result = { ...estimate, saudiUnits, nonSaudiUnits, totalUnits };
+        const { csv, csvFilename } = createNitaqatSummaryHandoff(job.input, result);
+        const { pdfBytes, filename } = await generateNitaqatSummaryPdf(job.input, result, fonts);
+        artifacts.push({ name: csvFilename, data: csv }, { name: filename, data: pdfBytes });
+      }
+      return { exitCode: 0, report, artifacts };
+    } catch (error) {
+      if (!(error instanceof SaudiNitaqatError)) throw error;
+      return { exitCode: 2, report: { status: 'blocked', code: error.code, disclaimer: SAUDI_NITAQAT_DISCLAIMER }, artifacts: [], diagnostic: true };
     }
   }
   if (job.mode === 'hijri-date') {

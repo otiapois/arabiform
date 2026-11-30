@@ -10,11 +10,13 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { createCustodyManifest, hashCustodySources, sha256 } from '../../src/core/audit/custody';
 import { gregorianToHijri, hijriToGregorian } from '../../src/core/calculators/hijri-converter';
 import { calculateSaudiEosb } from '../../src/core/calculators/saudi-eosb';
+import { calculateSaudiNitaqat } from '../../src/core/calculators/saudi-nitaqat';
 import { auditBidiRows, cleanSafeBidiIssues } from '../../src/core/prepress/bidi-preflight';
 import { safeZoneDeficits } from '../../src/core/prepress/geometry';
 import { createFontIntegrityVerifier } from '../../src/core/pdf/tashkeel-integrity';
 import { isSafeLocalPath, parseCliArgs } from '../../src/core/cli/arguments';
 import { dispatchCli } from '../../src/core/cli/dispatch';
+import { buildCliRecipe, getCliRecipeDefaults } from '../../src/core/cli/recipe-builder';
 import { createCustodyQrRecords } from '../../src/core/custody/records';
 import { consolidateCustodyLedgers } from '../../src/core/custody/consolidator';
 import { parseCustodyManifest, verifyCustodyPdf, verifyCustodyQr } from '../../src/core/custody/verify';
@@ -67,7 +69,9 @@ import { joinLookup } from '../../src/core/roster/lookup-join';
 import { localVirtualDate, resolveVirtualColumn, resolveVirtualMapping, VIRTUAL_COLUMNS, virtualFilenameToken } from '../../src/core/roster/virtual-columns';
 import { generateStudioTemplate, STUDIO_ACCENT_PALETTES, STUDIO_HEADER_LANGUAGES, STUDIO_TEMPLATE_IDS } from '../../src/core/studio/templates';
 import { convertTafqeet, TAFQEET_CURRENCIES } from '../../src/core/tafqeet/engine';
-import { generateMenaStarterTemplate } from '../../src/core/templates/mena-starters';
+import { prepareTafqeetBatch } from '../../src/core/tafqeet/batch-values';
+import { MENA_SALARY_PAYSLIP_SUBJECT, TAFQEET_FIELD } from '../../src/core/tafqeet/fields';
+import { generateMenaStarterTemplate, MENA_STARTER_IDS } from '../../src/core/templates/mena-starters';
 import { inspectTemplateDiff, migrateTemplatePreset } from '../../src/core/template/diff-migrator';
 import { prepareRosterSchema } from '../../src/core/validation/roster-schema';
 import type { BatchMergedResult, BatchPreflightResult, BatchSplitResult, BatchZipResult, MergeCoverSheet } from '../../src/core/worker/protocol';
@@ -227,8 +231,81 @@ async function verify<T extends unknown[]>(property: IAsyncProperty<T>, numRuns:
 afterAll(() => {
   console.info(`fast-check seed ${seed}: ${acceptedCases} total accepted cases, ${discardedCases} discarded, ${failedProperties} failed properties.`);
   expect(discardedCases).toBe(0);
-  expect(acceptedCases).toBeGreaterThanOrEqual(84_000);
+  expect(acceptedCases).toBeGreaterThanOrEqual(87_000);
 });
+
+describe('seeded A11 Saudization estimation, offline recipes and payroll', () => {
+  it('checks exact ratios and monotonicity over 1,200 weighted workforces', async () => {
+    const headcount = fc.oneof(fc.nat(20), fc.maxSafeNat().map((count) => count % (Number.MAX_SAFE_INTEGER - 1)));
+    const bps = fc.nat(10_000);
+    await verify(fc.asyncProperty(headcount, headcount, headcount, headcount, bps, bps, bps,
+      async (saudiCount, others, weightedSaudiCount, weightedNonSaudiCount, saudiWeightBps, nonSaudiWeightBps, targetBps) => {
+        const input = { saudiCount, nonSaudiCount: others + 1, weightedSaudiCount, weightedNonSaudiCount, saudiWeightBps, nonSaudiWeightBps, targetBps };
+        const result = calculateSaudiNitaqat(input);
+        const saudi = BigInt(saudiCount) * 10_000n + BigInt(weightedSaudiCount) * BigInt(saudiWeightBps);
+        const othersWeighted = BigInt(others + 1) * 10_000n + BigInt(weightedNonSaudiCount) * BigInt(nonSaudiWeightBps);
+        const numerator = saudi * 10_000n;
+        const denominator = saudi + othersWeighted;
+        const rounded = Number(numerator / denominator) + Number((numerator % denominator) * 2n >= denominator);
+        expect([result.saudiUnits, result.nonSaudiUnits, result.totalUnits, result.ratioBasisPoints, result.planningBand]).toEqual([
+          saudi, othersWeighted, denominator, rounded, numerator >= BigInt(targetBps) * denominator ? 'meets-target' : 'below-target',
+        ]);
+        expect(calculateSaudiNitaqat({ ...input, saudiCount: saudiCount + 1 }).ratioBasisPoints).toBeGreaterThanOrEqual(rounded);
+        expect(calculateSaudiNitaqat({ ...input, nonSaudiCount: others + 2 }).ratioBasisPoints).toBeLessThanOrEqual(rounded);
+      }), 1_200);
+  });
+
+  it('holds 400 zero-weighted and invalid bounds cases without discarding examples', async () => {
+    await verify(fc.asyncProperty(fc.maxSafeNat(), fc.maxSafeNat(), fc.nat(10_000), async (weightedSaudiCount, weightedNonSaudiCount, targetBps) => {
+      const input = { saudiCount: 0, nonSaudiCount: 0, weightedSaudiCount, weightedNonSaudiCount, targetBps, saudiWeightBps: 0, nonSaudiWeightBps: 0 };
+      expect(() => calculateSaudiNitaqat(input)).toThrow('zero-weighted-workforce');
+      expect(() => calculateSaudiNitaqat({ ...input, saudiCount: -1 - weightedSaudiCount })).toThrow('invalid-count');
+      expect(() => calculateSaudiNitaqat({ ...input, nonSaudiWeightBps: 10_001 + targetBps })).toThrow('invalid-weight');
+    }), 400);
+  });
+
+  it('checks 1,000 recipe variants against the real argument parser and rejects shell operators and malformed tokens', async () => {
+    const hostile = fc.constantFrom(';', '|', '&', '$(', '`', '\r', '\n', '\t', '\u0085', '\u2028', '\u202E', '"', "'", '‘', '’', '‚', '‛', '“', '”', '‟', '＇', '<', '>', '%', '!', '#');
+    await verify(fc.asyncProperty(fc.constantFrom(...MENA_STARTER_IDS), fc.nat(9999), hostile, fc.boolean(), async (templateId, n, poison, pickCurrency) => {
+      const { filenamePattern, supportedCurrencies, automaticTokens } = getCliRecipeDefaults(templateId);
+      const currency = pickCurrency ? supportedCurrencies[n % supportedCurrencies.length] : undefined;
+      const rosterPath = `./البيانات ${n}/جدول.xlsx`;
+      const outDir = `نتائج ${n}`;
+      const pattern = `تقرير-${filenamePattern.slice(0, -4)}-[[@PADDED_ROW_001]].pdf`;
+      const input = { templateId, rosterPath, outDir, filenamePattern: pattern, currency };
+      const result = buildCliRecipe(input);
+      expect(result.powershell).toBe(result.posix);
+      expect(result.automaticTokens).toEqual(automaticTokens);
+      const suffix = result.posix.slice('node --import tsx scripts/arabiform-cli.ts '.length);
+      const argv = [...suffix.matchAll(/'([^']*)'|([^\s']+)/gu)].map(([, quoted, literal]) => quoted ?? literal!);
+      expect(parseCliArgs(argv)).toMatchObject({ mode: 'fill', files: { starterTemplate: templateId, roster: rosterPath, outDir },
+        strict: true, filenamePattern: pattern, ...(currency && { requireCurrency: currency }) });
+      expect(() => buildCliRecipe({ ...input, rosterPath: `file${poison}${n}.csv` })).toThrow('invalid-roster-path');
+      expect(() => buildCliRecipe({ ...input, outDir: `file${poison}${n}` })).toThrow('invalid-output-path');
+      expect(() => buildCliRecipe({ ...input, filenamePattern: `{{Order${poison}No}}.pdf` })).toThrow('invalid-filename-pattern');
+      expect(() => buildCliRecipe({ ...input, filenamePattern: `record-[[@UNKNOWN_${n}]].pdf` })).toThrow('invalid-filename-pattern');
+    }), 1_000);
+  });
+
+  it('checks 600 payroll rows for exact currency minor units and negative-net rejection', async () => {
+    const fonts = { arabic: await readFile('public/fonts/NotoNaskhArabic-Regular.ttf'), latin: await readFile('public/fonts/NotoSans-Regular.ttf') };
+    const { fields } = await inspectTemplate((await generateMenaStarterTemplate('salary-payslip', fonts)).pdfBytes);
+    const derive = prepareTafqeetBatch(fields.filter(({ name }) => name === TAFQEET_FIELD), MENA_SALARY_PAYSLIP_SUBJECT);
+    const cents = fc.nat(999_999);
+    await verify(fc.asyncProperty(cents, cents, cents, cents, cents, fc.constantFrom('SAR', 'AED', 'KWD', 'OMR'),
+      async (basic, housing, transport, gosi, deductions, currency) => {
+        const scale = currency === 'KWD' || currency === 'OMR' ? 1000 : 100;
+        const decimal = (value: number) => Math.floor(value / scale) + '.' + String(value % scale).padStart(scale === 1000 ? 3 : 2, '0');
+        const input = { Basic: decimal(basic), Housing: decimal(housing), Transport: decimal(transport), GOSI: decimal(gosi),
+          Deductions: decimal(deductions), Currency: currency, Amount: '10', [TAFQEET_FIELD]: 'Stale value' };
+        const net = basic + housing + transport - gosi - deductions;
+        const derived = derive.resolve(input);
+        if (net < 0) expect(derived.diagnostics).toEqual([{ field: TAFQEET_FIELD, code: 'payroll-invalid-amount', pageNumbers: [1] }]);
+        else expect(derived).toMatchObject({ diagnostics: [], values: { Amount: decimal(net), [TAFQEET_FIELD]: convertTafqeet(decimal(net), currency).text } });
+      }), 600);
+  });
+});
+
 
 describe('seeded A9 exact Saudi benefits and civil Hijri dates', () => {
   const dayMs = 86_400_000;

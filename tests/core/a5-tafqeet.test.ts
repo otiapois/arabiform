@@ -112,11 +112,12 @@ describe('MENA local starter PDFs and batch derivation', () => {
       expect(values('ItemCode')).toEqual(['00007', '00109']);
       expect(values('{{HijriDate}}')).toEqual(['١ رمضان ١٤٤٥ هـ', '١ شوال ١٤٤٥ هـ']);
     } else {
-      const tafqeet = source.getForm().getTextField('Tafqeet');
+      const name = id === 'purchase-order' || id === 'salary-payslip' ? '{{Tafqeet}}' : 'Tafqeet';
+      const tafqeet = source.getForm().getTextField(name);
       expect(tafqeet.isMultiline()).toBe(true);
       expect(tafqeet.acroField.dict.lookup(key('Q'))?.toString()).toBe('2');
       expect(csv).not.toContain('Tafqeet');
-      expect(values('Tafqeet').every((text) => /^فقط .+ لا غير$/u.test(text!))).toBe(true);
+      expect(values(name).every((text) => /^فقط .+ لا غير$/u.test(text!))).toBe(true);
     }
     if (id === 'receipt-voucher') expect(values('Tafqeet')).toEqual([
       'فقط مئتان وتسعة وتسعون ريالًا سعوديًا وخمسون هللةً لا غير', 'فقط ديناران كويتيان وخمسة عشر فلسًا لا غير',
@@ -142,6 +143,12 @@ describe('MENA local starter PDFs and batch derivation', () => {
       expect(values('EmployeeID')).toEqual(['00123', '00007']);
       expect(values('Amount')).toEqual(['8333.33', '6000.01']);
       expect(values('BoundaryNotice')[0]).toMatch(/2\/3.*HRSD.*1\/3/);
+    }
+    if (id === 'purchase-order') expect(values('OrderNo')).toEqual(['PO-00123', 'PO-00007']);
+    if (id === 'salary-payslip') {
+      expect(values('EmployeeID')).toEqual(['00123', '00007']);
+      expect(values('Amount')).toEqual(['7400.00', '900.000']);
+      expect(values('{{HijriDate}}')).toEqual(['١ رمضان ١٤٤٥ هـ', '١ شوال ١٤٤٥ هـ']);
     }
   }, 15_000);
 

@@ -65,7 +65,7 @@ async function preflightBatch(input: RowInputs, progress: (completed: number, to
         const money = tafqeet?.resolve(current, tafqeetRows?.[index]);
         const date = hijri?.resolve(money?.values ?? current, hijriRows?.[index]);
         const derivedDiagnostics = [...(money?.diagnostics ?? []), ...(date?.diagnostics ?? [])];
-        const overrides = tafqeet?.overriddenTaxFields;
+        const overrides = tafqeet?.overriddenFields;
         const rules = overrides && evaluated
           ? { ...evaluated, ruleApplied: evaluated.ruleApplied.filter(({ field }) => !overrides.has(field)) }
           : evaluated;

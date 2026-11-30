@@ -126,6 +126,11 @@ async function loadJob(command: Exclude<CliCommand, { mode: 'help' }>, date: str
     if (outDir !== undefined) nativePath(outDir);
     return { outDir, job: { mode, input, includeHandoff: outDir !== undefined } };
   }
+  if (command.mode === 'saudi-nitaqat') {
+    const { outDir, mode, input } = command;
+    if (outDir !== undefined) nativePath(outDir);
+    return { outDir, job: { mode, input, ...(outDir !== undefined && { loadFonts }) } };
+  }
   if (command.mode === 'merge-ledgers') {
     nativePath(command.outDir);
     return { outDir: command.outDir, job: { mode: command.mode, sources: await readLedgerSources(command.manifests),
@@ -181,17 +186,20 @@ async function loadJob(command: Exclude<CliCommand, { mode: 'help' }>, date: str
     } };
   }
   if (command.mode === 'preflight' || command.mode === 'fill') {
-    const { template, roster, preset, outDir, lookup } = command.files;
+    const { template, starterTemplate, roster, preset, outDir, lookup } = command.files;
     // Validate platform-specific path spelling even when a strict job will emit no files.
     nativePath(outDir);
     const seal = command.mode === 'fill' ? command.sealPreset : undefined;
+    const fontsPromise = loadFonts();
     const [templateBytes, rosterBytes, fonts, presetBytes, sealPresetJson, lookupBytes] = await Promise.all([
-      readLocal(template), readLocal(roster), loadFonts(), preset && readLocal(preset),
+      starterTemplate === undefined ? readLocal(template) : Promise.all([import('../src/core/templates/mena-starters'), fontsPromise])
+        .then(async ([{ generateMenaStarterTemplate }, localFonts]) => (await generateMenaStarterTemplate(starterTemplate, localFonts)).pdfBytes),
+      readLocal(roster), fontsPromise, preset && readLocal(preset),
       seal && 'path' in seal ? readSealPresetFile(seal.path) : undefined,
       lookup && readLocal(lookup.name),
     ]);
     return { outDir, job: { mode: command.mode, command, sources: {
-      template: templateBytes, roster: rosterBytes, templateName: basename(template), rosterName: basename(roster),
+      template: templateBytes, roster: rosterBytes, templateName: starterTemplate ? `${starterTemplate}.pdf` : basename(template), rosterName: basename(roster),
       ...(lookup && lookupBytes && { lookup: { name: basename(lookup.name), bytes: lookupBytes } }),
       presetJson: presetBytes ? new TextDecoder('utf-8', { fatal: true }).decode(presetBytes) : undefined, sealPresetJson, fonts, date,
     } } };

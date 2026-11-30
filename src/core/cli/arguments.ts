@@ -1,8 +1,9 @@
 import { isImposition, type Imposition } from '../pdf/imposition-settings';
 import { isArchiveFilenameMode, type ArchivePathSettings } from '../archive/path-settings';
 import { STUDIO_TEMPLATE_IDS, type StudioTemplateId } from '../studio/templates';
-import { MENA_STARTER_IDS, type MenaStarterId } from '../templates/mena-starters';
+import { MENA_STARTER_IDS, type MenaStarterId } from '../templates/mena-starter-ids';
 import type { calculateSaudiEosb } from '../calculators/saudi-eosb';
+import type { SaudiNitaqatInput } from '../calculators/saudi-nitaqat';
 import { DEFAULT_WATERMARK_ANGLE, DEFAULT_WATERMARK_OPACITY, validateWatermarkSettings } from '../pdf/watermark-settings';
 import type { CustodyVariant } from '../audit/custody';
 import type { LedgerOptions } from '../custody/consolidator';
@@ -11,13 +12,18 @@ import type { MaskPolicy } from '../shaping/redaction';
 import { SEAL_PRESET_IDS, type SealPresetId } from '../pdf/seal-presets';
 import { DEFAULT_SAFE_MARGIN_MM, isSafeMarginMm } from '../prepress/geometry';
 import type { LookupJoinOptions, LookupRosterInput } from '../roster/lookup-join';
+import { isSafeLocalPath } from './local-path';
+import { getCliRecipeDefaults, isCliRecipeFilenamePattern } from './recipe-builder';
+
+export { isSafeLocalComponent, isSafeLocalPath } from './local-path';
 
 type LookupFile = Omit<LookupRosterInput, 'bytes'> & LookupJoinOptions;
-type BatchFiles = { template: string; roster: string; outDir: string; preset?: string; sheet?: string; groupBy?: string; date?: string; lookup?: LookupFile;
-  archivePathSettings?: Partial<ArchivePathSettings> };
+type BatchFiles = { roster: string; outDir: string; preset?: string; sheet?: string; groupBy?: string; date?: string; lookup?: LookupFile;
+  archivePathSettings?: Partial<ArchivePathSettings> } & ({ template: string; starterTemplate?: never } | { template?: never; starterTemplate: MenaStarterId });
 export type BatchCommandLine = { files: BatchFiles; maskPolicies?: Readonly<Record<string, MaskPolicy>> } & (
   | { mode: 'preflight' }
   | { mode: 'fill'; strict: boolean; imposition?: Imposition; cover: boolean; watermark?: string; qr: boolean;
+    filenamePattern?: string; requireCurrency?: string;
     monochromePrint?: true; printCertificate?: true; dispatch?: DispatchSettings; sealPreset?: { id: SealPresetId } | { path: string } });
 export type CliCommand =
   | { mode: 'help' }
@@ -31,6 +37,7 @@ export type CliCommand =
   | { mode: 'studio'; starterTemplate: MenaStarterId; outDir: string }
   | { mode: 'tafqeet'; amount: string; currency: string; framed: boolean }
   | { mode: 'saudi-eosb'; input: Parameters<typeof calculateSaudiEosb>[0]; outDir?: string }
+  | { mode: 'saudi-nitaqat'; input: SaudiNitaqatInput; outDir?: string }
   | { mode: 'hijri-date'; calendar: 'gregorian' | 'hijri'; date: string }
   | { mode: 'statement-pack'; roster: string; outDir: string; sheet?: string;
     groupKey?: string; currencyColumn?: string; monochromePrint: boolean }
@@ -41,6 +48,7 @@ export type CliCommand =
 
 export const CLI_USAGE = [
   'npm run arabiform-cli -- --mode preflight|fill --template <pdf> --roster <csv|xlsx> --out-dir <dir>',
+  '  fill can use --starter-template <id> instead of --template [--filename-pattern <name.pdf>] [--require-currency <ISO code>]',
   '  [--preset <json>] [--sheet <name>] [--group-by <header>] [--date YYYY-MM-DD]',
   '  [--redact-field <field>=<keep-last-4|full-mask>] (repeat for multiple mapped text fields)',
   '  fill only: [--strict] [--imposition 1-up|2-up|4-up] [--cover] [--watermark <text>] [--qr] [--print-certificate] [--seal-preset <id|json-path>]',
@@ -60,6 +68,8 @@ export const CLI_USAGE = [
   'npm run arabiform-cli -- --mode tafqeet --amount <decimal> --currency <ISO code> [--no-frame]',
   'npm run arabiform-cli -- --mode saudi-eosb --monthly-wage <SAR decimal> --start-date YYYY-MM-DD --end-date YYYY-MM-DD',
   '  --reason termination|resignation [--out-dir <dir>]',
+  'npm run arabiform-cli -- --mode saudi-nitaqat --saudi-count <n> --non-saudi-count <n> [--out-dir <dir>]',
+  '  [--weighted-saudi-count <n>] [--weighted-non-saudi-count <n>] [--saudi-weight-bps <0–10000>] [--non-saudi-weight-bps <0–10000>] [--target-bps <0–10000>]',
   'npm run arabiform-cli -- --mode hijri-date (--gregorian YYYY-MM-DD | --hijri YYYY-MM-DD)',
   'npm run arabiform-cli -- --mode diff-template --old <pdf> --new <pdf> [--preset <json>] [--rename-map <json>] --out-dir <dir>',
   '  Rename map is a JSON object from old field names to exact new field names. Requires --preset.',
@@ -77,28 +87,12 @@ export const CLI_USAGE = [
 
 export class CliUsageError extends Error {}
 
-const devices = /^(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[0-9]|LPT[0-9])(?:[ .]|$)/i;
-
-export function isSafeLocalComponent(component: string): boolean {
-  const normalized = component.normalize('NFKC');
-  return Boolean(normalized) && normalized !== '.' && normalized !== '..'
-    && !/[<>:"/\\|?*\p{Cc}\p{Cs}]/u.test(normalized)
-    && !/[. ]$/.test(normalized) && !devices.test(normalized);
-}
-
-export function isSafeLocalPath(path: string): boolean {
-  if (path === '.') return true;
-  // Check the literal spelling before a platform path resolver can discard "..".
-  const relative = path.replace(/^(?:[A-Za-z]:[\\/]|\.[\\/]|\/)/, '');
-  return !/^[\\/]{2}|^\\/.test(path) && relative.split(/[\\/]/).every(isSafeLocalComponent);
-}
-
 const lookupFlags = ['lookup-table', 'lookup-sheet', 'join-primary-key', 'join-lookup-key', 'allow-unmatched-lookup'];
 const archiveFlags = ['folder-pattern', 'filename-mode'];
 const batchFlags = ['template', 'roster', 'out-dir', 'preset', 'sheet', 'sheet-base64url', 'group-by', 'group-by-base64url', 'date', 'redact-field', ...archiveFlags, ...lookupFlags];
 const flagsByMode = {
   preflight: batchFlags,
-  fill: [...batchFlags, 'strict', 'imposition', 'cover', 'watermark', 'qr', 'print-certificate', 'seal-preset', 'monochrome-print',
+  fill: [...batchFlags, 'starter-template', 'filename-pattern', 'require-currency', 'strict', 'imposition', 'cover', 'watermark', 'qr', 'print-certificate', 'seal-preset', 'monochrome-print',
     'dispatch-eml', 'dispatch-cc', 'dispatch-subject', 'dispatch-body'],
   packet: ['template', 'roster', 'out-dir', 'mappings', 'sheet', 'sheet-base64url', 'group-by', 'group-by-base64url', 'cover', 'monochrome-print', ...archiveFlags, ...lookupFlags],
   extract: ['in-dir', 'out-dir'],
@@ -107,6 +101,7 @@ const flagsByMode = {
   studio: ['template', 'starter-template', 'out-dir'],
   tafqeet: ['amount', 'currency', 'no-frame'],
   'saudi-eosb': ['monthly-wage', 'start-date', 'end-date', 'reason', 'out-dir'],
+  'saudi-nitaqat': ['saudi-count', 'non-saudi-count', 'weighted-saudi-count', 'weighted-non-saudi-count', 'saudi-weight-bps', 'non-saudi-weight-bps', 'target-bps', 'out-dir'],
   'hijri-date': ['gregorian', 'hijri'],
   'diff-template': ['old', 'new', 'preset', 'rename-map', 'out-dir'],
   'diff-batch': ['previous', 'next', 'out-dir'],
@@ -182,7 +177,7 @@ export function parseCliArgs(args: readonly string[]): CliCommand {
   const mode = values.get('mode');
   if (mode !== 'preflight' && mode !== 'fill' && mode !== 'packet' && mode !== 'extract' && mode !== 'verify' && mode !== 'studio'
     && mode !== 'tafqeet' && mode !== 'diff-template' && mode !== 'diff-batch' && mode !== 'statement-pack' && mode !== 'inspect-prepress'
-    && mode !== 'merge-ledgers' && mode !== 'saudi-eosb' && mode !== 'hijri-date') {
+    && mode !== 'merge-ledgers' && mode !== 'saudi-eosb' && mode !== 'saudi-nitaqat' && mode !== 'hijri-date') {
     throw new CliUsageError('Choose --mode ' + Object.keys(flagsByMode).join(', ') + '.');
   }
   if (mode !== 'packet' && templates.length > 1) throw new CliUsageError('Duplicate option --template.');
@@ -210,6 +205,17 @@ export function parseCliArgs(args: readonly string[]): CliCommand {
   if (mode === 'saudi-eosb') {
     return { mode, outDir: optionalPath('out-dir'), input: { monthlyWage: required('monthly-wage'),
       startDate: required('start-date'), endDate: required('end-date'), reason: required('reason') } };
+  }
+  if (mode === 'saudi-nitaqat') {
+    const integer = (flag: string) => {
+      const value = values.get(flag);
+      return value === undefined ? undefined : /^\d+$/.test(value) ? Number(value) : NaN;
+    };
+    return { mode, outDir: optionalPath('out-dir'), input: {
+      saudiCount: integer('saudi-count') ?? NaN, nonSaudiCount: integer('non-saudi-count') ?? NaN,
+      weightedSaudiCount: integer('weighted-saudi-count'), weightedNonSaudiCount: integer('weighted-non-saudi-count'),
+      saudiWeightBps: integer('saudi-weight-bps'), nonSaudiWeightBps: integer('non-saudi-weight-bps'), targetBps: integer('target-bps'),
+    } };
   }
   if (mode === 'hijri-date') {
     if (values.has('gregorian') === values.has('hijri')) throw new CliUsageError('Supply either --gregorian or --hijri.');
@@ -281,7 +287,7 @@ export function parseCliArgs(args: readonly string[]): CliCommand {
     if (!id) throw new CliUsageError('Unknown studio template ID.');
     return { mode, template: id, outDir };
   }
-  const template = mode === 'packet' || mode === 'statement-pack' ? undefined : required('template');
+  const template = mode === 'packet' || mode === 'statement-pack' || values.has('starter-template') ? undefined : required('template');
   const roster = pathValue(required('roster'), '--roster', /\.(?:csv|xlsx)$/i);
   const sheet = nameOption(values.get('sheet'), values.get('sheet-base64url'), 'sheet');
   if (sheet !== undefined && !/\.xlsx$/i.test(roster)) throw new CliUsageError('--sheet applies only to .xlsx rosters.');
@@ -322,10 +328,21 @@ export function parseCliArgs(args: readonly string[]): CliCommand {
       throw new CliUsageError('Expected a valid YYYY-MM-DD for --date.');
     }
   }
-  const files = { template: pathValue(template!, '--template', /\.pdf$/i), roster, outDir, preset: optionalPath('preset', /\.json$/i), sheet, groupBy, date,
+  const starter = values.get('starter-template');
+  const starterTemplate = MENA_STARTER_IDS.find((id) => id === starter);
+  if (starter !== undefined && !starterTemplate) throw new CliUsageError('Unknown MENA starter template ID.');
+  if (starterTemplate && values.has('template')) throw new CliUsageError('Use either --template or --starter-template.');
+  const templateSource = starterTemplate ? { starterTemplate } : { template: pathValue(template!, '--template', /\.pdf$/i) };
+  const files = { ...templateSource, roster, outDir, preset: optionalPath('preset', /\.json$/i), sheet, groupBy, date,
     ...(lookup && { lookup }), ...(archivePathSettings && { archivePathSettings }) };
   const redaction = masks.size ? { maskPolicies: Object.fromEntries(masks) } : {};
   if (mode === 'preflight') return { mode, files, ...redaction };
+  const filenamePattern = values.get('filename-pattern');
+  if (filenamePattern !== undefined && !isCliRecipeFilenamePattern(filenamePattern)) throw new CliUsageError('Invalid --filename-pattern. Use a safe PDF basename with roster or virtual tokens.');
+  const requireCurrency = values.get('require-currency');
+  if (requireCurrency !== undefined && (!starterTemplate || files.preset || !getCliRecipeDefaults(starterTemplate).supportedCurrencies.some((code) => code === requireCurrency))) {
+    throw new CliUsageError('--require-currency needs a supported currency and a compatible MENA starter without --preset.');
+  }
   const imposition = values.get('imposition');
   if (imposition !== undefined && !isImposition(imposition)) throw new CliUsageError('Expected 1-up, 2-up, or 4-up for --imposition.');
   const watermark = values.get('watermark');
@@ -342,6 +359,7 @@ export function parseCliArgs(args: readonly string[]): CliCommand {
   const sealId = SEAL_PRESET_IDS.find((id) => id === seal);
   const sealPreset = sealId ? { id: sealId } : seal === undefined ? undefined : { path: pathValue(seal, '--seal-preset', /\.json$/i) };
   return { mode, files, strict: values.has('strict'), imposition, cover: values.has('cover'), watermark, qr: values.has('qr'),
+    ...(filenamePattern !== undefined && { filenamePattern }), ...(requireCurrency !== undefined && { requireCurrency }),
     ...(values.has('monochrome-print') && { monochromePrint: true }),
     ...(values.has('print-certificate') && { printCertificate: true }), ...redaction, ...(dispatch && { dispatch }), ...(sealPreset && { sealPreset }) };
 }
