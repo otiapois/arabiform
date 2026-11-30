@@ -209,7 +209,7 @@ test('A7 Chinese switches live with a ready batch, row subset, and filename sett
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
     const starterSummary = page.getByText('中东和北非常用模板', { exact: true });
     await starterSummary.click();
-    await expect(page.getByTestId('mena-starter-gallery').getByRole('button')).toHaveCount(6);
+    await expect(page.getByTestId('mena-starter-gallery').getByRole('button')).toHaveCount(8);
     await auditPage(page, 'idle');
     await mkdir(screenDir, { recursive: true });
     const height = await page.evaluate(async () => {

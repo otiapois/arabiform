@@ -17,11 +17,21 @@ const landingDemos = new Map([
 ])
 const tafqeetRoute = '/ar/tafqeet-numbers-to-arabic-words'
 const invoiceRoute = '/ar/arabic-tax-invoice-quote-pdf'
+const eosbRoute = '/ar/saudi-end-of-service-calculator-pdf'
+const hijriRoute = '/ar/hijri-gregorian-date-converter-pdf'
+const standaloneTools = new Map([
+  [tafqeetRoute, ['src/web/tafqeet-entry.ts', 'src/core/tafqeet/engine.ts', 'data-tafqeet-engine', 'Tafqeet']],
+  [eosbRoute, ['src/web/calculator-entry.ts', 'src/core/calculators/saudi-eosb.ts', 'data-calculator-engine', 'Saudi EOSB']],
+  [hijriRoute, ['src/web/calculator-entry.ts', 'src/core/calculators/hijri-converter.ts', 'data-calculator-engine', 'Hijri date']],
+])
+const prefilledStarters = new Map([[eosbRoute, 'eosb-settlement-estimate'], [hijriRoute, 'delivery-note-date']])
 const menaDemos = new Map([
   [tafqeetRoute, ['receipt-voucher', 'tax-invoice']],
   ['/ar/arabic-receipt-voucher-pdf', ['receipt-voucher']],
   [invoiceRoute, ['tax-invoice', 'quotation']],
   ['/ar/arabic-hr-attendance-leave-pdf', ['attendance-sheet', 'leave-request']],
+  [eosbRoute, ['eosb-settlement']],
+  [hijriRoute, ['delivery-note']],
 ])
 const landingRoutes = new Set([...landingDemos.keys(), ...menaDemos.keys()])
 const languagePairs = [
@@ -101,21 +111,30 @@ function entrySize(html, route, manifest, chunksByFile) {
   const preloads = links.filter(tag => tag.get('rel') === 'modulepreload' || (tag.get('rel') === 'preload' && tag.get('as') === 'script'))
   const styles = links.filter(tag => tag.get('rel') === 'stylesheet')
   for (const tag of styles) readFileSync(join(dist, localAsset(tag.get('href'), route, /^assets\/[\w.-]+\.css$/)))
-  if (landingRoutes.has(route) && route !== tafqeetRoute) {
+  const tool = standaloneTools.get(route)
+  if (landingRoutes.has(route) && !tool) {
     requireCheck(!preloads.length, route + ' has script preloads without an entry')
     requireCheck(!scripts.length, route + ' must be entry-free')
     return { raw: 0, gzip: 0 }
   }
-  if (route === tafqeetRoute) {
-    const entry = manifest['src/web/tafqeet-entry.ts']
-    const engine = manifest['src/core/tafqeet/engine.ts']
+  if (tool) {
+    const [entryId, engineId, marker, label] = tool
+    const entry = manifest[entryId]
+    const engine = manifest[engineId]
     requireCheck(entry?.isEntry && engine?.isEntry && entry.file !== engine.file && !entry.imports?.length
       && !preloads.length && scripts.length === 1 && scripts[0].get('src') === base + entry.file,
-    route + ' needs only the standalone Tafqeet tool entry at startup')
+    route + ' needs only the standalone ' + label + ' tool entry at startup')
     const [form, ...additionalForms] = tags(html, 'form')
-    requireCheck(!additionalForms.length && form?.get('data-tafqeet-engine') === base + engine.file,
-      route + ' must point to its local Tafqeet engine')
-    readFileSync(join(dist, localAsset(form.get('data-tafqeet-engine'), route, scriptPath)))
+    requireCheck(!additionalForms.length && form?.get(marker) === base + engine.file,
+      route + ' must point to its local ' + label + ' engine')
+    readFileSync(join(dist, localAsset(form.get(marker), route, scriptPath)))
+    if (route !== tafqeetRoute) {
+      requireCheck(!styles.length && !tags(html, 'style').length, route + ' must be an unstyled calculator shell')
+    }
+    if (prefilledStarters.has(route)) {
+      requireCheck(form.get('data-estimate-url') === mountedPath(arabicRoute) + '#mena-starter=' + prefilledStarters.get(route),
+        route + ' needs a local calculator handoff without data in the URL')
+    }
   } else {
     for (const marker of ['data-idle-queue', 'data-idle-exports', 'data-idle-preview', 'data-idle-glossary']) {
       requireCheck(tags(html, 'template').filter(tag => tag.has(marker)).length === 1, route + ' needs one ' + marker + ' template')
@@ -245,7 +264,7 @@ function verifyRelease() {
     .filter(path => /\.html$/i.test(path)).map(path => path.split(sep).join('/'))
   const expected = base === '/' ? pages : [...pages, '404.html']
   requireCheck(actual.length === expected.length && expected.every(path => actual.includes(path)),
-    'dist must contain exactly the eleven ArabiForm HTML routes and the applicable fallback')
+    'dist must contain exactly the thirteen ArabiForm HTML routes and the applicable fallback')
   const policy = checkHeaders()
   if (base !== '/') {
     requireCheck(read('.nojekyll') === '', 'dist/.nojekyll must be present for Pages')
@@ -279,7 +298,7 @@ function verifyRelease() {
   requireCheck(/<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/.test(sitemap) &&
     sitemap.includes('</urlset>') && [...sitemap.matchAll(/<url>/g)].length === routes.length &&
     urls.length === routes.length && routes.every(route => urls.includes(site.origin + mountedPath(route))),
-  'sitemap.xml must list the eleven canonical URLs')
+  'sitemap.xml must list the thirteen canonical URLs')
   const robots = read('robots.txt').replaceAll('\r\n', '\n')
   requireCheck(robots === `User-agent: *\nAllow: ${base}\nSitemap: ${site.origin}${base}sitemap.xml\n`,
     'robots.txt must allow the build mount and point to the canonical sitemap')
@@ -287,11 +306,13 @@ function verifyRelease() {
   for (const { route, raw, gzip } of sizes) {
     requireCheck(raw < 248_000 && gzip < 78_000, route + ' entry JS exceeds its budget: ' + raw + ' raw / ' + gzip + ' gzip bytes')
   }
-  console.log('Verified eleven routes, sitemap, response headers, notices and CI for ' + site.origin + (strict ? ' (strict origin)' : ''))
+  console.log('Verified thirteen routes, sitemap, response headers, notices and CI for ' + site.origin + (strict ? ' (strict origin)' : ''))
   const entryFree = sizes.filter(({ gzip }) => gzip === 0).map(({ route }) => mountedPath(route))
   if (entryFree.length) console.log('Entry-free landing shells: ' + entryFree.join(', '))
-  const tafqeet = sizes.find(size => size.route === tafqeetRoute)
-  console.log('Tafqeet entry JS: ' + tafqeet.raw + ' raw / ' + tafqeet.gzip + ' gzip bytes')
+  for (const { route, raw, gzip } of sizes) {
+    const tool = standaloneTools.get(route)
+    if (tool) console.log(tool[3] + ' entry JS: ' + raw + ' raw / ' + gzip + ' gzip bytes')
+  }
   console.log('Largest entry JS: ' + Math.max(...sizes.map(size => size.raw)) + ' raw / ' +
     Math.max(...sizes.map(size => size.gzip)) + ' gzip bytes')
 }

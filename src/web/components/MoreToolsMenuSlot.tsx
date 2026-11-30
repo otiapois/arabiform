@@ -16,14 +16,11 @@ export function MoreToolsMenuSlot<Tool extends string>({
   onSelect,
   primaryCount,
   copy,
-  children,
 }: ToolActions<Tool> & {
-  primaryCount?: number;
-  copy?: MenuCopy;
-  children?: (actions: ToolActions<Tool>) => ReactNode;
+  primaryCount: number;
+  copy: MenuCopy;
 }) {
   const [open, setOpen] = useState(true);
-  if (!primaryCount || !copy) return children ? children({ tools, activeTool, labels, onSelect }) : null;
   const secondary = tools.slice(primaryCount);
   const show = open || secondary.includes(activeTool);
   const btn = (name: Tool, cls: string) => (

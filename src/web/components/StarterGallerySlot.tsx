@@ -8,6 +8,8 @@ export const starterCopy = {
   'hr-certificate': { en: 'HR experience and salary certificate', ar: 'شهادة خبرة وتعريف بالراتب' },
   'attendance-sheet': { en: 'Monthly attendance sheet', ar: 'سجل الحضور والانصراف الشهري' },
   'leave-request': { en: 'Leave request form', ar: 'نموذج طلب إجازة' },
+  'eosb-settlement': { en: 'Final Settlement Voucher', ar: 'مخالصة نهاية خدمة' },
+  'delivery-note': { en: 'Warehouse Delivery Note', ar: 'سند تسليم مخازن' },
 } satisfies Record<MenaStarterId, { en: string; ar: string }>;
 
 const starterMeta: Record<MenaStarterId, {
@@ -85,6 +87,26 @@ const starterMeta: Record<MenaStarterId, {
     chips: [{ label: '0001234567', ltr: true }, { label: 'A4 · HR', ltr: true }],
     iconPath: 'M5 4h14v16H5zM8 9h8M8 13h5M13 16l2 2 4-4',
     previewKind: 'leave',
+  },
+  'eosb-settlement': {
+    code: 'EOSB',
+    titleAr: starterCopy['eosb-settlement'].ar,
+    titleEn: starterCopy['eosb-settlement'].en,
+    descEn: 'Bilingual voucher for estimated Saudi end-of-service benefits with Arabic amount-in-words.',
+    descAr: 'مخالصة ثنائية اللغة للمبلغ التقديري لمكافأة نهاية الخدمة مع التفقيط.',
+    descZh: '双语离职结算凭单，支持沙特离职补偿估算及阿拉伯语大写金额。',
+    chips: [{ label: 'SAR', ltr: true }, { label: '{{Tafqeet}}', ltr: true }],
+    iconPath: 'M5 4h14v16H5zM8 8h8M8 12h5M8 16h8',
+  },
+  'delivery-note': {
+    code: '00123',
+    titleAr: starterCopy['delivery-note'].ar,
+    titleEn: starterCopy['delivery-note'].en,
+    descEn: 'Bilingual delivery note that derives the Hijri date from the Gregorian date in each row.',
+    descAr: 'سند تسليم ثنائي اللغة يحسب التاريخ الهجري من التاريخ الميلادي في كل صف.',
+    descZh: '双语仓库交付单，根据每行的公历日期计算伊斯兰历日期。',
+    chips: [{ label: '{{HijriDate}}', ltr: true }, { label: '00007', ltr: true }],
+    iconPath: 'M4 5h16v14H4zM8 9h8M8 13h6M14 16h2',
   },
 };
 

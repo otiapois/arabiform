@@ -150,6 +150,8 @@ export const zhUi = {
       'hr-certificate': '工作经历与薪资证明',
       'attendance-sheet': '月度考勤表',
       'leave-request': '请假申请表',
+      'eosb-settlement': '离职结算凭单',
+      'delivery-note': '仓库交付单',
     } satisfies Record<MenaStarterId, string>,
   },
   queue: {

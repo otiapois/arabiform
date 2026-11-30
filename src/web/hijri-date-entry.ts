@@ -1,0 +1,50 @@
+import { calculatorHandoff, showBilingualNote } from './calculator-handoff';
+
+export function connectHijriConverter(form: HTMLFormElement) {
+  const direction = form.querySelector<HTMLSelectElement>('#hijri-direction')!;
+  const date = form.querySelector<HTMLInputElement>('#hijri-date')!;
+  const result = form.querySelector<HTMLOutputElement>('#hijri-result')!;
+  const status = form.querySelector<HTMLElement>('#hijri-status')!;
+  const note = form.querySelector<HTMLElement>('#hijri-note')!;
+  const setHandoff = calculatorHandoff(form, status);
+  let revision = 0;
+
+  function resetResult() {
+    revision++;
+    result.hidden = note.hidden = true;
+    status.textContent = '';
+    date.removeAttribute('aria-invalid');
+    setHandoff();
+  }
+
+  form.addEventListener('input', resetResult);
+  form.addEventListener('change', resetResult);
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    resetResult();
+    const current = revision;
+    const value = date.value.trim();
+    const fromHijri = direction.value === 'hijri';
+    try {
+      const engine = await import(/* @vite-ignore */ form.dataset.calculatorEngine!) as typeof import('../core/calculators/hijri-converter');
+      if (current !== revision) return;
+      try {
+        const converted = fromHijri ? engine.hijriToGregorian(value) : engine.gregorianToHijri(value);
+        result.querySelector('#gregorian-result')!.textContent = converted.gregorianIso;
+        result.querySelector('#hijri-numeric')!.textContent = converted.hijriNumeric;
+        result.querySelector('#hijri-arabic')!.textContent = converted.hijriArabic;
+        result.querySelector('#hijri-weekday-ar')!.textContent = converted.weekdayAr;
+        result.querySelector('#hijri-weekday-en')!.textContent = converted.weekdayEn;
+        showBilingualNote(note, converted.note);
+        setHandoff({ csv: 'GregorianDate\n' + converted.gregorianIso + '\n', filename: 'delivery-note-prefilled.csv' });
+        result.hidden = false;
+      } catch (error) {
+        if (!(error instanceof engine.HijriDateError)) throw error;
+        date.setAttribute('aria-invalid', 'true');
+        status.textContent = 'أدخل تاريخًا صالحًا بالصيغة YYYY-MM-DD ضمن النطاق الميلادي من 1900 إلى 2100.';
+      }
+    } catch {
+      if (current === revision) status.textContent = 'تعذّر تحميل المحوّل. أعد تحميل الصفحة وحاول مرة أخرى.';
+    }
+  });
+}

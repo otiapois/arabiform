@@ -55,6 +55,7 @@ export type BatchSettings = {
   lookup?: BatchInput['lookup'];
   lookupTableName?: string;
   rows: readonly RosterRow[];
+  hasHijri?: boolean;
   mapping: Record<string, string>;
   virtualMappings: Record<string, VirtualColumnMapping>;
   localDate: string;

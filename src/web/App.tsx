@@ -6,7 +6,7 @@ import { GuidedProgress, QuickStart } from './GuidedStart';
 import type { translator, WorkbenchLocale } from './labels';
 import type { PrepressAudit } from '../core/prepress/inspector';
 import type { CommercialOfferId } from './commercial-config';
-import type { MenaStarterId } from '../core/templates/mena-starters';
+import type { MenaStarterLaunch } from './mena-routes';
 import type { FlatSource, MigratedTemplate } from './fill-template-source';
 import type { useWorkbench } from './useWorkbench';
 import { DEFAULT_FILENAME, sampleWorkflows } from './workbench-defaults';
@@ -38,7 +38,7 @@ type AppProps = {
   summary?: string;
   details?: { __html: string };
   initialPrepressDemo?: boolean;
-  initialStarter?: MenaStarterId;
+  initialStarter?: MenaStarterLaunch;
   idlePanels?: { queue: string; exports: string; preview: string; glossary: string };
 };
 

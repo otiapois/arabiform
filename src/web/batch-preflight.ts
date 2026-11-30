@@ -2,6 +2,7 @@ import type { BatchSettings } from './useBatchRenderWorker';
 import type { BatchInput } from '../core/worker/protocol';
 import { protectedTafqeetInputs, reviewSourceColumns } from '../core/shaping/redaction';
 import { tafqeetSourceRow } from '../core/tafqeet/fields';
+import { GREGORIAN_DATE_COLUMN, hijriSourceRow } from '../core/calculators/hijri-fields';
 
 export { createBatchWorker } from './worker/client';
 
@@ -21,6 +22,8 @@ export function makeBatchInput(batch: BatchSettings, fonts: BatchInput['options'
     ...(first && ('Amount' in first || 'Currency' in first || 'Subtotal' in first) &&
       { tafqeetRows: batch.rows.map(({ values }) => tafqeetSourceRow(values)) }),
     ...(maskedColumns?.size && { tafqeetProtectedInputs: protectedTafqeetInputs(maskedColumns, mapping, batch.conditional?.rules) }),
+    ...(batch.hasHijri && { hijriRows: batch.rows.map(({ values }) => hijriSourceRow(values)),
+      hijriProtectedInput: maskedColumns?.has(GREGORIAN_DATE_COLUMN) }),
     ...(batch.lookup && { lookup: batch.lookup }),
     ...(batch.archiveProtectedColumns?.length && { archiveProtectedColumns: batch.archiveProtectedColumns }),
     ...(batch.conditional && { conditional: { ...batch.conditional, rows: sourceRows } }),
