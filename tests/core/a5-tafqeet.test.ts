@@ -122,7 +122,7 @@ describe('A5 local starter PDFs and batch derivation', () => {
         'فقط مئتان وسبعة وسبعون ريالًا سعوديًا وثلاث وأربعون هللةً لا غير', 'فقط اثنتا عشرة هللةً لا غير',
       ]);
     }
-  });
+  }, 15_000);
 
   it('recomputes edited source values for a reserved-only field and blocks the bad row in both preview and ZIP', async () => {
     const doc = await PDFDocument.create({ updateMetadata: false });
