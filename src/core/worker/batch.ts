@@ -93,7 +93,7 @@ async function selectPrintQr(qr: BatchQrPrintRequest | undefined, rowCount: numb
 
 export function createBatchProcessor() {
   let preflightStarted = false;
-  let retained: { input: RowInputs & { localDate: string }; checked: BatchPreflightResult; exportedAt?: string } | undefined;
+  let retained: { input: RowInputs & { localDate: string }; checked: BatchPreflightResult } | undefined;
   let printSource: Awaited<ReturnType<typeof inspectImpositionCompatibility>> | undefined;
   let estimatePrint: ReturnType<typeof preparePrintJobEstimator> | undefined;
   let lastMergedReceipt: PrintPreflightReceipt | undefined;
@@ -116,12 +116,12 @@ export function createBatchProcessor() {
       const checked = { ...preflight, custody, ...(custody.lookupJoin && { lookupJoin: custody.lookupJoin }) };
       retained = { input: { template: input.template, options: renderOptions, rows: renderRows,
         archiveProtectedColumns: input.archiveProtectedColumns,
-        localDate: input.localDate ?? localVirtualDate(new Date()) }, checked, exportedAt: input.localDate };
+        localDate: input.localDate ?? localVirtualDate(new Date()) }, checked };
       return checked;
     }
     if (!retained) throw new Error('batch-not-ready');
     if (phase === 'merged') lastMergedReceipt = undefined;
-    const { input, checked: { rows: results, custody }, exportedAt } = retained;
+    const { input, checked: { rows: results, custody } } = retained;
     if (phase === 'certificate') {
       if (!lastMergedReceipt) throw new Error('print-certificate-unavailable');
       if (lastMergedReceipt.mergedPdfSha256 !== command.merged.mergedPdfSha256) throw new Error('print-certificate-output-mismatch');
@@ -133,7 +133,7 @@ export function createBatchProcessor() {
       printSource ??= await (await import('../pdf/imposition')).inspectImpositionCompatibility(input.template);
       estimatePrint ??= preparePrintJobEstimator(input.options);
       return estimatePrint({
-        ...command, ...printSource, rows: results, custody, exportedAt: exportedAt ?? localVirtualDate(new Date()),
+        ...command, ...printSource, rows: results, custody, exportedAt: localVirtualDate(new Date()),
       });
     }
     const { colorMode = input.options.colorMode } = command;
@@ -219,7 +219,7 @@ export function createBatchProcessor() {
       const pack = await dispatch.createDispatchPack(prepared, zip, { redactedFields, custodyManifest });
       return pack.status === 'ready' && command.includePdfZip ? { ...pack, pdfZip } : pack;
     }
-    const context = { rows: results, rowNumbers: selectedRowNumbers, coverSheet, exportedAt: exportedAt ?? new Date(), preflight: input.options, custody };
+    const context = { rows: results, rowNumbers: selectedRowNumbers, coverSheet, exportedAt: new Date(), preflight: input.options, custody };
     if (phase === 'split') {
       const groups = planSplitPrint(context, command.grouping).map(({ filenames, ...group }) => ({
         ...group, rows: outputRows(group.rowNumbers, filenames),
