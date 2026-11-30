@@ -28,6 +28,7 @@ export default function ActiveFillPane({ host, initialLanguage, idlePanels, cold
     const staticPane = Boolean(first.idlePanels);
     const seed: FillPaneSeed = {
       pattern: host.querySelector<HTMLInputElement>('.pattern-input')?.value,
+      cliSummary: host.querySelector('[data-fill-drawer="cli"] > summary')?.outerHTML,
       details: {},
     };
     for (const drawer of first.coldDrawers) seed.details[drawer.dataset.fillDrawer as FillDrawer] = drawer.open;

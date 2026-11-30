@@ -10,9 +10,9 @@ import type { PrepressAudit } from '../core/prepress/inspector';
 type Desk = ReturnType<typeof useWorkbench>;
 type Language = ReturnType<typeof translator>;
 export type IdleFillCopy = { queue: string; exports: string; preview: string; glossary: string; progress: string; samples: string };
-export type FillDrawer = 'starter' | 'cli' | 'archive' | 'rules' | 'lookup' | 'validation' | 'settings' | 'seal';
+export type FillDrawer = 'starter' | 'archive' | 'rules' | 'lookup' | 'validation' | 'settings' | 'seal';
 
-export type FillPaneSeed = { pattern?: string; details: Partial<Record<FillDrawer, boolean>> };
+export type FillPaneSeed = { pattern?: string; cliSummary?: string; details: Partial<Record<FillDrawer, boolean>> };
 export type FillPaneProps = {
   language: Language;
   initialPanels?: IdleFillCopy;
@@ -32,7 +32,7 @@ export function FillWorkbenchPane({
   const { arabic, labels, zh } = language;
   const [starterOpen, setStarterOpen] = useState(seed?.details.starter ?? false);
   const [coldPattern, setColdPattern] = useState(seed?.pattern ?? DEFAULT_FILENAME);
-  const [cliOpen, setCliOpen] = useState(seed?.details.cli ?? false);
+  const [cliSummary] = useState(seed?.cliSummary);
   const [archiveOpen, setArchiveOpen] = useState(seed?.details.archive ?? false);
   const [rulesOpen, setRulesOpen] = useState(seed?.details.rules ?? false);
   const [lookupOpen, setLookupOpen] = useState(seed?.details.lookup ?? false);
@@ -225,10 +225,15 @@ export function FillWorkbenchPane({
                 fillView({ view: 'PresetFeedback', invalid: desk.presetError, warnings: desk.presetWarnings, arabic })
               )}
             </div>
-            <details className="cli-command" data-fill-drawer="cli" suppressHydrationWarning data-testid="cli-command-helper" onToggle={(event) => setCliOpen(event.currentTarget.open)}>
-              <summary>{labels.shell.cli}</summary>
-              {!hydrating && cliOpen && fillView({ view: 'LocalCliCommand', desk, arabic }, loadingStatus)}
-            </details>
+            <details className="cli-command" data-fill-drawer="cli" suppressHydrationWarning data-testid="cli-command-helper"
+              {...(cliSummary ? {
+                // App owns the CLI content even when this drawer is already open during hydration.
+                dangerouslySetInnerHTML: { __html: cliSummary },
+                ref: (drawer: HTMLDetailsElement | null) => {
+                  const summary = drawer?.querySelector('summary');
+                  if (summary && summary.textContent !== labels.shell.cli) summary.textContent = labels.shell.cli;
+                },
+              } : { children: <summary>{labels.shell.cli}</summary> })} />
             <details className="print-options" data-fill-drawer="archive" suppressHydrationWarning data-testid="archive-path-studio" onToggle={startOnToggle(setArchiveOpen)}>
               <summary>{labels.shell.archive}</summary>
               {!hydrating && archiveOpen && (desk ? fillView({ view: 'ArchivePathStudio', desk, arabic }, loadingStatus) : loadingStatus)}

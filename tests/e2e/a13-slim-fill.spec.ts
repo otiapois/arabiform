@@ -7,6 +7,7 @@ const arabicPath = base + 'ar/pdf-mail-merge' + (base === '/' ? '' : '/');
 const stableSelectors = [
   '#pdf-upload', '#roster-upload', '.pattern-input', '[data-testid="preset-upload"]',
   '.source-glossary', '[data-testid="archive-path-studio"]', '.settings-panel .print-options',
+  '[data-testid="cli-command-helper"]', '[data-testid="cli-command-helper"] > summary',
 ];
 
 for (const route of [base, arabicPath]) {
@@ -38,6 +39,14 @@ for (const route of [base, arabicPath]) {
       const assertIdentity = () => expect(stable.evaluate((nodes, selectors) =>
         nodes.map((node, i) => Boolean(node?.isConnected && node === document.querySelector(selectors[i]!))), stableSelectors))
         .resolves.toEqual(stableSelectors.map(() => true));
+
+      const helper = page.getByTestId('cli-command-helper');
+      const command = page.getByTestId('cli-command-code');
+      await helper.locator('summary').press('Enter');
+      await expect(command).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      expect(assets.slice(idle.length)).toEqual([expect.stringMatching(/\/assets\/LocalCliCommand-[\w-]+\.js$/)]);
+      const commandNode = await command.elementHandle();
 
       const glossary = page.locator('.source-glossary');
       const archive = page.getByTestId('archive-path-studio');
@@ -73,6 +82,9 @@ for (const route of [base, arabicPath]) {
       await expect(page.getByTestId('total-count')).toHaveText(/[1-9]\d*/);
       await expect(page.locator('.loaded-filename')).toHaveText(['template.pdf', 'roster.csv']);
       await expect(page.getByTestId('preset-error')).toBeVisible();
+      await expect(helper).toHaveJSProperty('open', true);
+      await expect(command).toHaveValue(/--roster roster\.csv/);
+      expect(await commandNode!.evaluate(node => node === document.querySelector('[data-testid="cli-command-code"]'))).toBe(true);
       await expect(pattern).toHaveValue('{{ID}}-a13.pdf');
       await expect(pattern).toBeFocused();
       for (const details of [glossary, archive, print]) await expect(details).toHaveJSProperty('open', true);

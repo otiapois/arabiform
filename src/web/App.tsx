@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode } from 'react';
-import { flushSync } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { MoreToolsMenuSlot } from './components/MoreToolsMenuSlot';
 import type { translator, WorkbenchLanguageSession, WorkbenchLocale } from './labels';
 import type { PrepressAudit } from '../core/prepress/inspector';
@@ -15,6 +15,7 @@ const WorkbenchRuntime = lazy(() => import('./WorkbenchRuntime'));
 const DeferredFillView = lazy(() => import('./DeferredFillView'));
 const ActiveOverlays = lazy(() => import('./ActiveOverlays'));
 const ActiveModesHost = lazy(() => import('./ActiveModesHost'));
+const LocalCliCommand = lazy(() => import('./LocalCliCommand'));
 
 type Desk = ReturnType<typeof useWorkbench>;
 type Mode = 'fill' | 'extract' | UtilityMode;
@@ -62,6 +63,7 @@ export function App({ language: initialLanguage, details, initialPrepressDemo = 
   const [started, setStarted] = useState(initialPrepressDemo || Boolean(initialStarter));
   const [fillHost, setFillHost] = useState<HTMLDivElement | null>(null);
   const [fillOpened, setFillOpened] = useState(false);
+  const [cliDrawer, setCliDrawer] = useState<HTMLDetailsElement>();
   const coldDrawers = useRef(new Set<HTMLDetailsElement>());
   const fillReady = useRef(false);
   const markFillReady = useCallback(() => { fillReady.current = true; }, []);
@@ -192,15 +194,24 @@ export function App({ language: initialLanguage, details, initialPrepressDemo = 
   };
   const coldFillAction = useRef<(event: Event) => void>(() => {});
   coldFillAction.current = (event) => {
-    if (fillReady.current || !(event.target instanceof Element)) return;
     const target = event.target;
-    if (event.type === 'toggle' && target instanceof HTMLDetailsElement && target.dataset.fillDrawer) {
+    if (!(target instanceof Element)) return;
+    if (event.type === 'toggle' && target instanceof HTMLDetailsElement) {
+      const drawer = target.dataset.fillDrawer;
+      if (drawer === 'cli') {
+        setCliDrawer(target.open ? target : undefined);
+        return;
+      }
+      if (fillReady.current || !drawer) return;
       event.stopImmediatePropagation();
       coldDrawers.current.add(target);
       if (!target.open) return;
-      if (target.dataset.fillDrawer === 'cli' || target.dataset.fillDrawer === 'starter') setFillOpened(true);
+      if (drawer === 'starter') setFillOpened(true);
       else setStarted(true);
-    } else if (event.type === 'click') {
+      return;
+    }
+    if (fillReady.current) return;
+    if (event.type === 'click') {
       const button = target.closest<HTMLButtonElement>('button[data-sample-workflow], [data-testid="quick-starter-csv"]');
       if (!button || button.disabled) return;
       // Hydration can attach listeners before the first commit. A cold action has one owner.
@@ -272,6 +283,9 @@ export function App({ language: initialLanguage, details, initialPrepressDemo = 
               document.getElementById('mode-design')?.focus();
             },
           })}
+          {cliDrawer && createPortal(<Suspense fallback={loadingStatus}>
+            <LocalCliCommand desk={desk} arabic={arabic} />
+          </Suspense>, cliDrawer)}
 
           <div id="workspace-modes" tabIndex={-1} className="workbench-modes" role="group" aria-label={labels.shell.modeGroup}>
             <MoreToolsMenuSlot tools={modes} primaryCount={3} activeTool={mode} labels={modeLabels} onSelect={openMode} copy={labels.shell} />

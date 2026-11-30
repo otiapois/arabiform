@@ -46,7 +46,6 @@ const views = {
   SourceGlossary,
   ExportPanelContent,
   QueuePanelContent,
-  LocalCliCommand: lazy(() => import('./LocalCliCommand')),
   StarterGallerySlot: lazy(() => import('./components/StarterGallerySlot')),
   ArchivePathStudio: lazy(() => import('./ArchivePathStudio')),
   LookupJoinDrawer: lazy(() => import('./LookupJoinDrawer')),
