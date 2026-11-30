@@ -1470,11 +1470,17 @@ def check_m35_ledger(spec, directory):
 
 
 def main():
+    default_manifest = Path("test-results/pdf-pixels/manifest.json").resolve()
     arguments = argparse.ArgumentParser(description=__doc__)
-    arguments.add_argument("manifest", nargs="?", type=Path, default=Path("test-results/pdf-pixels/manifest.json"))
+    arguments.add_argument("manifest", nargs="?", type=Path, default=default_manifest)
     path = arguments.parse_args().manifest.resolve()
     manifest = json.loads(path.read_text(encoding="utf-8-sig"))
     assert manifest["cases"], "the pixel verification manifest has no cases"
+    mena_starters = manifest.get("menaStarterProofs", [])
+    if path == default_manifest or "menaStarterProofs" in manifest:
+        expected_starters = {"receipt-voucher", "tax-invoice", "quotation", "hr-certificate", "attendance-sheet", "leave-request"}
+        assert (isinstance(mena_starters, list) and len(mena_starters) == len(expected_starters)
+                and {spec["id"] for spec in mena_starters} == expected_starters), "expected all six distinct MENA originals and filled starters"
     snapshots = {case["before"] for case in manifest["cases"]}
     snapshots.update(case["designer"]["source"] for case in manifest["cases"] if case.get("designer"))
     for filename in snapshots:
@@ -1491,8 +1497,7 @@ def main():
     imposition_proofs = [check_imposition(spec, path.parent) for spec in manifest.get("impositionProofs", [])]
     m24_proofs = [check_imposition(spec, path.parent) for spec in manifest.get("m24Proofs", [])]
     studio_proofs = [check_studio(spec, path.parent) for spec in manifest.get("studioProofs", [])]
-    mena_starter_proofs = [check_mena_starter(spec, path.parent, results) for spec in manifest.get("menaStarterProofs", [])]
-    assert len(mena_starter_proofs) == 6, "expected all six MENA originals and filled starters"
+    mena_starter_proofs = [check_mena_starter(spec, path.parent, results) for spec in mena_starters]
     m20 = check_m20_proof(manifest["m20Proof"], path.parent) if "m20Proof" in manifest else None
     packet = check_packet(manifest["packetProof"], path.parent) if "packetProof" in manifest else None
     m27 = check_batch_diff_summary(manifest["m27Summary"], path.parent) if manifest.get("m27Summary") else None
@@ -1555,9 +1560,10 @@ def main():
     if studio_proofs:
         print(f"Template studio: {len(studio_proofs)} bilingual one-page designs with four clear 72 pt QR corners, "
               "9 pt vertical print margins, and both Arabic and English fills.")
-    print(f"MENA starters: {len(mena_starter_proofs)} bilingual A4 forms, {sum(item['filledRows'] for item in mena_starter_proofs)} exact rows, "
-          f"{sum(item['widgetsWithInk'] for item in mena_starter_proofs)} ink-bearing widgets, a 31-day printed grid, "
-          "identical preview, editable and printed pages and 0 clipped or outside-change pixels at 4x.")
+    if mena_starter_proofs:
+        print(f"MENA starters: {len(mena_starter_proofs)} bilingual A4 forms, {sum(item['filledRows'] for item in mena_starter_proofs)} exact rows, "
+              f"{sum(item['widgetsWithInk'] for item in mena_starter_proofs)} ink-bearing widgets, a 31-day printed grid, "
+              "identical preview, editable and printed pages and 0 clipped or outside-change pixels at 4x.")
     if m24_proofs:
         sheets = [sheet for proof in m24_proofs for sheet in proof["sheets"]]
         print(f"M24: {len(sheets)} imposed A4 sheets, {sum(len(sheet['records']) for sheet in sheets)} A6 records, "
