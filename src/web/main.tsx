@@ -6,6 +6,7 @@ import { translator } from './labels';
 import './styles.css';
 import './pages/bidi-landing.css';
 import './components/a2-ui.css';
+import './pages/a5-mena.css';
 
 const root = document.querySelector('#root')!;
 const base = import.meta.env.BASE_URL;

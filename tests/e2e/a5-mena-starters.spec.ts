@@ -1,10 +1,11 @@
-import { readFile } from 'node:fs/promises';
-import { basename } from 'node:path';
+import { mkdir, readFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import { unzipSync } from 'fflate';
 import { PDFDocument } from 'pdf-lib';
 import type { Page } from '@playwright/test';
 import { normalizeBasePath } from '../../src/core/ux/base-path.mjs';
 import { canvasInk, expect, noOverflow, test } from './browser';
+import { auditPage } from './m10-accessibility';
 
 const base = normalizeBasePath(process.env.VITE_BASE);
 const mounted = (path: string) => base + path + (base === '/' ? '' : '/');
@@ -47,7 +48,7 @@ async function exportedFields(page: Page, filename: string, fieldNames: string[]
   return Object.fromEntries(fieldNames.map(name => [name, form.getTextField(name).getText()]));
 }
 
-test('A5 Tafqeet converts locally on input and opens a real receipt sample with one click', async ({ page, traffic }) => {
+test('A5 Tafqeet converts locally on input and opens a real receipt sample with one click', async ({ page, traffic }, info) => {
   const scripts = scriptRequests(page);
   await page.goto(tafqeet, { waitUntil: 'networkidle' });
   await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
@@ -64,7 +65,20 @@ test('A5 Tafqeet converts locally on input and opens a real receipt sample with 
   await amount.fill('٢٩٩٫٥٠');
   await expect(output).toContainText('تسعة وتسعون ريالًا سعوديًا وخمسون هللةً');
   await expect(output).toHaveText(/^فقط .* لا غير$/);
-  await currency.selectOption('KWD');
+
+  const screenDir = process.env.ARABIFORM_A5_SCREENSHOT_DIR;
+  if (base === '/' && screenDir && info.project.name === 'desktop') {
+    await mkdir(screenDir, { recursive: true });
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      (document.activeElement as HTMLElement | null)?.blur();
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    });
+    await page.screenshot({ path: join(screenDir, 'ar-a5-tafqeet-desktop.png'), fullPage: true, animations: 'disabled' });
+  }
+
+  await page.locator('[data-currency-pill="KWD"]').click();
+  await expect(currency).toHaveValue('KWD');
   await amount.fill('2.015');
   await expect(output).toContainText('ديناران كويتيان وخمسة عشر فلسًا');
   await currency.selectOption('SAR');
@@ -77,6 +91,7 @@ test('A5 Tafqeet converts locally on input and opens a real receipt sample with 
   expect(scripts).toContain('tafqeet-engine.js');
   expect(scripts).not.toContainEqual(expect.stringMatching(/pdf|harfbuzz|shaping|fonts|qr|WorkbenchRuntime/i));
   expect(traffic.workers).toEqual([]);
+  await auditPage(page, 'idle');
   await noOverflow(page);
 
   const launch = page.getByTestId('launch-mena-receipt-voucher');
@@ -91,11 +106,23 @@ test('A5 Tafqeet converts locally on input and opens a real receipt sample with 
   expect(fields.Tafqeet).toContain('تسعة وتسعون ريالًا سعوديًا وخمسون هللةً');
 });
 
-test('A5 static document guides reach their samples and the invoice recalculates VAT from an edited row', async ({ page, traffic }) => {
+test('A5 static document guides reach their samples and the invoice recalculates VAT from an edited row', async ({ page, traffic }, info) => {
   const scripts = scriptRequests(page);
   await page.goto(receipt, { waitUntil: 'networkidle' });
   await expect(page.getByRole('heading', { level: 1 })).toContainText('سند قبض وسند صرف');
   await expect(page.getByTestId('launch-mena-receipt-voucher')).toHaveAttribute('href', workbench + hash('receipt-voucher'));
+  const screenDir = process.env.ARABIFORM_A5_SCREENSHOT_DIR;
+  if (base === '/' && screenDir && info.project.name === 'mobile') {
+    await mkdir(screenDir, { recursive: true });
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      (document.activeElement as HTMLElement | null)?.blur();
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    });
+    await page.screenshot({ path: join(screenDir, 'mobile-a5-ar-receipt-390.png'), fullPage: true, animations: 'disabled' });
+  }
+  await auditPage(page, 'idle');
+  await noOverflow(page);
   await page.goto(invoice, { waitUntil: 'networkidle' });
   await expect(page.getByRole('heading', { level: 1 })).toContainText('فاتورة ضريبية وعرض سعر');
   await expect(page.getByText(/لا يدعم إصدار الفواتير الإلكترونية/)).toContainText('ZATCA');
@@ -131,7 +158,21 @@ test('A5 static document guides reach their samples and the invoice recalculates
   expect(after.Tafqeet).not.toBe(before.Tafqeet);
 });
 
-test('A5 the on-demand workbench gallery fills quotation and HR samples and preserves leading zeros', async ({ page, traffic }) => {
+test('A5 the on-demand workbench gallery fills quotation and HR samples and preserves leading zeros', async ({ page, traffic }, info) => {
+  const screenDir = process.env.ARABIFORM_A5_SCREENSHOT_DIR;
+  if (base === '/' && screenDir && info.project.name === 'desktop') {
+    await page.goto(base, { waitUntil: 'networkidle' });
+    await page.getByText('MENA starter templates', { exact: true }).click();
+    await expect(page.getByTestId('mena-starter-gallery')).toBeVisible();
+    await auditPage(page, 'idle');
+    await mkdir(screenDir, { recursive: true });
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      (document.activeElement as HTMLElement | null)?.blur();
+      document.getElementById('sample-workflows-heading')?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    });
+    await page.screenshot({ path: join(screenDir, 'desktop-a5-starter-gallery.png'), animations: 'disabled' });
+  }
   const scripts = scriptRequests(page);
   await page.goto(workbench, { waitUntil: 'networkidle' });
   expect(scripts).toEqual(['index.js']);
