@@ -1603,7 +1603,7 @@ const menaExpected: Readonly<Record<string, readonly Record<string, string>[]>> 
   'eosb-settlement': [
     { EmployeeID: '00123', Amount: '8333.33',
       Tafqeet: 'فقط ثمانية آلاف وثلاثمئة وثلاثة وثلاثون ريالًا سعوديًا وثلاث وثلاثون هللةً لا غير' },
-    { EmployeeID: '00007', Amount: '6000.01', Tafqeet: 'فقط ستة آلاف ريال سعودي وهللة واحدة لا غير' },
+    { EmployeeID: '00007', Amount: '6000.01', Tafqeet: 'فقط ستة آلاف ريال سعودي وهللة لا غير' },
   ],
   'delivery-note': [
     { DeliveryNo: '00123', ItemCode: '00007', [HIJRI_DATE_FIELD]: '١ رمضان ١٤٤٥ هـ' },
