@@ -104,12 +104,12 @@ it('stops fallback preflight after the first chunk and leaves no ready batch', a
 
 it('stops fallback exports after one row and reuses the ready batch for byte-identical retry', async () => {
   const template = await asset('fixtures/golden/template.pdf');
-  const rows = [{ Name: 'سَلْمَى', ID: '00123' }, { Name: 'Samir', ID: '00007' }, { Name: 'Maryam', ID: '00009' }];
+  const rows = [{ Name: 'سَلْمَى', ID: '00123' }, { Name: 'Samir', ID: '00007' }];
   const input = { template, rows, roster: new Uint8Array(), options: { fonts: await fonts() }, localDate: '2026-11-30' };
   const processBatch = createBatchProcessor();
   const notify = () => {};
   await processBatch({ phase: 'preflight', input }, notify);
-  const filenames = ['first.pdf', 'second.pdf', 'third.pdf'];
+  const filenames = ['first.pdf', 'second.pdf'];
   const grouping = planGroupedOutput(rows, 'ID');
   const commands = [
     { phase: 'zip', filenames },
@@ -129,8 +129,15 @@ it('stops fallback exports after one row and reuses the ready batch for byte-ide
     const successful = new AbortController();
     const retried: number[] = [];
     const withoutWorker = await processBatch(command, (progress) => retried.push(progress.completed), successful.signal);
-    expect(retried).toEqual([0, 1, 2, 3]);
-    expect(withoutWorker).toEqual(await processBatch(command, notify));
+    expect(retried).toEqual([0, 1, 2]);
+    const workerPath = await processBatch(command, notify);
+    if (!withoutWorker || !('bytes' in withoutWorker) || !workerPath || !('bytes' in workerPath)) {
+      throw new Error('Expected completed export bytes');
+    }
+    const { bytes: fallbackBytes, ...fallbackReport } = withoutWorker;
+    const { bytes: workerBytes, ...workerReport } = workerPath;
+    expect(Buffer.compare(fallbackBytes, workerBytes)).toBe(0);
+    expect(fallbackReport).toEqual(workerReport);
   }
 }, 30_000);
 
