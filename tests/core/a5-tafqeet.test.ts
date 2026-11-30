@@ -141,8 +141,8 @@ describe('MENA local starter PDFs and batch derivation', () => {
     }
     if (id === 'eosb-settlement') {
       expect(values('EmployeeID')).toEqual(['00123', '00007']);
-      expect(values('Amount')).toEqual(['8333.33', '6000.01']);
-      expect(values('BoundaryNotice')[0]).toMatch(/2\/3.*HRSD.*1\/3/);
+      expect(values('Amount')).toEqual(['4166.67', '6000.01']);
+      expect(values('BoundaryNotice')[0]).toMatch(/1\/3.*2\/3 applies strictly after five years/);
     }
     if (id === 'purchase-order') expect(values('OrderNo')).toEqual(['PO-00123', 'PO-00007']);
     if (id === 'salary-payslip') {
