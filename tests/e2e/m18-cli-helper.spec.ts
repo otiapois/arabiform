@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { parseCliArgs } from '../../src/core/cli/arguments';
-import { expect, golden, noOverflow, test } from './browser';
+import { expect, firstWorkbenchScripts, golden, noOverflow, test } from './browser';
 
 const sheetName = 'دفعة (02)';
 const groupName = 'قسم & Team';
@@ -62,10 +62,7 @@ for (const language of ['en', 'ar'] as const) {
     await expect(status).toHaveRole('status');
     await page.waitForLoadState('networkidle');
     const helperScripts = scripts().slice(idle.length);
-    expect(helperScripts).toEqual([
-      expect.stringMatching(/^\/assets\/WorkbenchApp-[\w-]+\.js$/),
-      expect.stringMatching(/^\/assets\/LocalCliCommand-[\w-]+\.js$/),
-    ]);
+    expect([...helperScripts].sort()).toEqual(await firstWorkbenchScripts('LocalCliCommand'));
     await page.keyboard.press('Tab');
     await expect(field).toBeFocused();
     await page.keyboard.press('Tab');

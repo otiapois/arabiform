@@ -53,6 +53,7 @@ function withBundle(site: string | undefined, check: (dist: string, verify: (arg
     const index = readFileSync(join(project, 'index.html'), 'utf8');
     writeFileSync(join(dist, 'index.html'), index.replace('/src/web/startup.ts', base + 'assets/index-test.js'));
     writeFileSync(join(dist, 'assets/index-test.js'), '// synthetic entry');
+    writeFileSync(join(dist, 'assets/WorkbenchApp-test.js'), '// synthetic workbench');
     writeFileSync(join(dist, 'assets/tafqeet-test.js'), '// synthetic Tafqeet entry');
     writeFileSync(join(dist, 'assets/tafqeet-engine-test.js'), '// synthetic Tafqeet engine');
     for (const name of ['calculator', 'saudi-eosb-engine', 'hijri-date-engine', 'saudi-nitaqat-engine']) {
@@ -60,6 +61,7 @@ function withBundle(site: string | undefined, check: (dist: string, verify: (arg
     }
     const manifest = {
       'index.html': { file: 'assets/index-test.js', isEntry: true },
+      'src/web/WorkbenchApp.tsx': { file: 'assets/WorkbenchApp-test.js', isEntry: true },
       'src/web/tafqeet-entry.ts': { file: 'assets/tafqeet-test.js', isEntry: true },
       'src/core/tafqeet/engine.ts': { file: 'assets/tafqeet-engine-test.js', isEntry: true },
       'src/web/calculator-entry.ts': { file: 'assets/calculator-test.js', isEntry: true },
@@ -185,6 +187,35 @@ it('rejects deferred entry modules by chunk file and coalesced source', () => {
     writeFileSync(join(dist, lazyFile), '// forbidden startup module');
     expect(verify().stderr).toContain('a deferred workbench module: ' + lazyFile);
   });
+}, 30_000);
+
+it('requires the local workbench runtime and defers its static CSS and feature engines', () => {
+  const base = '/tools/arabiform/';
+  withBundle(undefined, (dist, verify) => {
+    const page = join(dist, 'index.html');
+    const html = readFileSync(page, 'utf8');
+    const manifestPath = join(dist, '.vite/manifest.json');
+    const sourcesPath = join(dist, '.vite/chunk-sources.json');
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    const sources = JSON.parse(readFileSync(sourcesPath, 'utf8'));
+    const runtime = manifest['src/web/WorkbenchApp.tsx'];
+
+    writeFileSync(page, html.replace(base + runtime.file, 'https://other.invalid/' + runtime.file));
+    expect(verify().stderr).toContain('requires the local WorkbenchApp manifest entry');
+    writeFileSync(page, html);
+
+    const shared = 'assets/runtime-shared.js';
+    runtime.imports = ['shared-runtime'];
+    manifest['shared-runtime'] = { file: shared, css: ['assets/runtime.css'] };
+    writeFileSync(join(dist, shared), '// synthetic shared runtime');
+    writeFileSync(manifestPath, JSON.stringify(manifest));
+    expect(verify().stderr).toContain('Workbench runtime must have no static CSS dependencies: ' + shared);
+
+    delete manifest['shared-runtime'].css;
+    writeFileSync(manifestPath, JSON.stringify(manifest));
+    writeFileSync(sourcesPath, JSON.stringify({ ...sources, [shared]: ['virtual:arabiform/fonts-cjk'] }));
+    expect(verify().stderr).toContain('Workbench runtime eagerly loads a deferred workbench module: ' + shared);
+  }, base);
 }, 30_000);
 
 it('enforces the Nitaqat standalone entry budget separately', () => {

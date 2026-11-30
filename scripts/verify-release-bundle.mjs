@@ -49,6 +49,7 @@ const languagePairs = [
 const routes = ['/', ...Object.values(languagePairs[0]), ...landingRoutes, '/preserve-leading-zeros-pdf', '/privacy-and-proof']
 const fontLicenses = ['public/fonts/NotoNaskhArabic-OFL.txt', 'public/fonts/NotoSans-OFL.txt', 'public/fonts/NotoSansSC-OFL.txt']
 const scriptPath = /^assets\/[\w.-]+\.m?js$/
+const workbenchRuntimeId = 'src/web/WorkbenchApp.tsx'
 
 function requireCheck(condition, message) {
   if (!condition) throw new Error(message)
@@ -117,8 +118,10 @@ function localAsset(asset, route, pattern) {
   return local
 }
 
-const deferredModule = /^(?:pdf|harfbuzz|seal-harfbuzz|shaping|fonts|qr|zh-CN|commercial|App|WorkbenchApp|WorkbenchRuntime|HrLandingShell|batch-render-worker|mena-hr-starters|saudi-(?:eosb|nitaqat)-engine|hijri-date-engine|tafqeet-engine|ActiveOverlays|ActiveModesHost|UtilityModes|PdfExtractor|ActiveFillPane|FillWorkbenchPane|DeferredFillView|GuidedStart|StarterGallerySlot|LocalCliCommand|WorkbenchStaticCopy)(?:[.-]|$)|\.worker(?:[.-]|$)/i
-const deferredSource = /^(?:virtual:arabiform\/fonts(?:-cjk)?$|src\/core\/(?:commercial|pdf|shaping|qr)\/|node_modules\/(?:react|react-dom|scheduler)\/)/
+const featureModule = /^(?:pdf|harfbuzz|seal-harfbuzz|shaping|fonts|qr|zh-CN|commercial|WorkbenchRuntime|HrLandingShell|batch-render-worker|mena-hr-starters|saudi-(?:eosb|nitaqat)-engine|hijri-date-engine|tafqeet-engine|ActiveOverlays|ActiveModesHost|UtilityModes|PdfExtractor|ActiveFillPane|FillWorkbenchPane|DeferredFillView|GuidedStart|StarterGallerySlot|LocalCliCommand|WorkbenchStaticCopy)(?:[.-]|$)|\.worker(?:[.-]|$)/i
+const featureSource = /^(?:virtual:arabiform\/fonts(?:-cjk)?$|src\/core\/(?:commercial|pdf|shaping|qr)\/)/
+const workbenchModule = /^(?:App|WorkbenchApp)(?:[.-]|$)/i
+const reactSource = /^node_modules\/(?:react|react-dom|scheduler)\//
 
 function entrySize(html, route, manifest, chunksByFile, sourcesByFile) {
   const scripts = tags(html, 'script').filter(tag => !['application/json', 'application/ld+json'].includes(tag.get('type')) || tag.has('src'))
@@ -151,6 +154,10 @@ function entrySize(html, route, manifest, chunksByFile, sourcesByFile) {
         route + ' needs a local calculator handoff without data in the URL')
     }
   } else {
+    const labels = tags(html, 'script').filter(tag => tag.has('data-workbench-labels'))
+    requireCheck(labels.length === 1 && labels[0].get('type') === 'application/json' &&
+      labels[0].get('data-workbench-runtime') === base + manifest[workbenchRuntimeId].file,
+    route + ' requires the local WorkbenchApp manifest entry')
     const idlePanels = ['queue', 'exports', 'preview', 'glossary', 'quickstart-extract', 'quickstart-verify', 'progress', 'samples']
     for (const panel of idlePanels) {
       const marker = 'data-idle-' + panel
@@ -166,6 +173,10 @@ function entrySize(html, route, manifest, chunksByFile, sourcesByFile) {
     ...scripts.map(tag => localAsset(tag.get('src'), route, scriptPath)),
     ...preloads.map(tag => localAsset(tag.get('href'), route, scriptPath)),
   ]
+  return auditScripts(pending, route, manifest, chunksByFile, sourcesByFile)
+}
+
+function auditScripts(pending, route, manifest, chunksByFile, sourcesByFile, workbenchRuntime = false) {
   const seen = new Set()
   let raw = 0
   let gzip = 0
@@ -175,11 +186,16 @@ function entrySize(html, route, manifest, chunksByFile, sourcesByFile) {
     seen.add(file)
     const chunk = chunksByFile.get(file)
     requireCheck(chunk, route + ' entry asset is missing from the Vite manifest: ' + file)
+    if (workbenchRuntime) requireCheck(!chunk.css?.length, route + ' must have no static CSS dependencies: ' + file)
     const moduleName = file.slice('assets/'.length).replace(/-[\w-]{8}\.[^.]+$/, '')
     const sources = sourcesByFile[file]
     requireCheck(Array.isArray(sources), route + ' entry asset has no source audit: ' + file)
-    const blocked = sources.find(source => deferredSource.test(source) || deferredModule.test(source.split('/').at(-1)))
-    requireCheck(!deferredModule.test(moduleName) && !blocked,
+    const blocked = sources.find(source => {
+      const name = source.split('/').at(-1)
+      return featureSource.test(source) || featureModule.test(name) ||
+        (!workbenchRuntime && (reactSource.test(source) || workbenchModule.test(name)))
+    })
+    requireCheck(!featureModule.test(moduleName) && (workbenchRuntime || !workbenchModule.test(moduleName)) && !blocked,
       route + ' eagerly loads a deferred workbench module: ' + file + (blocked ? ' (' + blocked + ')' : ''))
     for (const id of chunk.imports ?? []) {
       const imported = manifest[id]?.file
@@ -305,6 +321,10 @@ function verifyRelease() {
   const manifest = JSON.parse(read('.vite/manifest.json'))
   const sourcesByFile = JSON.parse(read('.vite/chunk-sources.json'))
   const chunksByFile = new Map(Object.values(manifest).map(chunk => [chunk.file, chunk]))
+  const runtime = manifest[workbenchRuntimeId]
+  requireCheck(runtime?.isEntry && scriptPath.test(runtime.file) && runtime.file !== manifest['index.html']?.file,
+    'Vite manifest needs a separate local WorkbenchApp entry')
+  auditScripts([runtime.file], 'Workbench runtime', manifest, chunksByFile, sourcesByFile, true)
   const sizes = []
   for (const [index, route] of routes.entries()) {
     const contents = read(pages[index])

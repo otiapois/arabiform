@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import { normalizeBasePath } from '../../src/core/ux/base-path.mjs';
-import { expect, golden, test } from './browser';
+import { expect, firstWorkbenchScripts, golden, test } from './browser';
 
 const base = normalizeBasePath(process.env.VITE_BASE);
 const arabicPath = base + 'ar/pdf-mail-merge' + (base === '/' ? '' : '/');
@@ -45,10 +45,7 @@ for (const route of [base, arabicPath]) {
       await helper.locator('summary').press('Enter');
       await expect(command).toBeVisible();
       await page.waitForLoadState('networkidle');
-      expect(assets.slice(idle.length)).toEqual([
-        expect.stringMatching(/\/assets\/WorkbenchApp-[\w-]+\.js$/),
-        expect.stringMatching(/\/assets\/LocalCliCommand-[\w-]+\.js$/),
-      ]);
+      expect(assets.slice(idle.length).sort()).toEqual(await firstWorkbenchScripts('LocalCliCommand'));
       const commandNode = await command.elementHandle();
 
       const glossary = page.locator('.source-glossary');
