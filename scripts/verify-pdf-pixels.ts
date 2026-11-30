@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import fontkit from '@pdf-lib/fontkit';
-import { decodePDFRawStream, degrees, rgb, PDFArray, PDFCheckBox, PDFDict, PDFDocument, PDFDropdown, PDFHexString, PDFName, PDFRadioGroup, PDFRawStream, PDFString, PDFTextField, type PDFObject } from 'pdf-lib';
+import { decodePDFRawStream, degrees, rgb, PDFArray, PDFCheckBox, PDFDict, PDFDocument, PDFDropdown, PDFHexString, PDFName, PDFNumber, PDFRadioGroup, PDFRawStream, PDFString, PDFTextField, type PDFObject } from 'pdf-lib';
 import { unzipSync } from 'fflate';
 import { createAudit, createFlattenedZip, createMergedPdf, createZip, inspectCustomFont, inspectTemplate, preflightRow, type PdfExportRow } from '../src/core/pdf';
 import type { ApprovalSealSettings } from '../src/core/pdf/approval-seal-settings';
@@ -27,6 +27,8 @@ import { planGroupedOutput, SPLIT_CUSTODY_PATH } from '../src/core/export/groupi
 import { createCustodyManifest, MERGED_CUSTODY_FILENAME } from '../src/core/audit/custody';
 import { parseCustodyManifest, verifyCustodyPdf, verifyCustodyQr } from '../src/core/custody/verify';
 import { generateStudioTemplate, STUDIO_TEMPLATE_IDS } from '../src/core/studio/templates';
+import { generateMenaStarterTemplate, MENA_STARTER_IDS } from '../src/core/templates/mena-starters';
+import { tafqeetSourceRow } from '../src/core/tafqeet/fields';
 import { preflightPacket, type PacketTemplate } from '../src/core/packet/assembler';
 import { dispatchCli } from '../src/core/cli/dispatch';
 import { parseCliArgs } from '../src/core/cli/arguments';
@@ -1565,5 +1567,69 @@ const m34Proof = {
   tokens: m34Tokens.map(([, token]) => token), rotatedPage: m34Audit.pages[1]!.rotation,
 };
 const m35Proof = await proveCustodyLedger(root, settings.fonts);
-await writeFile(resolve(root, 'manifest.json'), JSON.stringify({ cases, merged: { pdf: mergedName, rows: staged.map(({ filename }) => filename) }, mixedMerged, m4Merged, coveredMerged, choiceZip, watermarkProofs, qrProofs, impositionProofs, studioProofs, m20Proof, packetProof, m24Proofs, m27Summary, m28Proofs, m29Proof, m30Proof, m32Proof, m33Proof, m34Proof, m35Proof, leadingZeros: { csv: ids, xlsx: ids }, m2Templates: m2TemplateResults, publicTemplates: templateResults }, null, 2));
+const a5Headers = {
+  'receipt-voucher': ['Cash Receipt & Payment Voucher', 'سند قبض وصرف نقدي', 'Record a cash receipt or payment and its purpose.'],
+  'tax-invoice': ['Tax Invoice', 'فاتورة ضريبية', 'The example applies a fixed 15% VAT to the subtotal.'],
+  quotation: ['Price Quotation', 'عرض سعر', 'Quote a price and specify how long it remains valid.'],
+  'hr-certificate': ['Experience & Salary Certificate', 'شهادة خبرة وتعريف بالراتب', 'Certify the employee’s role, service period and salary.'],
+};
+const a5Expected: Readonly<Record<string, readonly Record<string, string>[]>> = {
+  'receipt-voucher': [
+    { Tafqeet: 'فقط مئتان وتسعة وتسعون ريالًا سعوديًا وخمسون هللةً لا غير' },
+    { Tafqeet: 'فقط ديناران كويتيان وخمسة عشر فلسًا لا غير' },
+  ],
+  'tax-invoice': [
+    { Amount: '277.43', VatAmount: '36.19', Tafqeet: 'فقط مئتان وسبعة وسبعون ريالًا سعوديًا وثلاث وأربعون هللةً لا غير' },
+    { Amount: '0.12', VatAmount: '0.02', Tafqeet: 'فقط اثنتا عشرة هللةً لا غير' },
+  ],
+  quotation: [
+    { Tafqeet: 'فقط ألف وخمسمئة ريال عماني ومئة وخمس وعشرون بيسةً لا غير' },
+    { Tafqeet: 'فقط تسعمئة وتسعة وتسعون مليارًا وتسعمئة وتسعة وتسعون مليونًا وتسعمئة وتسعة وتسعون ألفًا وتسعمئة وتسعة وتسعون درهمًا إماراتيًا وتسعة وتسعون فلسًا لا غير' },
+  ],
+  'hr-certificate': [{ EmployeeID: '00123', 'Iqama Number': '0001234567' }, { EmployeeID: '00007', 'Iqama Number': '0007654321' }],
+};
+const a5StarterProofs = [];
+const a5Progress = () => {};
+for (const id of MENA_STARTER_IDS) {
+  const { pdfBytes: template, filename, csv, csvFilename } = await generateMenaStarterTemplate(id, settings.fonts);
+  const roster = new TextEncoder().encode(csv);
+  assert.deepEqual([...roster.subarray(0, 3)], [0xef, 0xbb, 0xbf], id);
+  const rows = (await readRoster(roster, csvFilename)).sheets[0]!.rows.map(({ values }) => values);
+  const before = await snapshotSource(template);
+  const pdf = await PDFDocument.load(template);
+  const { width, height } = pdf.getPage(0).getSize();
+  assert.deepEqual([width, height], [595.28, 841.89], id);
+  const fields = pdf.getForm().getFields();
+  const tafqeet = fields.find((field) => field.getName() === 'Tafqeet');
+  if (id !== 'hr-certificate') {
+    assert(tafqeet instanceof PDFTextField && tafqeet.isMultiline(), id);
+    assert.equal(tafqeet.acroField.dict.lookup(key('Q'), PDFNumber).asNumber(), 2, id);
+  }
+  const worker = createBatchProcessor();
+  const checked = await worker({ phase: 'preflight', input: { template, roster, rows, tafqeetRows: rows.map(tafqeetSourceRow), options: settings } }, a5Progress) as BatchPreflightResult;
+  assert.equal(checked.rows.length, 2, id);
+  assert(checked.rows.every(({ status }) => status === 'pass'), JSON.stringify(checked.rows));
+  const after = rows.map((_, index) => `a5-${id}-${index + 1}.pdf`);
+  const zip = await worker({ phase: 'zip', filenames: after }, a5Progress) as BatchZipResult;
+  const zipBytes = unzipSync(zip.bytes);
+  const printed = `a5-${id}-merged.pdf`;
+  const merged = await worker({ phase: 'merged' }, a5Progress) as BatchMergedResult;
+  await writeFile(resolve(root, printed), merged.bytes);
+  for (const [index, row] of rows.entries()) {
+    const name = after[index]!;
+    const expected = { ...row, ...a5Expected[id]![index]! };
+    const bytes = zipBytes[name]!;
+    const preview = await worker({ phase: 'preview', rowIndex: index }, a5Progress) as Uint8Array;
+    await compareRawPdf(template, bytes, expected, {});
+    await compareRawPdf(template, preview, expected, {});
+    const previewName = `a5-${id}-${index + 1}-preview.pdf`;
+    await writeFile(resolve(root, name), bytes);
+    await writeFile(resolve(root, previewName), preview);
+    cases.push({ before, after: name, values: expected, label: `A5 ${id} row ${index + 1}` });
+  }
+  a5StarterProofs.push({ id, before, after, printed, sizePt: [width, height],
+    header: ['Sample Organization / مؤسسة نموذجية', ...a5Headers[id]], filename });
+}
+
+await writeFile(resolve(root, 'manifest.json'), JSON.stringify({ cases, merged: { pdf: mergedName, rows: staged.map(({ filename }) => filename) }, mixedMerged, m4Merged, coveredMerged, choiceZip, watermarkProofs, qrProofs, impositionProofs, studioProofs, m20Proof, packetProof, m24Proofs, m27Summary, m28Proofs, m29Proof, m30Proof, m32Proof, m33Proof, m34Proof, m35Proof, a5StarterProofs, leadingZeros: { csv: ids, xlsx: ids }, m2Templates: m2TemplateResults, publicTemplates: templateResults }, null, 2));
 console.log(`pdf-lib: ${cases.length} fills verified, 4 protections rejected, CSV/XLSX IDs and ZIP verified (${root}).`);
