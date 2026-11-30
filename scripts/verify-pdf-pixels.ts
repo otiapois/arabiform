@@ -1640,6 +1640,10 @@ for (const id of MENA_STARTER_IDS) {
     assert.match(rows[0]!.BoundaryNotice!, /الثلثين.*المادة ٨٥.*الثلث/u);
     assert.equal(rows[1]!.BoundaryNotice, '');
   }
+  if (id === 'delivery-note') {
+    const target = pdf.getForm().getTextField(HIJRI_DATE_FIELD);
+    assert.equal(target.acroField.dict.lookup(key('Q'), PDFNumber).asNumber(), 2, id);
+  }
   const worker = createBatchProcessor();
   const checked = await worker({ phase: 'preflight', input: { template, roster, rows, tafqeetRows: rows.map(tafqeetSourceRow),
     hijriRows: id === 'delivery-note' ? rows.map(hijriSourceRow) : undefined, options: settings } }, starterProgress) as BatchPreflightResult;
@@ -1681,7 +1685,7 @@ for (const id of MENA_STARTER_IDS) {
     if (id === 'delivery-note') {
       alignments.DeliveryNo = { mode: 'ltr', anchor: 'ltr' };
       alignments.ItemCode = { mode: 'ltr', anchor: 'ltr' };
-      alignments[HIJRI_DATE_FIELD] = { mode: 'rtl', anchor: 'rtl' };
+      alignments[HIJRI_DATE_FIELD] = { mode: 'auto', anchor: 'rtl' };
     }
     cases.push({ before, after: name, values: expected, alignments, label: `MENA ${id} row ${index + 1}` });
   }
