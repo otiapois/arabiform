@@ -34,6 +34,10 @@ export interface StarterTemplate {
   subject?: string;
   footerNote?: Labels;
   rows: readonly (readonly Field[])[];
+  monthGrid?: {
+    columns: readonly Labels[];
+    days: readonly { label: string; fields: readonly string[] }[];
+  };
   sampleHeaders?: readonly string[];
   sampleRows: readonly (readonly string[])[];
 }
@@ -135,7 +139,7 @@ export async function renderStarterTemplate(id: string, template: StarterTemplat
   if (!STUDIO_ACCENT_PALETTES.includes(accentPalette) || !STUDIO_HEADER_LANGUAGES.includes(headerLanguage)) {
     throw new Error('studio-invalid-settings');
   }
-  const { size, title, introduction, rows, sampleRows, sampleHeaders, footerNote, subject } = template;
+  const { size, title, introduction, rows, sampleRows, sampleHeaders, footerNote, subject, monthGrid } = template;
   const organization = customLine(organizationName);
   const subtitle = customLine(documentSubtitle);
   const ar = headerLanguage !== 'en';
@@ -180,27 +184,27 @@ export async function renderStarterTemplate(id: string, template: StarterTemplat
 
   // Whole-point widgets keep their ink raster-equivalent when print exports
   // replace interactive annotations with their vector appearance streams.
-  let y = Math.floor(height) - (compact ? 25 : 52);
+  let y = Math.floor(height) - (compact ? 25 : monthGrid ? 30 : 52);
   page.drawRectangle({ x: left, y: y + (compact ? 12 : 17), width: inner, height: compact ? 2 : 3, color: rgb(...accent) });
   draw(organization || sampleOrganization, left, y, inner, compact ? 12 : 17, 'center', undefined, true);
-  y -= compact ? 23 : 42;
+  y -= compact ? 23 : monthGrid ? 26 : 42;
   if (en) {
-    draw(title[0], left, y, inner, compact ? 24 : 35, 'center', 'ltr', true);
-    y -= compact ? 26 : 43;
+    draw(title[0], left, y, inner, compact ? 24 : monthGrid ? 28 : 35, 'center', 'ltr', true);
+    y -= compact ? 26 : monthGrid ? 29 : 43;
   }
   if (ar) {
-    draw(title[1], left, y, inner, compact ? 23 : 34, 'center', 'rtl', true);
-    y -= compact ? 24 : 39;
+    draw(title[1], left, y, inner, compact ? 23 : monthGrid ? 27 : 34, 'center', 'rtl', true);
+    y -= compact ? 24 : monthGrid ? 25 : 39;
   }
   if (subtitle) {
     draw(subtitle, left, y, inner, compact ? 10 : 15);
     y -= compact ? 16 : 29;
   }
   if (introduction[0]) {
-    if (en) { draw(introduction[0], left, y, inner, 11, 'center', 'ltr'); y -= 20; }
-    if (ar) { draw(introduction[1], left, y, inner, 13, 'center', 'rtl'); y -= 20; }
+    if (en) { draw(introduction[0], left, y, inner, 11, 'center', 'ltr'); y -= monthGrid ? 15 : 20; }
+    if (ar) { draw(introduction[1], left, y, inner, 13, 'center', 'rtl'); y -= monthGrid ? 10 : 20; }
   }
-  y -= compact ? 6 : 21;
+  y -= compact ? 6 : monthGrid ? 9 : 21;
   const specs: FieldDraftSpec[] = [];
   const labeled = (label: Labels, x: number, baselineCenter: number, box: number, small = compact) => {
     draw(label[0], x, baselineCenter, box * 0.49, small ? 8 : 10, 'left', 'ltr');
@@ -209,7 +213,7 @@ export async function renderStarterTemplate(id: string, template: StarterTemplat
   for (const row of rows) {
     const gap = compact ? 14 : 24;
     const column = Math.floor((inner - (row.length - 1) * gap) / row.length);
-    let spacing = compact ? 42 : landscape ? 63 : 76;
+    let spacing = compact ? 42 : monthGrid ? 43 : landscape ? 63 : 76;
     for (const [index, field] of row.entries()) {
       const { name, kind, label } = field;
       const x = left + (column + gap) * index;
@@ -227,7 +231,7 @@ export async function renderStarterTemplate(id: string, template: StarterTemplat
       } else {
         labeled(label, x, y, column);
         const multiline = kind === 'text' && field.multiline;
-        const fieldHeight = multiline ? 76 : compact ? 22 : 31;
+        const fieldHeight = multiline ? 76 : compact ? 22 : monthGrid ? 23 : 31;
         const fieldY = y - fieldHeight - (compact ? 8 : 10);
         if (multiline) spacing = Math.max(spacing, fieldHeight + 36);
         page.drawRectangle({ x, y: fieldY, width: column, height: fieldHeight,
@@ -238,6 +242,40 @@ export async function renderStarterTemplate(id: string, template: StarterTemplat
       }
     }
     y -= spacing;
+  }
+  if (monthGrid) {
+    const dayWidth = 48;
+    const fieldWidth = Math.floor((inner - dayWidth) / (monthGrid.columns.length - 1));
+    const gridRight = left + dayWidth + fieldWidth * (monthGrid.columns.length - 1);
+    const headerHeight = 26;
+    const rowHeight = 17;
+    const gridBottom = y - headerHeight - rowHeight * monthGrid.days.length;
+    const line = { thickness: 0.55, color: rgb(...accent) };
+    const horizontal = (position: number) => page.drawLine({
+      start: { x: left, y: position }, end: { x: gridRight, y: position }, ...line,
+    });
+    const vertical = (position: number) => page.drawLine({
+      start: { x: position, y }, end: { x: position, y: gridBottom }, ...line,
+    });
+    horizontal(y);
+    vertical(left);
+    for (const [index, [english, arabic]] of monthGrid.columns.entries()) {
+      const x = index ? left + dayWidth + (index - 1) * fieldWidth : left;
+      const columnWidth = index ? fieldWidth : dayWidth;
+      draw(english, x + 2, y - 8, columnWidth - 4, 9, 'center', 'ltr');
+      draw(arabic, x + 2, y - 20, columnWidth - 4, 10, 'center', 'rtl');
+      vertical(x + columnWidth);
+    }
+    for (const [index, { label, fields }] of monthGrid.days.entries()) {
+      const top = y - headerHeight - index * rowHeight;
+      horizontal(top);
+      draw(label, left, top - rowHeight / 2, dayWidth, 8, 'center', 'ltr');
+      for (const [column, name] of fields.entries()) {
+        specs.push({ name, kind: 'text', pageIndex: 0, alignment: 'center', fontSize: 9,
+          rectPdf: [left + dayWidth + column * fieldWidth + 1, top - rowHeight + 1, fieldWidth - 2, rowHeight - 2] });
+      }
+    }
+    horizontal(gridBottom);
   }
   const ruleY = compact ? 19 : 42;
   page.drawLine({ start: { x: left, y: ruleY + 10 }, end: { x: right, y: ruleY + 10 }, thickness: 1, color: rgb(...accent) });
@@ -250,7 +288,7 @@ export async function renderStarterTemplate(id: string, template: StarterTemplat
     if (ar) draw(footerNote[1], left, ruleY + 26, inner, 11, 'center', 'rtl');
   }
 
-  const headers = sampleHeaders ?? rows.flat().map(({ name }) => name);
+  const headers = sampleHeaders ?? [...rows.flat().map(({ name }) => name), ...(monthGrid?.days.flatMap(({ fields }) => fields) ?? [])];
   const csv = '\uFEFF' + [headers, ...sampleRows].map((row) => row.join(',')).join('\r\n') + '\r\n';
   return {
     pdfBytes: await authorFlatPdf(await doc.save(), specs),

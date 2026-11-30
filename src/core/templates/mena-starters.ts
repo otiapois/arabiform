@@ -1,8 +1,9 @@
 import type { FontBytes } from '../pdf/shaping';
 import { renderStarterTemplate, type StarterTemplate } from '../studio/templates';
 import { MENA_TAX_INVOICE_SUBJECT } from '../tafqeet/fields';
+import { menaHrStarters } from './mena-hr-starters';
 
-export const MENA_STARTER_IDS = ['receipt-voucher', 'tax-invoice', 'quotation', 'hr-certificate'] as const;
+export const MENA_STARTER_IDS = ['receipt-voucher', 'tax-invoice', 'quotation', 'hr-certificate', 'attendance-sheet', 'leave-request'] as const;
 export type MenaStarterId = typeof MENA_STARTER_IDS[number];
 
 const a4: [number, number] = [595.28, 841.89];
@@ -14,6 +15,7 @@ const issued = text('IssueDate', 'Issue date', 'تاريخ الإصدار');
 const details = text('Description', 'Description', 'البيان');
 
 const templates: Record<MenaStarterId, StarterTemplate> = {
+  ...menaHrStarters,
   'receipt-voucher': {
     size: a4,
     title: ['Cash Receipt & Payment Voucher', 'سند قبض وصرف نقدي'],
