@@ -43,6 +43,12 @@
 - For an unmapped `{{HijriDate}}` field, preflight and fill resolve the date from the effective row values. A missing, empty, invalid, or out-of-range source date flags the row. An explicit mapping takes precedence, including a deliberately blank value. To target the field with a conditional rule, map it first.
 - Conversion uses the same deterministic tabular calendar as the local date tool. The Gregorian range is `1900-01-01` through `2100-12-31`, inclusive. Dates may differ by ±1 day from local moon sighting. [Synthetic delivery note](pdf-engine.md#mena-starter-templates) · [Local commands](cli-automation.md#saudi-end-of-service-and-hijri-date-walkthrough)
 
+## Purchase order and salary payslip
+
+- For a purchase order, keep `OrderNo` as text, including zeros in `PO-00123` and `PO-00007`. Enter the total in `Amount` and the currency in `Currency`. Item and quantity fields describe the purchase. The supplied total provides the input for `{{Tafqeet}}`.
+- For a salary payslip, keep `PaySlipNo` and `EmployeeID` as text. Enter `Basic`, `Housing`, `Transport`, `GOSI`, `Deductions`, and `Currency`. Supply a nonnegative decimal for each pay or deduction component and enter `0` for components that do not apply. The template derives net `Amount` as `Basic + Housing + Transport − GOSI − Deductions` at the currency’s precision. Supply GOSI and other deductions as amounts from your records. The net feeds `{{Tafqeet}}` and the `GregorianDate` column feeds `{{HijriDate}}`.
+- Use the listed currency precision and the `YYYY-MM-DD` Gregorian format above. Review preflight for invalid money inputs or dates before export. [Template fields and synthetic samples](pdf-engine.md#mena-starter-templates) · [Offline fill examples](cli-automation.md#starter-cli-recipes)
+
 ## Relational Lookup Join
 
 - `src/core/roster/lookup-join.ts` performs an in-memory left join before PDF mapping. Each input is a parsed CSV or a selected visible worksheet from an XLSX workbook. Callers provide the exact `primaryKeyColumn` and `lookupKeyColumn` headers. Keys match by string equality by default, preserving case, whitespace, Unicode and leading zeros. A library caller can explicitly enable `trimWhitespace` for key comparison. Source cells keep their original strings.

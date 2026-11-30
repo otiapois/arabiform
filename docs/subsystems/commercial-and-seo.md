@@ -4,7 +4,7 @@ Stage A2 introduced the typed commercial configuration, bilingual preflight page
 
 ## Static routes and metadata
 
-The A9 build emits exactly the thirteen indexable HTML routes below. Each page has a distinct title and description, a self-canonical URL, and localized `FAQPage` and `SoftwareApplication` JSON-LD without ratings. Arabic pages set `lang="ar" dir="rtl"` on the document. The sitemap lists the thirteen canonical URLs and `robots.txt` points to that sitemap. Simplified Chinese is available through the workbench language control. Further indexable routes require separate approval, and programmatic SEO requires live indexing and click evidence.
+The A11 build emits exactly the fifteen indexable HTML routes below. Each page has a distinct title and description, a self-canonical URL, and localized `FAQPage` and `SoftwareApplication` JSON-LD without ratings. Arabic pages set `lang="ar" dir="rtl"` on the document. The sitemap lists the fifteen canonical URLs and `robots.txt` points to that sitemap. Simplified Chinese is available through the workbench language control. Further indexable routes require separate approval, and programmatic SEO requires live indexing and click evidence. [A11 task](../tasks/A11-arabiform-nitaqat-10templates-and-cli-recipes.md)
 
 | Route | Language | Reciprocal alternate group |
 | --- | --- | --- |
@@ -21,6 +21,8 @@ The A9 build emits exactly the thirteen indexable HTML routes below. Each page h
 | `/ar/arabic-hr-attendance-leave-pdf` | Arabic | — |
 | `/ar/saudi-end-of-service-calculator-pdf` | Arabic | — |
 | `/ar/hijri-gregorian-date-converter-pdf` | Arabic | — |
+| `/ar/saudi-nitaqat-calculator` | Arabic | — |
+| `/ar/arabic-purchase-order-payslip-pdf` | Arabic | — |
 
 Each page in a pair emits the same three `rel="alternate"` links with `hreflang="en"`, `hreflang="ar"` and `hreflang="x-default"`. Each language link uses the matching page's canonical URL. `x-default` uses the English page of that pair.
 
@@ -31,6 +33,8 @@ For every mount, entry JavaScript for each route must be strictly below **248,00
 Each preflight landing page links to the existing localized workbench with `#bidi-preflight-demo`. The workbench opens its pre-export check and loads the mixed Arabic-English synthetic stress sample. The English link targets the mount root and the Arabic link targets its `ar/pdf-mail-merge` route. The Tafqeet, voucher, invoice, and HR guides use the same mount for their Arabic workbench links. Each carries its own Arabic `SoftwareApplication` data with claims limited to the local feature. [Demo links](web-preview-seo.md#mena-starter-gallery-and-arabic-landing-pages) · [Hosted demo and build paths](../../README.md#static-build)
 
 The two A9 Arabic pages render crawlable text and defer calculator logic to local modules. Their descriptions and structured data identify the calculation as local and give its limits. The estimator describes the Article 85 five-year boundary and where to confirm a payout. The converter describes the possible one-day difference from observed dates. [Calculator shells and navigation](web-preview-seo.md#arabic-calculator-companions)
+
+A11 adds Arabic pages for the local Nitaqat ratio estimator and the synthetic purchase order and payslip. Keep the estimator's metadata and visible copy scoped to user-entered planning ratios. Refer users to the ministry and Qiwa for an official establishment assessment. The procurement and payroll guide links to the two synthetic samples using the configured mount. [A11 browser flow](web-preview-seo.md#nitaqat-summary-and-starter-cli-recipes)
 
 `BidiPreflightLandingShell` supplies the semantic landing content. `MoreToolsMenuSlot` supplies the existing tool list, active tool, labels and selection callback. `PricingComparisonSlot` passes the typed configuration to its renderer.
 
