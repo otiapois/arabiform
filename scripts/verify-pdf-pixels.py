@@ -1570,8 +1570,9 @@ def main():
         print(f"Template studio: {len(studio_proofs)} bilingual one-page designs with four clear 72 pt QR corners, "
               "9 pt vertical print margins, and both Arabic and English fills.")
     if mena_starter_proofs:
+        grid_note = "a 31-day printed grid, " if any("monthlyGrid" in item for item in mena_starter_proofs) else ""
         print(f"MENA starters: {len(mena_starter_proofs)} bilingual A4 forms, {sum(item['filledRows'] for item in mena_starter_proofs)} exact rows, "
-              f"{sum(item['widgetsWithInk'] for item in mena_starter_proofs)} ink-bearing widgets, a 31-day printed grid, "
+              f"{sum(item['widgetsWithInk'] for item in mena_starter_proofs)} ink-bearing widgets, {grid_note}"
               "identical preview, editable and printed pages and 0 clipped or outside-change pixels at 4x.")
     if m24_proofs:
         sheets = [sheet for proof in m24_proofs for sheet in proof["sheets"]]

@@ -1704,9 +1704,9 @@ for (const id of MENA_STARTER_IDS) {
       alignments[HIJRI_DATE_FIELD] = { mode: 'auto', anchor: 'rtl' };
     }
     if (procurementPayroll) {
-      alignments[id === 'purchase-order' ? 'OrderNo' : 'PaySlipNo'] = { mode: 'ltr', anchor: 'ltr' };
-      alignments.Amount = { mode: 'ltr', anchor: 'ltr' };
-      alignments[TAFQEET_FIELD] = { mode: 'rtl', anchor: 'rtl' };
+      alignments[id === 'purchase-order' ? 'OrderNo' : 'PaySlipNo'] = { mode: 'auto', anchor: 'ltr' };
+      alignments.Amount = { mode: 'auto', anchor: 'ltr' };
+      alignments[TAFQEET_FIELD] = { mode: 'auto', anchor: 'rtl' };
       if (hasHijri) alignments[HIJRI_DATE_FIELD] = { mode: 'auto', anchor: 'rtl' };
     }
     cases.push({ before, after: name, values: expected, alignments, label: `MENA ${id} row ${index + 1}` });
