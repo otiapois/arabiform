@@ -358,7 +358,7 @@ describe('seeded A9 exact Saudi benefits and civil Hijri dates', () => {
         const startDay = Math.min(day, new Date(Date.UTC(year, month + 1, 0)).getUTCDate());
         const startDate = toIso(Date.UTC(year, month, startDay));
         const halalas = BigInt(units) * 1200n;
-        const milestones = [[2, halalas / 3n], [5, halalas * 5n / 6n], [10, halalas * 5n]] as const;
+        const milestones = [[2, halalas / 3n], [5, halalas * 5n / 6n], [10, halalas * 15n / 2n]] as const;
         let previous = 0n;
         for (const [years, expected] of milestones) {
           const endYear = year + years;
