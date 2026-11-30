@@ -1,9 +1,11 @@
 import { readdir } from 'node:fs/promises';
 import { expect, noOverflow, test } from './browser';
 
+const calculators = ['/ar/saudi-end-of-service-calculator-pdf', '/ar/hijri-gregorian-date-converter-pdf'];
 const routes = ['/', '/arabic-pdf-form-filler', '/ar/pdf-mail-merge', '/arabic-pdf-bidi-preflight', '/ar/arabic-pdf-bidi-preflight',
   '/preserve-leading-zeros-pdf', '/privacy-and-proof', '/ar/tafqeet-numbers-to-arabic-words',
-  '/ar/arabic-receipt-voucher-pdf', '/ar/arabic-tax-invoice-quote-pdf', '/ar/arabic-hr-attendance-leave-pdf'];
+  '/ar/arabic-receipt-voucher-pdf', '/ar/arabic-tax-invoice-quote-pdf', '/ar/arabic-hr-attendance-leave-pdf',
+  ...calculators];
 
 test('five direct prerendered routes serve distinct metadata and production headers', async ({ page, request }) => {
   const files = await readdir('dist', { recursive: true });
@@ -43,7 +45,9 @@ test('five direct prerendered routes serve distinct metadata and production head
     expect(meta.direction).toBe(route.startsWith('/ar/') ? 'rtl' : 'ltr');
     expect(meta.namedForms).toBe(0);
     await expect(page.locator('form[name]')).toHaveCount(0);
-    if (route.endsWith('/arabic-pdf-bidi-preflight')) {
+    if (calculators.includes(route)) {
+      expect(await page.locator('html').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+    } else if (route.endsWith('/arabic-pdf-bidi-preflight')) {
       await expect(page.locator('html')).toHaveJSProperty('scrollWidth', page.viewportSize()!.width);
     } else {
       await noOverflow(page);

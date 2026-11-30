@@ -7,7 +7,7 @@ import { inspectFillTemplate, type FillTemplate } from './fill-template-source';
 import type { restorePresetSettings } from './presets';
 import type { RosterSource } from './roster-source';
 import type { LookupAttachment } from './lookup-source';
-import { isMenaStarter } from './mena-routes';
+import { deliveryDateId, eosbEstimateId, isMenaStarter, menaStarterHash, type CalculatorStarterId } from './mena-routes';
 
 // The sample-* chunks contain individual fixture bytes; this module only selects one of them.
 const samples = {
@@ -26,11 +26,29 @@ const vipRoster = 'Name,ID,Consent,Role,Clinic\nVIP Guest,00123,false,VIP,North 
 type LoadedSample = {
   template: FillTemplate;
   roster: RosterSource;
-  notice: string;
+  notice?: string;
   lookup?: LookupAttachment;
   rules?: ConditionalFieldRule[];
   restoredSettings?: ReturnType<typeof restorePresetSettings>;
 };
+
+function takeCalculatorCsv(id: CalculatorStarterId) {
+  try {
+    const key = menaStarterHash(id);
+    const stored = sessionStorage.getItem(key);
+    sessionStorage.removeItem(key);
+    if (stored && stored.length <= 8192) {
+      const value: unknown = JSON.parse(stored);
+      const now = Date.now();
+      if (value && typeof value === 'object' && 'expires' in value && typeof value.expires === 'number'
+        && value.expires > now && value.expires <= now + 60_000
+        && 'csv' in value && typeof value.csv === 'string' && value.csv) return value.csv;
+    }
+  } catch {
+    // A disabled store or malformed transfer has the same recovery path.
+  }
+  throw new Error('calculator-handoff-unavailable');
+}
 
 export async function loadSampleWorkflow(workflow: FillSample, openedAt: Date, locale: 'en' | 'ar'): Promise<LoadedSample> {
   if (workflow === 'prepress') {
@@ -45,23 +63,28 @@ export async function loadSampleWorkflow(workflow: FillSample, openedAt: Date, l
     const { loadPayrollDemo } = await import('./payroll-demo');
     return loadPayrollDemo(openedAt, locale);
   }
-  if (isMenaStarter(workflow)) {
+  const prefilled = workflow === eosbEstimateId || workflow === deliveryDateId;
+  const starter = workflow === eosbEstimateId ? 'eosb-settlement' : workflow === deliveryDateId ? 'delivery-note' : workflow;
+  if (isMenaStarter(starter)) {
+    const calculatorCsv = prefilled ? takeCalculatorCsv(workflow) : undefined;
     const [{ generateMenaStarterTemplate }, fonts] = await Promise.all([
       import('../core/templates/mena-starters'), loadFonts(),
     ]);
-    const { pdfBytes, csv, filename, csvFilename } = await generateMenaStarterTemplate(workflow, fonts);
+    const { pdfBytes, csv, filename, csvFilename } = await generateMenaStarterTemplate(starter, fonts);
     const [template, roster] = await Promise.all([
       inspectFillTemplate(filename, pdfBytes),
-      loadRosterSource(new File([csv], csvFilename, { type: 'text/csv' }), openedAt),
+      loadRosterSource(new File([calculatorCsv ?? csv], prefilled ? starter + '-prefilled.csv' : csvFilename, { type: 'text/csv' }), openedAt),
     ]);
+    if (prefilled && roster.sheet?.rows.length !== 1) throw new Error('calculator-handoff-unavailable');
     return {
       template,
       roster,
-      notice: locale === 'ar' ? 'عينة اصطناعية بأسماء وأرقام خيالية.' : 'Synthetic sample with fictional names and numbers.',
+      notice: prefilled ? undefined
+        : locale === 'ar' ? 'عينة اصطناعية بأسماء وأرقام خيالية.' : 'Synthetic sample with fictional names and numbers.',
     };
   }
-  const conditional = workflow === 'conditional';
-  const sample = samples[conditional ? 'clinic' : workflow];
+  const conditional = starter === 'conditional';
+  const sample = samples[conditional ? 'clinic' : starter];
   const [assets, parser, virtual] = await Promise.all([
     sample.load(), import('../core/roster'), import('../core/roster/virtual-columns'),
   ]);

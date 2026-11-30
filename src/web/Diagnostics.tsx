@@ -37,6 +37,10 @@ const problems: Record<string, readonly [string, string]> = {
   'tafqeet-invalid-currency': ['Use a supported currency: SAR, AED, EGP, KWD, QAR, BHD, OMR, or USD.', 'اختر رمز عملة مدعومًا من SAR أو AED أو EGP أو KWD أو QAR أو BHD أو OMR أو USD.'],
   'tafqeet-too-many-decimals': ['Use up to two or three decimal places, depending on the currency.', 'استخدم منزلتين أو ثلاث منازل عشرية بحسب العملة.'],
   'tafqeet-out-of-range': ['Use an amount whose whole-number part is at most 999999999999.', 'أدخل مبلغًا لا يتجاوز جزؤه الصحيح 999999999999.'],
+  'hijri-invalid-gregorian-date': [
+    'Enter a valid GregorianDate in YYYY-MM-DD format from 1900 through 2100.',
+    'أدخل تاريخًا ميلاديًا صالحًا في عمود GregorianDate بالصيغة YYYY-MM-DD بين 1900 و2100.',
+  ],
   'invalid-conditional-rule': ['Review the target, roster column and values in Conditional rules.', 'راجع الحقل والعمود والقيم في قواعد التعبئة الشرطية.'],
   'unsupported-checkbox-appearance': ['This checkbox lacks a usable checked or unchecked appearance.', 'يفتقر مربع الاختيار إلى مظهر صالح لإحدى الحالتين: محدد أو غير محدد.'],
   'unsupported-radio-appearance': ['These radio buttons lack usable appearances for their options.', 'تفتقر أزرار الاختيار هذه إلى مظهر صالح لخياراتها.'],

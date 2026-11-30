@@ -32,6 +32,7 @@ function withBundle(site: string | undefined, check: (dist: string, verify: (arg
       'src/web/prerender-content.ts', 'src/web/labels.ts', 'src/web/IdleWorkbenchCopy.tsx', 'src/web/QueuePanel.tsx', 'src/web/ExportPanel.tsx',
       'src/web/mena-routes.ts', 'src/web/components/StarterGallerySlot.tsx',
       'src/web/pages/MenaDocLandingShell.tsx', 'src/web/pages/TafqeetLandingShell.tsx', 'src/web/pages/HrLandingShell.tsx',
+      'src/web/pages/SaudiEosbLandingShell.tsx', 'src/web/pages/HijriDateLandingShell.tsx',
       'src/core/ux/guided-copy.json',
       'public/fonts/NotoNaskhArabic-OFL.txt', 'public/fonts/NotoSans-OFL.txt', '.github/workflows/ci.yml',
     ];
@@ -49,10 +50,16 @@ function withBundle(site: string | undefined, check: (dist: string, verify: (arg
     writeFileSync(join(dist, 'assets/index-test.js'), '// synthetic entry');
     writeFileSync(join(dist, 'assets/tafqeet-test.js'), '// synthetic Tafqeet entry');
     writeFileSync(join(dist, 'assets/tafqeet-engine-test.js'), '// synthetic Tafqeet engine');
+    for (const name of ['calculator', 'saudi-eosb-engine', 'hijri-date-engine']) {
+      writeFileSync(join(dist, 'assets', name + '-test.js'), '// synthetic ' + name);
+    }
     writeFileSync(join(dist, '.vite/manifest.json'), JSON.stringify({
       'index.html': { file: 'assets/index-test.js', isEntry: true },
       'src/web/tafqeet-entry.ts': { file: 'assets/tafqeet-test.js', isEntry: true },
       'src/core/tafqeet/engine.ts': { file: 'assets/tafqeet-engine-test.js', isEntry: true },
+      'src/web/calculator-entry.ts': { file: 'assets/calculator-test.js', isEntry: true },
+      'src/core/calculators/saudi-eosb.ts': { file: 'assets/saudi-eosb-engine-test.js', isEntry: true },
+      'src/core/calculators/hijri-converter.ts': { file: 'assets/hijri-date-engine-test.js', isEntry: true },
     }));
     const prerender = run('scripts/prerender.mjs', [], site);
     expect(prerender.status, prerender.stderr).toBe(0);
@@ -85,7 +92,7 @@ it('accepts the default local build and rejects an extra HTML page', () => {
     writeFileSync(join(dist, 'extra.html'), '<title>Extra</title>');
     const extra = verify();
     expect(extra.status).toBe(1);
-    expect(extra.stderr).toContain('exactly the eleven');
+    expect(extra.stderr).toContain('exactly the thirteen');
   });
 }, 30_000);
 
@@ -203,6 +210,21 @@ it('requires the MENA starter links and isolates the Tafqeet loader from guide a
     expect(verify().stderr).toContain('must be entry-free');
     writeFileSync(invoice, guide.replace('لا يدعم إصدار الفواتير الإلكترونية', 'يدعم إصدار الفواتير الإلكترونية'));
     expect(verify().stderr).toContain('must state the limits of the invoice template');
+  });
+}, 30_000);
+
+it('rejects eager calculator engines and a calculator handoff containing result data', () => {
+  withBundle(undefined, (dist, verify) => {
+    const eosb = join(dist, 'ar/saudi-end-of-service-calculator-pdf/index.html');
+    const estimator = readFileSync(eosb, 'utf8');
+    writeFileSync(eosb, estimator.replace('#mena-starter=eosb-settlement-estimate', '?amount=100.00#mena-starter=eosb-settlement-estimate'));
+    expect(verify().stderr).toContain('needs a local calculator handoff without data in the URL');
+    writeFileSync(eosb, estimator);
+
+    const hijri = join(dist, 'ar/hijri-gregorian-date-converter-pdf/index.html');
+    const converter = readFileSync(hijri, 'utf8');
+    writeFileSync(hijri, converter.replace('</head>', '<link rel="modulepreload" href="/assets/hijri-date-engine-test.js"></head>'));
+    expect(verify().stderr).toContain('only the standalone Hijri date tool entry at startup');
   });
 }, 30_000);
 

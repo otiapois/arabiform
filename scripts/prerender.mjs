@@ -9,6 +9,7 @@ import { normalizeBasePath } from '../src/core/ux/base-path.mjs'
 const project = fileURLToPath(new URL('../', import.meta.url))
 const { module: {
   BidiPreflightLandingShell, bidiPreflightLandings, MenaDocLandingShell, menaLandings, TafqeetLandingShell, HrLandingShell, hrLanding,
+  SaudiEosbLandingShell, eosbLanding, HijriDateLandingShell, hijriLanding,
   commercialConfig, CompetitorProofCard, ExportPanelContent, PricingComparisonSlot, QueuePanelContent, EmptyPreview, SourceGlossary, translator,
 } } =
   await runnerImport('/src/web/prerender-content.ts', { root: project })
@@ -91,6 +92,8 @@ const routes = [
       [menaLandings.receipt.path, 'نماذج سند قبض وسند صرف PDF'],
       [menaLandings.invoice.path, 'نماذج فاتورة ضريبية وعرض سعر PDF'],
       [hrLanding.path, 'نماذج الحضور والانصراف وطلب الإجازة PDF'],
+      [eosbLanding.path, 'حاسبة مكافأة نهاية الخدمة في السعودية'],
+      [hijriLanding.path, 'محول التاريخ بين الهجري والميلادي'],
     ],
   },
   ...Object.values(bidiPreflightLandings).map(landing => ({
@@ -106,6 +109,17 @@ const routes = [
       : createElement(MenaDocLandingShell, { kind, href: mountedPath })),
   })),
   { ...hrLanding, render: () => renderToStaticMarkup(createElement(HrLandingShell, { href: mountedPath })) },
+  ...[
+    [eosbLanding, SaudiEosbLandingShell, 'saudi-eosb.ts'],
+    [hijriLanding, HijriDateLandingShell, 'hijri-converter.ts'],
+  ].map(([landing, shell, engine]) => ({
+    ...landing,
+    unstyled: true,
+    script: 'src/web/calculator-entry.ts',
+    render: () => renderToStaticMarkup(createElement(shell, {
+      href: mountedPath, engineUrl: entryAsset('src/core/calculators/' + engine),
+    })),
+  })),
   {
     path: '/preserve-leading-zeros-pdf',
     title: 'Preserve Leading Zeros in PDF IDs | ArabiForm',
@@ -262,10 +276,11 @@ function workbenchContent(route, lang) {
 </section>`
 }
 
-// Landing HTML uses plain workbench links and only Tafqeet has a client entry.
+// Landing HTML uses plain workbench links and calculators have their own client entries.
 const staticTemplate = template
   .replace(/<script\b[^>]*\btype="module"[^>]*>[\s\S]*?<\/script>/gi, '')
   .replace(/<link\b[^>]*\brel="(?:modulepreload|preload)"[^>]*>/gi, '')
+const unstyledTemplate = staticTemplate.replace(/<link\b[^>]*\brel="stylesheet"[^>]*>/gi, '')
 
 async function writeRoute(route) {
   const lang = route.lang ?? 'en'
@@ -297,7 +312,7 @@ async function writeRoute(route) {
   ].join('\n    ')
 
   const content = route.render ? route.render() : workbenchContent(route, lang)
-  const html = (route.render ? staticTemplate : template)
+  const html = (route.unstyled ? unstyledTemplate : route.render ? staticTemplate : template)
     .replace(defaultLanguage, `<html lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}">`)
     .replace(titleTag, () => `<title>${escapeHtml(route.title)}</title>`)
     .replace(metaMarker, () => metadata)

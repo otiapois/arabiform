@@ -73,6 +73,9 @@ export default defineConfig({
         index: fileURLToPath(new URL('./index.html', import.meta.url)),
         tafqeet: fileURLToPath(new URL('./src/web/tafqeet-entry.ts', import.meta.url)),
         'tafqeet-engine': fileURLToPath(new URL('./src/core/tafqeet/engine.ts', import.meta.url)),
+        calculator: fileURLToPath(new URL('./src/web/calculator-entry.ts', import.meta.url)),
+        'saudi-eosb-engine': fileURLToPath(new URL('./src/core/calculators/saudi-eosb.ts', import.meta.url)),
+        'hijri-date-engine': fileURLToPath(new URL('./src/core/calculators/hijri-converter.ts', import.meta.url)),
       },
       output: {
         // Keep the local PDF intake engine identifiable when workbench features share its chunk.

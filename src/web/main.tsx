@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { bidiPreflightDemoHash, bidiPreflightPaths, workbenchPaths } from './bidi-preflight-route';
-import { menaPaths, menaStarterFromHash } from './mena-routes';
+import { companionPaths, menaPaths, menaStarterFromHash } from './mena-routes';
 import { translator } from './labels';
 import './styles.css';
 import './pages/bidi-landing.css';
@@ -13,14 +13,25 @@ const base = import.meta.env.BASE_URL;
 const routePath = '/' + (location.pathname.startsWith(base) ? location.pathname.slice(base.length).replace(/\/$/, '') : '');
 const devMena = import.meta.env.DEV
   && (Object.keys(menaPaths) as Array<keyof typeof menaPaths>).find(key => menaPaths[key] === routePath);
-const arabic = routePath === workbenchPaths.ar || routePath === bidiPreflightPaths.ar || Boolean(devMena);
+const devCompanion = import.meta.env.DEV && (routePath === companionPaths.eosb || routePath === companionPaths.hijri);
+const arabic = routePath === workbenchPaths.ar || routePath === bidiPreflightPaths.ar || Boolean(devMena || devCompanion);
 const locale = arabic ? 'ar' : 'en';
 document.documentElement.lang = locale;
 document.documentElement.dir = arabic ? 'rtl' : 'ltr';
 
 const href = (path: string) => base + path.slice(1) + (base !== '/' && path !== '/' ? '/' : '');
 
-if (import.meta.env.DEV && devMena === 'tafqeet') {
+if (import.meta.env.DEV && devCompanion) {
+  if (routePath === companionPaths.eosb) {
+    void import('./pages/SaudiEosbLandingShell').then(({ SaudiEosbLandingShell }) => {
+      createRoot(root).render(<SaudiEosbLandingShell href={href} engineUrl={base + 'src/core/calculators/saudi-eosb.ts'} />);
+    });
+  } else {
+    void import('./pages/HijriDateLandingShell').then(({ HijriDateLandingShell }) => {
+      createRoot(root).render(<HijriDateLandingShell href={href} engineUrl={base + 'src/core/calculators/hijri-converter.ts'} />);
+    });
+  }
+} else if (import.meta.env.DEV && devMena === 'tafqeet') {
   void import('./pages/TafqeetLandingShell').then(({ TafqeetLandingShell }) => {
     createRoot(root).render(<TafqeetLandingShell href={href} engineUrl={base + 'src/core/tafqeet/engine.ts'} />);
   });

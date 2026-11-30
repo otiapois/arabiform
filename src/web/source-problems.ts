@@ -8,6 +8,10 @@ const problems: Record<string, readonly [string, string]> = {
   'invalid-csv': ['The CSV could not be read. Check that each row uses the same columns.', 'تعذّرت قراءة ملف CSV. تأكّد من أن جميع الصفوف تتّبع الأعمدة نفسها.'],
   'invalid-xlsx': ['The Excel workbook could not be read. Save it as .xlsx and try again.', 'تعذّرت قراءة مصنف Excel. احفظه بامتداد ‎.xlsx وحاول مجددًا.'],
   'invalid-roster-headers': ['The first row must contain unique, nonempty column names.', 'يجب أن يحتوي الصف الأول على أسماء أعمدة فريدة وغير فارغة.'],
+  'calculator-handoff-unavailable': [
+    'The calculator result is unavailable. Return to the calculator and open the template from your result again.',
+    'النتيجة غير متاحة. ارجع إلى الحاسبة وافتح القالب من النتيجة مجددًا.',
+  ],
 };
 
 export function sourceProblem(code: string, arabic: boolean) {

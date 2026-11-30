@@ -16,6 +16,7 @@ import type { VirtualColumnMapping } from '../core/roster/virtual-columns';
 import type { ConditionalFieldRule } from '../core/rules/conditional-fields';
 import type { MaskPolicy, reviewSourceColumns } from '../core/shaping/redaction';
 import { hasTafqeetTarget } from '../core/tafqeet/fields';
+import { hasHijriTarget } from '../core/calculators/hijri-fields';
 import type { MenaStarterId } from '../core/templates/mena-starters';
 import type { RosterSchemaRule } from '../core/validation/roster-schema';
 import type { BatchRowResult, MergeCoverSheet } from '../core/worker/protocol';
@@ -27,8 +28,8 @@ import { errorCode, saveDownload } from './resources';
 import type { CellCorrection, CellState, RosterSource } from './roster-source';
 import type { LoadedLookup, LookupAttachment } from './lookup-source';
 import type { planReviewOutput } from './RedactedReview';
-import { isMenaStarter } from './mena-routes';
-import { DEFAULT_FILENAME, samplePatterns, type SampleWorkflow } from './workbench-defaults';
+import { deliveryDateId, eosbEstimateId, isMenaStarter, type MenaStarterLaunch } from './mena-routes';
+import { DEFAULT_FILENAME, type SampleWorkflow } from './workbench-defaults';
 
 type PdfEngine = typeof import('../core/pdf');
 export type TemplateInfo = Awaited<ReturnType<PdfEngine['inspectTemplate']>>;
@@ -42,7 +43,14 @@ const emptyRules: ConditionalFieldRule[] = [];
 const emptySchema: RosterSchemaRule[] = [];
 const noop = () => undefined;
 const idleRenderRecord = async () => undefined;
-export type FillSample = SampleWorkflow | MenaStarterId | 'conditional' | 'payroll' | 'lookup' | 'prepress';
+export type FillSample = SampleWorkflow | MenaStarterLaunch | 'conditional' | 'payroll' | 'lookup' | 'prepress';
+
+const samplePatterns: Record<SampleWorkflow, string> = {
+  workshop: DEFAULT_FILENAME,
+  clinic: DEFAULT_FILENAME,
+  hr: '{{Employee}}.pdf',
+  badge: '{{Badge ID}}-{{Name}}.pdf',
+};
 
 const menaSamplePatterns: Record<MenaStarterId, string> = {
   'receipt-voucher': '{{VoucherNo}}.pdf',
@@ -51,6 +59,8 @@ const menaSamplePatterns: Record<MenaStarterId, string> = {
   'hr-certificate': '{{EmployeeID}}.pdf',
   'attendance-sheet': '{{EmployeeID}}.pdf',
   'leave-request': '{{EmployeeID}}.pdf',
+  'eosb-settlement': '{{EmployeeID}}.pdf',
+  'delivery-note': '{{DeliveryNo}}.pdf',
 };
 
 type CustomFont = { status: 'loading' } | { status: 'invalid'; maxMiB?: number } | {
@@ -156,8 +166,9 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
   const protectedColumns = useMemo(() => maskPolicies && review?.sourceColumns(maskPolicies,
     Object.entries(mapping), conditionalRules), [review, maskPolicies, mapping, conditionalRules]);
   const archiveProtectedColumns = archivePathSettings ? protectedColumns : undefined;
+  const hasHijri = hasHijriTarget(fields);
   const rows = useMemo(() => sheet && roster ? roster.views.effectiveRows(sheet.rows, mapping, edits, conditionalRules, schemaRules,
-    lookupInput?.primaryKeyColumn) : emptyRows, [sheet, roster, mapping, edits, conditionalRules, schemaRules, lookupInput]);
+    lookupInput?.primaryKeyColumn, hasHijri) : emptyRows, [sheet, roster, mapping, edits, conditionalRules, schemaRules, lookupInput, hasHijri]);
   const presetWarnings = useMemo(() => mappingSettings.fromPreset
     ? presetCodec?.presetMismatches(mappingSettings.values, pattern, template ? fields.map(({ name }) => name) : undefined,
       sheet?.headers, mappingSettings.virtual, template ? fields.filter(({ kind }) => kind === 'text').map(({ name }) => name) : undefined,
@@ -174,19 +185,19 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
   const virtualTemplateBlocked = Boolean(roster && Object.values(virtualMappings).some(({ column, template }) =>
     template && !roster.virtual.validateVirtualTemplate(column, template)));
   const hasMapping = conditionalRules.length > 0 || Object.keys(virtualMappings).length > 0
-    || fields.some(field => Boolean(mapping[field.name])) || hasTafqeetTarget(fields);
+    || fields.some(field => Boolean(mapping[field.name])) || hasTafqeetTarget(fields) || hasHijri;
   const fontBlocked = customFont?.status === 'loading' || customFont?.status === 'invalid';
   const batch = useMemo(() => template && roster && rows.length && (!lookup || lookupInput) && (hasMapping || schemaRules.length) && !fontBlocked && !virtualTemplateBlocked
     ? { template: template.bytes, templateName: template.name, roster: roster.bytes, rosterName: roster.name,
       sheetName: lookupInput || roster.explicitSheet ? roster.sheetName : undefined,
       ...(lookupInput && lookup?.status === 'loaded' && { lookup: lookupInput, lookupTableName: lookup.source.name }),
-      rows, mapping, virtualMappings, localDate: roster.localDate,
+      rows, mapping, virtualMappings, localDate: roster.localDate, hasHijri,
       resolveVirtualMapping: roster.virtual.resolveVirtualMapping, alignOverrides, fieldTypography, maskPolicies, minFontSize, font,
       archiveProtectedColumns: archiveProtectedColumns && [...archiveProtectedColumns],
       customFont: customFont?.status === 'ready' ? customFont.bytes : undefined,
       conditional: conditionalRules.length ? { rules: conditionalRules, columns: sheet!.headers } : undefined,
       schema: schemaRules.length ? { rules: schemaRules, columns: sheet!.headers } : undefined }
-    : null, [template, roster, lookup, lookupInput, rows, mapping, virtualMappings, alignOverrides, fieldTypography, maskPolicies, archiveProtectedColumns, minFontSize, font, customFont, hasMapping, fontBlocked, virtualTemplateBlocked, conditionalRules, schemaRules, sheet]);
+    : null, [template, roster, lookup, lookupInput, rows, mapping, virtualMappings, alignOverrides, fieldTypography, maskPolicies, archiveProtectedColumns, minFontSize, font, customFont, hasMapping, hasHijri, fontBlocked, virtualTemplateBlocked, conditionalRules, schemaRules, sheet]);
   const reviewOutput = protectedColumns && review?.planOutput(protectedColumns, pattern, groupByColumn, qrStamp);
   const plannedPattern = reviewOutput?.pattern ?? pattern;
   const groupProtected = Boolean(reviewOutput?.groupProtected);
@@ -365,6 +376,8 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
       if (workflow !== 'payroll' && workflow !== 'lookup') {
         const key = workflow === 'conditional' ? 'clinic' : workflow;
         if (key === 'prepress') setPattern(DEFAULT_FILENAME);
+        else if (key === eosbEstimateId) setPattern('eosb-settlement.pdf');
+        else if (key === deliveryDateId) setPattern('delivery-note.pdf');
         else if (isMenaStarter(key)) setPattern(menaSamplePatterns[key]);
         else setPattern(samplePatterns[key]);
       }
@@ -398,14 +411,17 @@ export function useWorkbench(locale: MergeCoverSheet['locale']) {
       if (request.current.roster === rosterId) setRoster(roster);
       if (request.current.pdf === pdfId && request.current.roster === rosterId) {
         if (request.current.lookup === lookupId) setLookup(sampleLookup);
-        setSample({ workflow: selectedSample, notice });
+        if (notice) setSample({ workflow: selectedSample, notice });
         if (request.current.preset === presetId) {
           if (rules) setConditionalRules(rules);
           if (restoredSettings) restoreSettings(restoredSettings);
         }
       }
     } catch (error) {
-      if (request.current.pdf === pdfId) setErrors((current) => ({ ...current, pdf: errorCode(error, 'loadError') }));
+      const code = errorCode(error, 'loadError');
+      if (code === 'calculator-handoff-unavailable') {
+        if (request.current.roster === rosterId) setErrors(current => ({ ...current, roster: code }));
+      } else if (request.current.pdf === pdfId) setErrors(current => ({ ...current, pdf: code }));
     } finally {
       setBusy((current) => ({
         pdf: request.current.pdf === pdfId ? false : current.pdf,

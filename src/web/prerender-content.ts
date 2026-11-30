@@ -9,3 +9,5 @@ export { BidiPreflightLandingShell, bidiPreflightLandings } from './pages/BidiPr
 export { MenaDocLandingShell, menaLandings } from './pages/MenaDocLandingShell';
 export { HrLandingShell, hrLanding } from './pages/HrLandingShell';
 export { TafqeetLandingShell } from './pages/TafqeetLandingShell';
+export { SaudiEosbLandingShell, eosbLanding } from './pages/SaudiEosbLandingShell';
+export { HijriDateLandingShell, hijriLanding } from './pages/HijriDateLandingShell';

@@ -9,6 +9,7 @@ import { conditionalRuleColumns, type ConditionalFieldRule } from '../core/rules
 import type { RosterSchemaRule } from '../core/validation/roster-schema';
 import type { RowSelection } from '../core/worker/row-selection';
 import { errorCode } from './resources';
+import { GREGORIAN_DATE_COLUMN } from '../core/calculators/hijri-fields';
 
 type ActiveSheet = { sheetName?: string; sheet?: RosterSheet; sheetError?: string };
 type Cells = Pick<BatchDraft, 'edits' | 'hygiene'>;
@@ -92,9 +93,10 @@ export const rosterViews = {
     }));
   },
   effectiveRows(rows: RosterSheet['rows'], mapping: Record<string, string>, edits: BatchDraft['edits'], rules: readonly ConditionalFieldRule[],
-    schemaRules: readonly RosterSchemaRule[] = [], lookupKey?: string) {
+    schemaRules: readonly RosterSchemaRule[] = [], lookupKey?: string, hasHijri = false) {
     const usedColumns = new Set([...Object.values(mapping), ...rules.flatMap(conditionalRuleColumns), ...schemaRules.map(({ column }) => column)]);
     if (lookupKey) usedColumns.add(lookupKey);
+    if (hasHijri) usedColumns.add(GREGORIAN_DATE_COLUMN);
     return rows.map((row, index) => {
       const warnings = row.warnings.filter(({ code, column }) => code !== 'excel-formula-warning' || usedColumns.has(column));
       const edit = edits[index];
