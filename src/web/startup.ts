@@ -1,4 +1,5 @@
-import { captureFillIntent, captureShellClick, characterShortcut, fillEventTypes, type WorkbenchIntent } from './startup-actions';
+import * as actions from './startup-actions';
+import type { WorkbenchIntent } from './startup-actions';
 import './styles.css';
 import './pages/bidi-landing.css';
 import './components/a2-ui.css';
@@ -25,10 +26,13 @@ if (import.meta.env.DEV) {
   function activate() {
     if (loading) return;
     loading = true;
-    void import('./WorkbenchApp').then(({ hydrateWorkbench }) => hydrateWorkbench(root, {
-      arabic, path, hash, mode: entryMode(location.search),
+    const runtime = document.querySelector<HTMLScriptElement>('[data-workbench-labels]')!.dataset.workbenchRuntime!;
+    // The prerendered manifest URL lets the native import leave Vite's preload helper out of startup.
+    const load = import(/* @vite-ignore */ runtime) as Promise<typeof import('./WorkbenchApp')>;
+    void load.then(({ hydrateWorkbench }) => hydrateWorkbench(root, {
+      arabic, path, hash, actions, mode: entryMode(location.search),
       ready(receive) {
-        for (const event of fillEventTypes) root.removeEventListener(event, capture, true);
+        for (const event of actions.fillEventTypes) root.removeEventListener(event, capture, true);
         document.removeEventListener('keydown', captureShortcut, true);
         for (const intent of queued.splice(0)) receive(intent);
       },
@@ -38,7 +42,7 @@ if (import.meta.env.DEV) {
   function capture(event: Event) {
     const target = event.target;
     const intent = target instanceof Element && target.closest('.workbench')
-      ? captureFillIntent(event) : captureShellClick(event);
+      ? actions.captureFillIntent(event) : actions.captureShellClick(event);
     if (!intent) return;
     event.stopImmediatePropagation();
     queued.push(intent);
@@ -47,14 +51,14 @@ if (import.meta.env.DEV) {
 
   function captureShortcut(event: KeyboardEvent) {
     const trigger = document.activeElement;
-    if (characterShortcut(event, arabic) !== 'help' || !(trigger instanceof HTMLElement)) return;
+    if (actions.characterShortcut(event, arabic) !== 'help' || !(trigger instanceof HTMLElement)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     queued.push({ type: 'shortcuts', trigger });
     activate();
   }
 
-  for (const event of fillEventTypes) root.addEventListener(event, capture, true);
+  for (const event of actions.fillEventTypes) root.addEventListener(event, capture, true);
   document.addEventListener('keydown', captureShortcut, true);
   if (hash === '#bidi-preflight-demo' || hash.startsWith('#mena-starter=')) activate();
 }

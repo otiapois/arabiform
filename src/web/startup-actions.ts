@@ -1,5 +1,6 @@
 import type { CommercialOfferId } from './commercial-config';
-import { sampleWorkflows, type SampleWorkflow } from './workbench-defaults';
+
+export type StartupActions = typeof import('./startup-actions');
 
 export const workbenchModes = ['fill', 'extract', 'design', 'create', 'verify', 'packet', 'compare', 'compare-batches', 'statement'] as const;
 export type WorkbenchMode = typeof workbenchModes[number];
@@ -8,7 +9,7 @@ export type FillDrawer = Exclude<typeof fillDrawers[number], 'cli'>;
 
 export type FillIntent =
   | { type: 'drawer'; drawer: typeof fillDrawers[number]; element: HTMLDetailsElement; open: boolean }
-  | { type: 'sample'; workflow: SampleWorkflow }
+  | { type: 'sample'; workflow: string }
   | { type: 'starter-csv' }
   | { type: 'pattern'; value: string }
   | { type: 'file'; command: 'loadPdf' | 'loadRoster' | 'importPreset'; file: File };
@@ -40,7 +41,7 @@ export function captureFillIntent(event: Event, ready = false): FillIntent | und
     const button = target.closest<HTMLButtonElement>('button[data-sample-workflow], button[data-testid="quick-starter-csv"]');
     if (!button || button.disabled) return;
     const { sampleWorkflow } = button.dataset;
-    if (includes(sampleWorkflows, sampleWorkflow)) {
+    if (sampleWorkflow) {
       event.stopImmediatePropagation();
       return { type: 'sample', workflow: sampleWorkflow };
     }

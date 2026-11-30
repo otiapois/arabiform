@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import * as actions from './startup-actions';
 import type { translator } from './labels';
 import type { MenaStarterLaunch } from './mena-routes';
 
@@ -11,6 +12,7 @@ function mountWorkbench(language: ReturnType<typeof translator>, initialPrepress
   createRoot(root).render(
     <App
       language={language}
+      actions={actions}
       initialPath={location.pathname}
       initialPrepressDemo={initialPrepressDemo}
       initialStarter={initialStarter}

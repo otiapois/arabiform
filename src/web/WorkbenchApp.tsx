@@ -2,7 +2,7 @@ import { hydrateRoot } from 'react-dom/client';
 import { App, type IdlePanels } from './App';
 import type { WorkbenchLanguage } from './labels';
 import { menaStarterFromHash } from './mena-routes';
-import type { WorkbenchIntent } from './startup-actions';
+import type { StartupActions, WorkbenchIntent } from './startup-actions';
 import type { WorkbenchEntryMode } from './startup';
 
 type Entry = {
@@ -10,10 +10,11 @@ type Entry = {
   path: string;
   hash: string;
   mode: WorkbenchEntryMode;
+  actions: StartupActions;
   ready: (receive: (intent: WorkbenchIntent) => void) => void;
 };
 
-export function hydrateWorkbench(root: HTMLDivElement, { arabic, path, hash, mode, ready }: Entry) {
+export function hydrateWorkbench(root: HTMLDivElement, { arabic, path, hash, mode, actions, ready }: Entry) {
   const language: WorkbenchLanguage = {
     locale: arabic ? 'ar' : 'en', arabic,
     labels: JSON.parse(document.querySelector<HTMLScriptElement>('[data-workbench-labels]')!.text),
@@ -33,7 +34,7 @@ export function hydrateWorkbench(root: HTMLDivElement, { arabic, path, hash, mod
   switch (mode) {
     case 'default':
     case 'advanced':
-      hydrateRoot(root, <App language={language} details={details} idlePanels={idlePanels} initialPath={path}
+      hydrateRoot(root, <App language={language} actions={actions} details={details} idlePanels={idlePanels} initialPath={path}
         initialPrepressDemo={hash === '#bidi-preflight-demo'} initialStarter={menaStarterFromHash(hash)} onReady={ready} />);
   }
 }

@@ -9,10 +9,8 @@ import type { FlatSource, MigratedTemplate } from './fill-template-source';
 import type { useWorkbench } from './useWorkbench';
 import type { IdleFillCopy } from './FillWorkbenchPane';
 import type { DesignSession } from './UtilityModes';
-import {
-  captureFillIntent, captureShellClick, characterShortcut, fillEventTypes, workbenchModes,
-  type FillDrawer, type WorkbenchIntent, type WorkbenchMode as Mode,
-} from './startup-actions';
+import type { FillDrawer, StartupActions, WorkbenchIntent, WorkbenchMode as Mode } from './startup-actions';
+import { sampleWorkflows } from './workbench-defaults';
 
 const WorkbenchRuntime = lazy(() => import('./WorkbenchRuntime'));
 const DeferredFillView = lazy(() => import('./DeferredFillView'));
@@ -32,6 +30,7 @@ export type IdlePanels = IdleFillCopy & {
 
 type AppProps = {
   language: ReturnType<typeof translator>;
+  actions: StartupActions;
   base?: string;
   initialPath: string;
   details?: { __html: string };
@@ -42,7 +41,7 @@ type AppProps = {
 };
 
 export function App({
-  language: initialLanguage, base = import.meta.env.BASE_URL, initialPath, details,
+  language: initialLanguage, actions, base = import.meta.env.BASE_URL, initialPath, details,
   initialPrepressDemo = false, initialStarter, idlePanels, onReady,
 }: AppProps) {
   const [language, setLanguage] = useState(initialLanguage);
@@ -153,7 +152,7 @@ export function App({
   useEffect(() => {
     if (!characterKeys) return;
     function handleCharacterShortcut(event: KeyboardEvent) {
-      const shortcut = characterShortcut(event, arabic);
+      const shortcut = actions.characterShortcut(event, arabic);
       if (shortcut === 'help') {
         const trigger = document.activeElement;
         if (!(trigger instanceof HTMLElement)) return;
@@ -169,7 +168,7 @@ export function App({
     }
     document.addEventListener('keydown', handleCharacterShortcut);
     return () => document.removeEventListener('keydown', handleCharacterShortcut);
-  }, [arabic, characterKeys, fillMode]);
+  }, [actions, arabic, characterKeys, fillMode]);
 
   const loadingStatus = <p className="quiet" role="status">{labels.loading}</p>;
   const fillView = (props: ComponentProps<typeof DeferredFillView>, fallback?: ReactNode) =>
@@ -204,7 +203,11 @@ export function App({
           }
         }
         break;
-      case 'sample': withDesk(current => void current.loadSample(intent.workflow)); break;
+      case 'sample': {
+        const workflow = sampleWorkflows.find(id => id === intent.workflow);
+        if (workflow) withDesk(current => void current.loadSample(workflow));
+        break;
+      }
       case 'starter-csv': void import('./download-quick-starter').then(({ downloadQuickStarter }) => downloadQuickStarter()); break;
       case 'file': withDesk(current => void current[intent.command](intent.file)); break;
       case 'pattern': withDesk(current => current.changePattern(intent.value)); break;
@@ -222,20 +225,20 @@ export function App({
   useLayoutEffect(() => {
     if (!fillHost) return;
     const activate = (event: Event) => {
-      const intent = captureFillIntent(event, fillReady.current);
+      const intent = actions.captureFillIntent(event, fillReady.current);
       if (intent) receive.current(intent);
     };
-    for (const event of fillEventTypes) fillHost.addEventListener(event, activate, true);
+    for (const event of actions.fillEventTypes) fillHost.addEventListener(event, activate, true);
     if (onReady) queueMicrotask(() => {
       if (initialPrepressDemo || initialStarter) setStarted(true);
       if (initialPrepressDemo) setPrepressOpen(true);
       onReady(intent => receive.current(intent));
     });
-    return () => { for (const event of fillEventTypes) fillHost.removeEventListener(event, activate, true); };
-  }, [fillHost, initialPrepressDemo, initialStarter, onReady]);
+    return () => { for (const event of actions.fillEventTypes) fillHost.removeEventListener(event, activate, true); };
+  }, [actions, fillHost, initialPrepressDemo, initialStarter, onReady]);
 
   function handleShellClick(event: MouseEvent<HTMLElement>) {
-    const intent = captureShellClick(event.nativeEvent);
+    const intent = actions.captureShellClick(event.nativeEvent);
     if (intent) receive.current(intent);
   }
 
@@ -281,7 +284,7 @@ export function App({
           </Suspense>, cliDrawer)}
 
           <div id="workspace-modes" tabIndex={-1} className="workbench-modes" role="group" aria-label={labels.shell.modeGroup}>
-            <MoreToolsMenuSlot tools={workbenchModes} primaryCount={3} activeTool={mode} labels={modeLabels} onSelect={openMode}
+            <MoreToolsMenuSlot tools={actions.workbenchModes} primaryCount={3} activeTool={mode} labels={modeLabels} onSelect={openMode}
               copy={labels.shell} open={moreToolsOpen} onToggle={() => receive.current({ type: 'more-tools' })} />
           </div>
 

@@ -1,6 +1,7 @@
 import { expect, test as base, type Page } from '@playwright/test';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { normalizeBasePath } from '../../src/core/ux/base-path.mjs';
 
 interface Traffic {
   workers: string[];
@@ -51,6 +52,30 @@ export const test = base.extend<{ traffic: Traffic }>({
 export { expect };
 
 export const golden = (filename: string) => resolve('fixtures', 'golden', filename);
+
+export async function firstWorkbenchScripts(feature: 'LocalCliCommand' | 'PdfExtractor') {
+  const base = normalizeBasePath(process.env.VITE_BASE);
+  const manifest: Record<string, { file: string; imports?: string[] }> =
+    JSON.parse(await readFile('dist/.vite/manifest.json', 'utf8'));
+  const pending = ['src/web/WorkbenchApp.tsx'];
+  const files = new Set<string>();
+  while (pending.length) {
+    const chunk = manifest[pending.pop()!]!;
+    if (files.has(chunk.file)) continue;
+    files.add(chunk.file);
+    pending.push(...chunk.imports ?? []);
+  }
+  files.delete(manifest['index.html']!.file);
+  const featureChunk = manifest['src/web/' + feature + '.tsx']!;
+  files.add(featureChunk.file);
+  if (feature === 'PdfExtractor') {
+    for (const id of featureChunk.imports ?? []) {
+      const path = manifest[id]!.file;
+      if (/^assets\/Filename-/.test(path)) files.add(path);
+    }
+  }
+  return [...files].map(file => base + file).sort();
+}
 
 export async function noOverflow(page: Page) {
   const width = page.viewportSize()!.width;

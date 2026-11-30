@@ -11,7 +11,7 @@ const { module: {
   BidiPreflightLandingShell, bidiPreflightLandings, MenaDocLandingShell, menaLandings, TafqeetLandingShell, HrLandingShell, hrLanding,
   SaudiEosbLandingShell, eosbLanding, HijriDateLandingShell, hijriLanding,
   NitaqatLandingShell, nitaqatLanding, ProcurementPayslipLandingShell, procurementPayrollLanding,
-  App, commercialConfig, CompetitorProofCard, ExportPanelContent, PricingComparisonSlot, QueuePanelContent, EmptyPreview, SourceGlossary, GuidedProgress, QuickStart, SampleCards, ScopeChecklist, SiteHeaderCopy, HeroCopy, SiteFooterCopy, FillWorkbenchPane, translator,
+  App, startupActions, commercialConfig, CompetitorProofCard, ExportPanelContent, PricingComparisonSlot, QueuePanelContent, EmptyPreview, SourceGlossary, GuidedProgress, QuickStart, SampleCards, ScopeChecklist, SiteHeaderCopy, HeroCopy, SiteFooterCopy, FillWorkbenchPane, translator,
 } } =
   await runnerImport('/src/web/prerender-content.ts', { root: project })
 const base = normalizeBasePath(process.env.VITE_BASE)
@@ -289,10 +289,10 @@ function workbenchContent(route, lang) {
     </div>
   ` }
   const content = renderToString(createElement(App, {
-    language, base, initialPath: mountedPath(route.path), details,
+    language, actions: startupActions, base, initialPath: mountedPath(route.path), details,
     idlePanels: { ...deferredCopy, quickstart: quickstart('fill'), checklist, fill, header, hero, footer },
   }))
-  const labels = `<script type="application/json" data-workbench-labels>${escapeScriptJson(language.labels)}</script>`
+  const labels = `<script type="application/json" data-workbench-labels data-workbench-runtime="${entryAsset('src/web/WorkbenchApp.tsx')}">${escapeScriptJson(language.labels)}</script>`
   const templates = Object.entries(deferredCopy)
     .map(([name, html]) => `<template data-idle-${name} data-idle="${name}">${html}</template>`)
   return { content, idleCopy: [labels, ...templates].join('\n') }
