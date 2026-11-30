@@ -15,7 +15,16 @@ export type { BatchDispatchResult, BatchInput, BatchMergedResult, BatchPreflight
 type ProgressListener = (progress: BatchProgress) => void;
 
 export function createBatchWorker() {
-  const worker = new Worker(new URL('./batch.worker.ts', import.meta.url), { type: 'module' });
+  let worker: Worker | undefined;
+  if (typeof Worker === 'function') {
+    try {
+      worker = new Worker(new URL('../workers/batch-render-worker.ts', import.meta.url), { type: 'module' });
+    } catch (error) {
+      if (!(error instanceof DOMException) || !['SecurityError', 'NotSupportedError'].includes(error.name)) throw error;
+    }
+  }
+  const fallback = worker ? undefined : new AbortController();
+  const processor = fallback && import('../../core/worker/batch').then(({ createBatchProcessor }) => createBatchProcessor());
   const waiting = new Map<number, { resolve: (value: BatchResult) => void; reject: (reason: Error) => void; onProgress?: ProgressListener }>();
   let nextId = 0;
   let stopped: Error | undefined;
@@ -23,12 +32,13 @@ export function createBatchWorker() {
   function stop(reason: Error) {
     if (stopped) return;
     stopped = reason;
-    worker.terminate();
+    worker?.terminate();
+    fallback?.abort(reason);
     for (const request of waiting.values()) request.reject(reason);
     waiting.clear();
   }
 
-  worker.addEventListener('message', ({ data }: MessageEvent<BatchResponse>) => {
+  worker?.addEventListener('message', ({ data }: MessageEvent<BatchResponse>) => {
     const request = waiting.get(data.id);
     if (!request) return;
     if (data.kind === 'progress') {
@@ -39,19 +49,30 @@ export function createBatchWorker() {
     if (data.kind === 'error') request.reject(data.approvalSealProblem ? new ApprovalSealError(data.approvalSealProblem) : new Error(data.message));
     else request.resolve(data.result);
   });
-  worker.addEventListener('error', (event) => {
+  worker?.addEventListener('error', (event) => {
     event.preventDefault();
     stop(new Error(event.message || 'batch-worker-failed'));
   });
-  worker.addEventListener('messageerror', () => stop(new Error('batch-worker-message-failed')));
+  worker?.addEventListener('messageerror', () => stop(new Error('batch-worker-message-failed')));
 
   function send(command: BatchCommand, onProgress?: ProgressListener): Promise<BatchResult> {
     if (stopped) return Promise.reject(stopped);
+    if (processor && fallback) {
+      return processor.then(process => {
+        fallback.signal.throwIfAborted();
+        return process(command, progress => {
+          if (!stopped) onProgress?.(progress);
+        }, fallback.signal);
+      }).then(result => {
+        fallback.signal.throwIfAborted();
+        return result;
+      });
+    }
     const id = ++nextId;
     return new Promise((resolve, reject) => {
       waiting.set(id, { resolve, reject, onProgress });
       try {
-        worker.postMessage({ ...command, id } satisfies BatchRequest);
+        worker!.postMessage({ ...command, id } satisfies BatchRequest);
       } catch (error) {
         waiting.delete(id);
         reject(error);

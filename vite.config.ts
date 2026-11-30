@@ -56,7 +56,14 @@ function bundledAssets(): Plugin {
 export default defineConfig({
   base: normalizeBasePath(process.env.VITE_BASE),
   plugins: [react(), tailwindcss(), bundledAssets()],
-  worker: { format: 'es' },
+  worker: {
+    format: 'es',
+    rollupOptions: {
+      output: {
+        entryFileNames: ({ name }) => name === 'batch-render-worker' ? 'assets/batch.worker-[hash].js' : 'assets/[name]-[hash].js',
+      },
+    },
+  },
   build: {
     manifest: true,
     modulePreload: { polyfill: false },

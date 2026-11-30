@@ -4,7 +4,7 @@ import { Diagnostics } from './Diagnostics';
 import PdfPreview from './PdfPreview';
 import { activeFillLabels } from './active-fill-labels';
 import { fillLabel, type translator } from './labels';
-import type { BatchWorker } from './useBatch';
+import type { BatchWorker } from './useBatchRenderWorker';
 import type { useWorkbench } from './useWorkbench';
 import './preview-gallery.css';
 
@@ -53,9 +53,9 @@ export default function WorkbenchPreview({ template, desk, language, prepressPag
   language: ReturnType<typeof translator>;
   prepressPages?: PrepressAudit['pages'];
 }) {
-  const { arabic, labels } = language;
+  const { arabic, labels, zh } = language;
   const pageFirst = useSyncExternalStore(watchPreviewWidth, () => narrowPreview.matches);
-  const copy = arabic ? ar : en;
+  const copy = zh?.view ?? (arabic ? ar : en);
   const [compareWorker, setCompareWorker] = useState<BatchWorker>();
   const galleryId = useId();
   const drawerId = `${galleryId}-compare`;
@@ -64,7 +64,7 @@ export default function WorkbenchPreview({ template, desk, language, prepressPag
   const selectedResult = results?.[selected];
   const bytes = selectedResult?.status === 'pass' ? desk.previewBytes : template.bytes;
   const status = selectedResult?.status;
-  const rowLabel = activeFillLabels(arabic).selected;
+  const rowLabel = (zh?.fields ?? activeFillLabels(arabic)).selected;
   const jumps = [
     { id: 'longest', label: copy.longest, row: spotlight?.longestMappedTextRow },
     { id: 'smallest', label: copy.smallest, row: spotlight?.smallestFontRow },

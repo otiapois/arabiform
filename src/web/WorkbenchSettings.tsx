@@ -64,7 +64,7 @@ export default function WorkbenchSettings({ desk, language }: {
       </label>
       {desk.includeCoverSheet && (
         <Suspense fallback={<p className="quiet" role="status">{labels.loading}</p>}>
-          <DeferredFillView view="CoverOptions" desk={desk} arabic={arabic} />
+          <DeferredFillView view="CoverOptions" desk={desk} language={language} />
         </Suspense>
       )}
       <WatermarkControls settings={desk.watermark} change={desk.changeWatermark} disabled={desk.exporting}

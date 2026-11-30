@@ -24,7 +24,11 @@ if (import.meta.env.DEV && devMena === 'tafqeet') {
   void import('./pages/TafqeetLandingShell').then(({ TafqeetLandingShell }) => {
     createRoot(root).render(<TafqeetLandingShell href={href} engineUrl={base + 'src/core/tafqeet/engine.ts'} />);
   });
-} else if (import.meta.env.DEV && devMena) {
+} else if (import.meta.env.DEV && devMena === 'hr') {
+  void import('./pages/HrLandingShell').then(({ HrLandingShell }) => {
+    createRoot(root).render(<HrLandingShell href={href} />);
+  });
+} else if (import.meta.env.DEV && devMena && devMena !== 'hr') {
   void import('./pages/MenaDocLandingShell').then(({ MenaDocLandingShell }) => {
     createRoot(root).render(<MenaDocLandingShell kind={devMena} href={href} />);
   });
@@ -36,12 +40,13 @@ if (import.meta.env.DEV && devMena === 'tafqeet') {
   const route = root.querySelector('[data-route-content]');
   const details = route?.querySelector('[data-route-details]');
   const language: ReturnType<typeof translator> = import.meta.env.DEV ? translator(arabic) : {
+    locale,
     arabic,
     labels: JSON.parse(root.querySelector<HTMLScriptElement>('[data-workbench-labels]')!.text),
   };
+  const idle = (name: string) => root.querySelector<HTMLTemplateElement>('[data-idle-' + name + ']')!.innerHTML;
   const idlePanels = import.meta.env.DEV ? undefined : {
-    queue: root.querySelector<HTMLTemplateElement>('[data-idle-queue]')!.innerHTML,
-    exports: root.querySelector<HTMLTemplateElement>('[data-idle-exports]')!.innerHTML,
+    queue: idle('queue'), exports: idle('exports'), preview: idle('preview'), glossary: idle('glossary'),
   };
   createRoot(root).render(
     <App

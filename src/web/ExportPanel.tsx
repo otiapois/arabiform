@@ -17,10 +17,10 @@ export function ExportPanelContent({ language, counts, warning, scope, printDown
   showAll?: boolean;
   exportCount?: number;
 }) {
-  const { arabic, labels } = language;
+  const { arabic, labels, zh } = language;
   const custodyLabel = arabic
     ? <>نزّل بيان سلسلة الحيازة <bdi dir="ltr">(.json)</bdi></>
-    : 'Download Custody Manifest (.json)';
+    : (zh?.custody ?? 'Download Custody Manifest (.json)');
   const custodyPending = <button type="button" className="button secondary" data-testid="custody-download" disabled>{custodyLabel}</button>;
 
   return <>

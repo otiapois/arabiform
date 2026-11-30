@@ -1,4 +1,4 @@
-import type { BatchSettings } from './useBatch';
+import type { BatchSettings } from './useBatchRenderWorker';
 import type { BatchInput } from '../core/worker/protocol';
 import { protectedTafqeetInputs, reviewSourceColumns } from '../core/shaping/redaction';
 import { tafqeetSourceRow } from '../core/tafqeet/fields';

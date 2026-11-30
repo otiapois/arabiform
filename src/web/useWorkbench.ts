@@ -49,6 +49,8 @@ const menaSamplePatterns: Record<MenaStarterId, string> = {
   'tax-invoice': '{{InvoiceNo}}.pdf',
   quotation: '{{QuotationNo}}.pdf',
   'hr-certificate': '{{EmployeeID}}.pdf',
+  'attendance-sheet': '{{EmployeeID}}.pdf',
+  'leave-request': '{{EmployeeID}}.pdf',
 };
 
 type CustomFont = { status: 'loading' } | { status: 'invalid'; maxMiB?: number } | {

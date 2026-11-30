@@ -8,11 +8,11 @@ import './print-formatting.css';
 
 const FieldFormatting = lazy(() => import('./FieldFormatting'));
 
-function TextFormatting({ desk, arabic, field }: { desk: ReturnType<typeof useWorkbench>; arabic: boolean; field: string }) {
+function TextFormatting({ desk, arabic, field, title }: { desk: ReturnType<typeof useWorkbench>; arabic: boolean; field: string; title?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <details className="field-formatting" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary data-testid="field-formatting-toggle">{arabic ? 'تنسيق النص' : 'Text formatting'}</summary>
+      <summary data-testid="field-formatting-toggle">{title ?? (arabic ? 'تنسيق النص' : 'Text formatting')}</summary>
       {open && <Suspense>
         <FieldFormatting arabic={arabic} field={field} value={Object.hasOwn(desk.fieldTypography, field) ? desk.fieldTypography[field] : undefined}
           disabled={desk.exporting} onChange={(value) => desk.changeFieldTypography(field, value)} />
@@ -120,9 +120,9 @@ export default function MappingRows({ desk, language }: {
   desk: ReturnType<typeof useWorkbench>;
   language: ReturnType<typeof translator>;
 }) {
-  const { arabic, labels } = language;
-  const fieldLabels = activeFillLabels(arabic);
-  const copy = arabic ? ar : en;
+  const { arabic, labels, zh } = language;
+  const fieldLabels = zh?.fields ?? activeFillLabels(arabic);
+  const copy = zh?.mapping ?? (arabic ? ar : en);
   const rows = useRef<HTMLDivElement>(null);
   const focusingFromCanvas = useRef(false);
   const selection = desk.fieldSelection;
@@ -231,7 +231,7 @@ export default function MappingRows({ desk, language }: {
                           <option value="center">{copy.alignCenter}</option>
                         </select>
                       </label>
-                      <TextFormatting desk={desk} arabic={arabic} field={field.name} />
+                      <TextFormatting title={zh?.mapping.textFormatting} desk={desk} arabic={arabic} field={field.name} />
                     </>
                   )}
                   {field.choices && !desk.mapping[field.name] && <small className="quiet">{copy.preserved}</small>}

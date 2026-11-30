@@ -1,3 +1,4 @@
+import { BatchWorkerProgressSlot } from './components/BatchWorkerProgressSlot';
 import { fillLabel } from './labels';
 import { activeFillLabels } from './active-fill-labels';
 import Queue from './Queue';
@@ -30,37 +31,16 @@ const ar: typeof en = {
 };
 
 export default function ActiveQueue(props: Parameters<typeof Queue>[0]) {
-  const { desk, language: { arabic } } = props;
+  const { desk, language: { arabic, zh } } = props;
   const { progress, warningRows } = desk;
-  const labels = arabic ? ar : en;
-  const phaseLabel = progress && progress.phase !== 'dispatch' ? labels[progress.phase] : undefined;
+  const labels = zh?.queue ?? (arabic ? ar : en);
 
   return (
     <>
       {warningRows > 0 && <p className="alert warning">{fillLabel(labels.sourceWarningCount, { count: warningRows })}</p>}
-      {desk.preflightError && <p role="alert" className="alert">{sourceProblem(desk.preflightError, arabic) ?? activeFillLabels(arabic).pdfError}</p>}
-      <p className="sr-only" aria-live="polite" aria-atomic="true">{phaseLabel}</p>
-      {progress && phaseLabel && (
-        <div className="batch-state">
-          <div className="batch-meter">
-            <div className="batch-meter-caption" data-testid="batch-progress-status">
-              <label htmlFor="batch-meter">{phaseLabel}</label>
-              <bdi dir="ltr">{progress.completed} / {progress.total}</bdi>
-            </div>
-            <progress id="batch-meter" data-testid="batch-progress" data-phase={progress.phase} value={progress.completed} max={progress.total} />
-          </div>
-          <button type="button" className="button secondary" data-testid="cancel-batch" onClick={desk.cancel}>{labels.cancelBatch}</button>
-        </div>
-      )}
-      {desk.paused && (
-        <div className="batch-state">
-          <p role="status">{labels.pausedBatch}</p>
-          <button type="button" className="button secondary" data-testid="resume-batch"
-            disabled={(!desk.hasMapping && !desk.schemaRules.length) || desk.fontBlocked} onClick={desk.resume}>
-            {labels.resumeBatch}
-          </button>
-        </div>
-      )}
+      {desk.preflightError && <p role="alert" className="alert">{sourceProblem(desk.preflightError, arabic) ?? zh?.queue.pdfError ?? activeFillLabels(arabic).pdfError}</p>}
+      <BatchWorkerProgressSlot labels={labels} progress={progress} paused={desk.paused}
+        cancel={desk.cancel} resume={desk.resume} resumeDisabled={(!desk.hasMapping && !desk.schemaRules.length) || desk.fontBlocked} />
       {desk.template && !desk.hasMapping && <p className="queue-note">{desk.schemaRules.length ? labels.addMappingForExport : labels.addMapping}</p>}
       <Queue {...props} />
     </>

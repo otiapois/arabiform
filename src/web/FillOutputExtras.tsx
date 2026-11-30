@@ -19,15 +19,16 @@ export function FilenameOptions({ desk, arabic }: { desk: Desk; arabic: boolean 
   </>;
 }
 
-export function CheckedExportCounts({ desk, arabic }: { desk: Desk; arabic: boolean }) {
-  return <ExportCounts arabic={arabic} subset={desk.exportScope.exportScope === 'selected-subset'}
+export function CheckedExportCounts({ desk, language }: { desk: Desk; language: Language }) {
+  return <ExportCounts language={language} subset={desk.exportScope.exportScope === 'selected-subset'}
     ready={desk.ready} flagged={desk.flagged} />;
 }
 
-export function ExportDetails({ desk, language: { arabic } }: { desk: Desk; language: Language }) {
+export function ExportDetails({ desk, language }: { desk: Desk; language: Language }) {
+  const { arabic } = language;
   return <>
     {desk.exportScope.exportScope === 'selected-subset' &&
-      <SelectedExportScope arabic={arabic} count={desk.exportCount} showEmpty={!desk.exportCount && Boolean(desk.results)} />}
+      <SelectedExportScope language={language} count={desk.exportCount} showEmpty={!desk.exportCount && Boolean(desk.results)} />}
     {desk.grouping && desk.results && <GroupedSummary desk={desk} arabic={arabic} />}
     {desk.checkedWorker && <PrintEstimate worker={desk.checkedWorker} output={desk.output} arabic={arabic} />}
   </>;
@@ -35,15 +36,15 @@ export function ExportDetails({ desk, language: { arabic } }: { desk: Desk; lang
 
 export function ExportFeedback({ desk, language }: { desk: Desk; language: Language }) {
   return <>
-    {desk.exporting && <ExportProgress arabic={language.arabic} />}
+    {desk.exporting && <ExportProgress language={language} />}
     {desk.exportError && <ExportError error={desk.exportError} language={language} />}
   </>;
 }
 
-export function PrintCertificateDownload({ desk, arabic }: { desk: Desk; arabic: boolean }) {
+export function PrintCertificateDownload({ desk, language: { arabic, zh } }: { desk: Desk; language: Language }) {
   return <button type="button" className="button secondary" data-testid="print-certificate-download"
     disabled={!desk.exportCount || desk.exporting || desk.printSettingsBlocked} onClick={() => desk.download('certificate')}>
-    <span>{arabic ? 'نزّل شهادة ما قبل الطباعة' : 'Download Print-Shop Certificate'}{' '}<bdi dir="ltr">(.pdf)</bdi></span>
+    <span>{zh?.exports.certificate ?? (arabic ? 'نزّل شهادة ما قبل الطباعة' : 'Download Print-Shop Certificate')}{' '}<bdi dir="ltr">(.pdf)</bdi></span>
   </button>;
 }
 

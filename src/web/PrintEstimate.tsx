@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { mergeCoverRequest } from './merge-cover-request';
-import type { BatchWorker, OutputSettings } from './useBatch';
+import type { BatchWorker, OutputSettings } from './useBatchRenderWorker';
 import './print-estimate.css';
 
 const en = {

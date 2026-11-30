@@ -3,7 +3,7 @@ import { resolveVirtualMapping } from '../../src/core/roster/virtual-columns';
 import { reviewSourceColumns } from '../../src/core/shaping/redaction';
 import { makeBatchInput } from '../../src/web/batch-preflight';
 import { planReviewOutput } from '../../src/web/RedactedReview';
-import type { BatchSettings } from '../../src/web/useBatch';
+import type { BatchSettings } from '../../src/web/useBatchRenderWorker';
 
 describe('review settings in the Fill PDFs workbench', () => {
   it('substitutes private filename tokens and detects raw QR and grouping mirrors', () => {

@@ -19,13 +19,13 @@ export default function ActiveExports({ desk, language, subset, emptySubset, exp
     showAll={!subset} exportCount={exportCount}
     zipEnabled={zipEligible && !desk.exporting} pdfEnabled={pdfEligible && !desk.exporting}
     auditEnabled={Boolean(desk.results && !emptySubset && !desk.exporting && !desk.groupingBlocked && !desk.archivePathBlocked)}
-    counts={desk.results ? <Suspense><DeferredFillView view="CheckedExportCounts" desk={desk} arabic={arabic} /></Suspense> : undefined}
+    counts={desk.results ? <Suspense><DeferredFillView view="CheckedExportCounts" desk={desk} language={language} /></Suspense> : undefined}
     warning={desk.archivePathBlocked && desk.archivePathProblem !== 'loading'
       && <p className="alert" role="status">{labels.shell.archiveBlocked}</p>}
     scope={(subset || desk.checkedWorker || (desk.grouping && desk.results))
       && <Suspense><DeferredFillView view="ExportDetails" desk={desk} language={language} /></Suspense>}
     printDownloads={<>
-      {desk.template && <Suspense><DeferredFillView view="PrintCertificateDownload" desk={desk} arabic={arabic} /></Suspense>}
+      {desk.template && <Suspense><DeferredFillView view="PrintCertificateDownload" desk={desk} language={language} /></Suspense>}
       {desk.grouping && <Suspense><DeferredFillView view="SplitDownload" desk={desk} arabic={arabic} /></Suspense>}
     </>}
     custody={desk.custody ? (label, pending) => (

@@ -180,7 +180,7 @@ test('A5 the on-demand workbench gallery fills quotation and HR samples and pres
   const summary = page.getByText('نماذج جاهزة للشرق الأوسط وشمال أفريقيا', { exact: true });
   await summary.click();
   const gallery = page.getByTestId('mena-starter-gallery');
-  await expect(gallery.getByRole('button')).toHaveCount(4);
+  await expect(gallery.getByRole('button')).toHaveCount(6);
   for (const button of await gallery.getByRole('button').all()) await expect(button).toContainText('عينة اصطناعية');
   expect(scripts).not.toContainEqual(expect.stringMatching(/pdf|harfbuzz|shaping|fonts|qr|engine/));
   expect(traffic.workers).toEqual([]);

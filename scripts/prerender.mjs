@@ -8,8 +8,8 @@ import { normalizeBasePath } from '../src/core/ux/base-path.mjs'
 
 const project = fileURLToPath(new URL('../', import.meta.url))
 const { module: {
-  BidiPreflightLandingShell, bidiPreflightLandings, MenaDocLandingShell, menaLandings, TafqeetLandingShell,
-  commercialConfig, CompetitorProofCard, ExportPanelContent, PricingComparisonSlot, QueuePanelContent, translator,
+  BidiPreflightLandingShell, bidiPreflightLandings, MenaDocLandingShell, menaLandings, TafqeetLandingShell, HrLandingShell, hrLanding,
+  commercialConfig, CompetitorProofCard, ExportPanelContent, PricingComparisonSlot, QueuePanelContent, EmptyPreview, SourceGlossary, translator,
 } } =
   await runnerImport('/src/web/prerender-content.ts', { root: project })
 const base = normalizeBasePath(process.env.VITE_BASE)
@@ -90,6 +90,7 @@ const routes = [
       [menaLandings.tafqeet.path, 'تفقيط الأرقام بالريال السعودي وعملات أخرى'],
       [menaLandings.receipt.path, 'نماذج سند قبض وسند صرف PDF'],
       [menaLandings.invoice.path, 'نماذج فاتورة ضريبية وعرض سعر PDF'],
+      [hrLanding.path, 'نماذج الحضور والانصراف وطلب الإجازة PDF'],
     ],
   },
   ...Object.values(bidiPreflightLandings).map(landing => ({
@@ -104,6 +105,7 @@ const routes = [
       ? createElement(TafqeetLandingShell, { href: mountedPath, engineUrl: entryAsset('src/core/tafqeet/engine.ts') })
       : createElement(MenaDocLandingShell, { kind, href: mountedPath })),
   })),
+  { ...hrLanding, render: () => renderToStaticMarkup(createElement(HrLandingShell, { href: mountedPath })) },
   {
     path: '/preserve-leading-zeros-pdf',
     title: 'Preserve Leading Zeros in PDF IDs | ArabiForm',
@@ -228,6 +230,8 @@ function workbenchContent(route, lang) {
   const language = translator(lang === 'ar')
   const queue = renderToStaticMarkup(createElement(QueuePanelContent, { language }))
   const exports = renderToStaticMarkup(createElement(ExportPanelContent, { language }))
+  const preview = renderToStaticMarkup(createElement(EmptyPreview, { language }))
+  const glossary = renderToStaticMarkup(createElement(SourceGlossary, { language })).replace(/^<details[^>]*>|<\/details>$/g, '')
   const showCommercial = route.path === '/' || route.path === '/arabic-pdf-form-filler' || route.path === '/ar/pdf-mail-merge'
   const pricing = showCommercial
     ? renderToStaticMarkup(createElement(PricingComparisonSlot, { config: commercialConfig, locale: lang }))
@@ -237,6 +241,8 @@ function workbenchContent(route, lang) {
     : ''
   return `<script type="application/json" data-workbench-labels>${escapeScriptJson(language.labels)}</script>
 <template data-idle-queue>${queue}</template>
+<template data-idle-preview>${preview}</template>
+<template data-idle-glossary>${glossary}</template>
 <template data-idle-exports>${exports}</template>
 <section data-route-content>
   <h1>${escapeHtml(route.heading)}</h1>
