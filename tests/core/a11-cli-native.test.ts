@@ -59,8 +59,12 @@ for (const { name, shell, args, mode } of shells) {
       await writeFile(roster, 'PaySlipNo,EmployeeID,EmployeeName,GregorianDate,Basic,Housing,Transport,GOSI,Deductions,Currency\n'
         + 'PS-00402,00402,Alex Taylor,2024-03-11,870.00,10.20,2.01,12.15,3.01,SAR\n');
       const input = { templateId: 'salary-payslip', rosterPath: local(roster), outDir: local(out), filenamePattern: 'راتب {{PaySlipNo}}-[[@PADDED_ROW_001]].pdf' } as const;
-      const recipe = buildCliRecipe({ ...input, currency: 'SAR' });
-      const filled = call(shell, [...args, recipe[mode]]);
+      const runRecipe = (options: Parameters<typeof buildCliRecipe>[0]) => {
+        const command = buildCliRecipe(options)[mode];
+        // Windows PowerShell's -Command otherwise maps a native command's nonzero exit to 1.
+        return call(shell, [...args, mode === 'powershell' ? command + '; exit $LASTEXITCODE' : command]);
+      };
+      const filled = runRecipe({ ...input, currency: 'SAR' });
       expect(filled.status, filled.error?.message ?? filled.stderr).toBe(0);
       expect(JSON.parse(filled.stdout)).toMatchObject({ status: 'clean', ready: 1, flagged: 0 });
       const members = unzipSync(await readFile(join(out, 'arabiform-editable.zip')));
@@ -72,12 +76,12 @@ for (const { name, shell, args, mode } of shells) {
       expect(form.getTextField('{{Tafqeet}}').getText()).toMatch(/^فقط .+ لا غير$/u);
 
       const mismatchDir = join(dir, 'mismatch');
-      const mismatch = call(shell, [...args, buildCliRecipe({ ...input, outDir: local(mismatchDir), currency: 'USD' })[mode]]);
-      expect(mismatch.status).toBe(2);
+      const mismatch = runRecipe({ ...input, outDir: local(mismatchDir), currency: 'USD' });
+      expect(mismatch.status, mismatch.stderr).toBe(2);
       expect(mismatch.stderr).toContain('recipe-currency-mismatch');
       expect(existsSync(mismatchDir)).toBe(false);
-      const badName = call(shell, [...args, buildCliRecipe({ ...input, outDir: local(mismatchDir), filenamePattern: '{{Unknown}}.pdf' })[mode]]);
-      expect(badName.status).toBe(2);
+      const badName = runRecipe({ ...input, outDir: local(mismatchDir), filenamePattern: '{{Unknown}}.pdf' });
+      expect(badName.status, badName.stderr).toBe(2);
       expect(badName.stderr).toContain('missing-filename-columns');
       expect(existsSync(mismatchDir)).toBe(false);
     } finally {
