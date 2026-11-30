@@ -278,7 +278,10 @@ describe('seeded A7 HR starters and deterministic PDF batch exports', () => {
         const options = { fonts };
         const runner = createBatchProcessor();
         const idle = () => {};
-        const checked = await runner({ phase: 'preflight', input: { template, roster, rows, options, localDate: date } }, idle) as BatchPreflightResult;
+        // Web primes its shared fonts with the starter builder, then a real Worker
+        // receives a new font object through structured cloning.
+        const checked = await runner({ phase: 'preflight', input: structuredClone({ template, roster, rows, options, localDate: date }) },
+          idle) as BatchPreflightResult;
         const filenames = makeFilenames(rows);
         const grouping = planGroupedOutput(rows, 'EmployeeName');
         const coverSheet: MergeCoverSheet | undefined = covered ? { templateName: filename, filenames, locale: 'en', exportedAt: date } : undefined;
