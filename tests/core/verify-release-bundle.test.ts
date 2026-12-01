@@ -40,6 +40,7 @@ function withBundle(site: string | undefined, check: (dist: string, verify: (arg
       'src/web/pages/SaudiEosbLandingShell.tsx', 'src/web/pages/HijriDateLandingShell.tsx',
       'src/web/pages/NitaqatLandingShell.tsx', 'src/web/pages/ProcurementPayslipLandingShell.tsx',
       'src/web/pages/AppreciationCertificateLandingShell.tsx', 'src/web/pages/LandingFaqList.tsx',
+      'src/web/pages/SaudiPayrollLandingShell.tsx',
       'src/core/templates/mena-starter-ids.ts',
       'src/core/calculators/hijri-converter.ts', 'src/core/roster/iso-date.ts', 'src/core/shaping/numerals.ts',
       'src/core/ux/guided-copy.json',
@@ -112,7 +113,7 @@ it('accepts the default local build and rejects an extra HTML page', () => {
     writeFileSync(join(dist, 'extra.html'), '<title>Extra</title>');
     const extra = verify();
     expect(extra.status).toBe(1);
-    expect(extra.stderr).toContain('exactly the sixteen');
+    expect(extra.stderr).toContain('exactly the seventeen');
   });
 }, 30_000);
 
@@ -273,7 +274,7 @@ it('rejects broken reciprocal metadata, unconfined landing assets, and missing g
   });
 }, 30_000);
 
-it.each(['/arabiform/', '/tools/arabiform/'])('verifies sixteen indexable routes and confined assets under %s', (base) => {
+it.each(['/arabiform/', '/tools/arabiform/'])('verifies seventeen indexable routes and confined assets under %s', (base) => {
   const origin = 'https://release-check.invalid';
   withBundle(origin, (dist, verify) => {
     const valid = verify(['--strict-origin', origin]);
@@ -305,6 +306,26 @@ it('requires the Arabic certificate landing to carry both local deep links and n
     checkMutation(html.replace(`${base}?lang=ar`, '/?lang=ar'), 'has an unexpected internal link');
     checkMutation(html.replace('hreflang="ar"', 'hreflang="en"'), 'has unexpected hreflang alternates');
     checkMutation(html.replace('</head>', '<script type="application/ld+json">{}</script></head>'), 'zero script elements');
+  }, base);
+}, 30_000);
+
+it('requires the Saudi payroll guide to carry its exact mounted link, official reference and zero inline assets', () => {
+  const base = '/tools/arabiform/';
+  const origin = 'https://release-check.invalid';
+  withBundle(origin, (dist, verify) => {
+    const page = join(dist, 'ar/saudi-payroll-gosi-payslip-pdf/index.html');
+    const html = readFileSync(page, 'utf8');
+    const checkMutation = (contents: string, message: string) => {
+      writeFileSync(page, contents);
+      expect(verify(['--strict-origin', origin]).stderr).toContain(message);
+    };
+    checkMutation(html.replace(`${base}?lang=ar`, '/?lang=ar'), 'has an unexpected internal link');
+    checkMutation(html.replace('?lang=ar&amp;template=ar-payslip', ''), 'needs one local link to its payslip template');
+    checkMutation(html.replace('https://beta.gosi.gov.sa/en/news/0026062025', base), 'needs one link to the official GOSI announcement');
+    checkMutation(html.replace('hreflang="ar"', 'hreflang="en"'), 'has unexpected hreflang alternates');
+    checkMutation(html.replace('</head>', '<script type="application/ld+json">{}</script></head>'), 'zero script elements');
+    checkMutation(html.replace('<h1 ', '<h1 style="margin:0" '), 'must use only the local stylesheet');
+    checkMutation(html.replace('</head>', '<link rel="preload" as="image" href="/example.png"></head>'), 'zero preloads');
   }, base);
 }, 30_000);
 

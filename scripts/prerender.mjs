@@ -11,7 +11,7 @@ const { module: {
   BidiPreflightLandingShell, bidiPreflightLandings, MenaDocLandingShell, menaLandings, TafqeetLandingShell, HrLandingShell, hrLanding,
   SaudiEosbLandingShell, eosbLanding, HijriDateLandingShell, hijriLanding,
   NitaqatLandingShell, nitaqatLanding, ProcurementPayslipLandingShell, procurementPayrollLanding,
-  AppreciationCertificateLandingShell, appreciationCertificateLanding,
+  AppreciationCertificateLandingShell, appreciationCertificateLanding, SaudiPayrollLandingShell, saudiPayrollLanding,
   App, SimpleHomeShell, startupActions, commercialConfig, CompetitorProofCard, ExportPanelContent, PricingComparisonSlot, QueuePanelContent, EmptyPreview, SourceGlossary, GuidedProgress, QuickStart, SampleCards, ScopeChecklist, SiteHeaderCopy, HeroCopy, SiteFooterCopy, FillWorkbenchPane, translator,
 } } =
   await runnerImport('/src/web/prerender-content.ts', { root: project })
@@ -98,6 +98,7 @@ const routes = [
       [nitaqatLanding.path, 'حاسبة نطاقات ونسبة التوطين التقديرية'],
       [procurementPayrollLanding.path, 'قوالب أمر شراء وكشف راتب PDF'],
       [appreciationCertificateLanding.path, 'نموذج شهادة شكر وتقدير PDF'],
+      [saudiPayrollLanding.path, 'كشف راتب سعودي PDF مع تقدير التأمينات'],
     ],
   },
   ...Object.values(bidiPreflightLandings).map(landing => ({
@@ -115,6 +116,7 @@ const routes = [
   { ...hrLanding, render: () => renderToStaticMarkup(createElement(HrLandingShell, { href: mountedPath })) },
   { ...procurementPayrollLanding, render: () => renderToStaticMarkup(createElement(ProcurementPayslipLandingShell, { href: mountedPath })) },
   { ...appreciationCertificateLanding, render: () => renderToStaticMarkup(createElement(AppreciationCertificateLandingShell, { href: mountedPath })) },
+  { ...saudiPayrollLanding, render: () => renderToStaticMarkup(createElement(SaudiPayrollLandingShell, { href: mountedPath })) },
   ...[
     [eosbLanding, SaudiEosbLandingShell, 'saudi-eosb.ts'],
     [hijriLanding, HijriDateLandingShell, 'hijri-converter.ts'],

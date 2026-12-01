@@ -20,3 +20,4 @@ export { HijriDateLandingShell, hijriLanding } from './pages/HijriDateLandingShe
 export { NitaqatLandingShell, nitaqatLanding } from './pages/NitaqatLandingShell';
 export { ProcurementPayslipLandingShell, procurementPayrollLanding } from './pages/ProcurementPayslipLandingShell';
 export { AppreciationCertificateLandingShell, appreciationCertificateLanding } from './pages/AppreciationCertificateLandingShell';
+export { SaudiPayrollLandingShell, saudiPayrollLanding } from './pages/SaudiPayrollLandingShell';
