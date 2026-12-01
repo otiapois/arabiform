@@ -411,7 +411,7 @@ function verifyRelease() {
   requireCheck(/<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/.test(sitemap) &&
     sitemap.includes('</urlset>') && [...sitemap.matchAll(/<url>/g)].length === routes.length &&
     urls.length === routes.length && routes.every(route => urls.includes(site.origin + mountedPath(route))),
-  'sitemap.xml must list the sixteen canonical URLs')
+  'sitemap.xml must list the seventeen canonical URLs')
   const robots = read('robots.txt').replaceAll('\r\n', '\n')
   requireCheck(robots === `User-agent: *\nAllow: ${base}\nSitemap: ${site.origin}${base}sitemap.xml\n`,
     'robots.txt must allow the build mount and point to the canonical sitemap')
