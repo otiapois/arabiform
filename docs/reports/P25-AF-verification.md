@@ -50,3 +50,9 @@
 各挂载均有 16 个唯一规范页，sitemap 与规范地址集合完全一致。新证书页的 `ar` 自引用和已有两组双语互链通过。七个介绍页逐页解析 HTML，均无任何 `script`、内联样式与脚本预加载，可见问答和应用信息保留为 Microdata。两套子路径分别实测 14 次页面导航，每套记录 14 个文档、14 个本地 CSS 和 24 个本地显示字体请求。JS、处理引擎、Worker 和站外请求均为 0。工作台冷入口只有 `startup.ts` 和 `startup-actions.ts` 两个脚本来源，低于 6,500 / 2,600 字节门槛。[GitHub Pages 回放](../../test-results/p25-af-evidence/qa-pages-edge-replay.json) · [SmartBio 回放](../../test-results/p25-af-evidence/qa-smartbio-edge-replay.json)
 
 QA 工作树最后重建默认挂载，263 个 dist 文件逐一与完整 Edge 的输入比对 SHA-256，差异为 0。全量 Edge、两套子路径回放、A7 补测都串行复用 QA 端口 `43872`。全部退出后独占绑定该端口并立即关闭成功，生产者定向验收所用 `43025` 由主工作区另核。[还原清单](../../test-results/p25-af-evidence/qa-restore.json) · [端口回执](../../test-results/p25-af-evidence/qa-port-final.json)
+
+## 本地主分支收尾
+
+验收后的提交只包含报告、三张 Edge 原图和 README。主工作树默认挂载的 263 个文件与本地主分支留存的构建指纹逐项一致，默认发版校验再次通过。25 份 CSS 的磁盘指纹和 Git blob 均保持基线。受保护的 fixtures 属性文件也再次匹配原件。 [默认构建复核](../../test-results/p25-af-evidence/lead-ready-cleanup.json)
+
+四个专用工作树及对应分支已清理，`.arabiform-wt` 已移除。本波预览端口 43872 与 43025 均已关闭。提交保留在本地 `main`。 [清理回执](../../test-results/p25-af-evidence/lead-worktree-cleanup.json)
