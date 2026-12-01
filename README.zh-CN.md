@@ -4,6 +4,8 @@
 
 **单据 PDF 自动填表——在浏览器本地快速生成中文/英文/阿语商用 A4 单据与荣誉/结业证书、用 Excel/CSV 批量填充双语表单，并运行沙特 HR 与阿语金额大写计算器，100% 本地运行（`connect-src 'none'`，首屏冷入口仅 `5,989 B`，零上传，MIT 开源）。**
 
+**v4.4.1 更新。** 完成 15 项深度代码审查安全/正确性/隐私加固（`AF-R1-01`–`AF-R1-15`）及并发上传竞态修复（首屏冷入口仍为 `5,989 B / 2,436 B` gz，`+0 B`）：离职金扣款与 BigInt 发票舍入在预览与导出 PDF 间 1:1 一致、空白自定义模板零虚构默认行、印章与批量任务单调版本号防竞态、批量列精确优先匹配与三态空单元格清空、带引号 `.tsv` 解析、本地表格回历预览与 PDF 一致、`zh-receipt` 默认字形 100% 覆盖且自定义 PDF 按需加载 CJK 回退字体、扫描 PDF 真实 `<canvas>` 渲染与键盘框选编辑、合并自定义表单完全展平（0 孤立 `/Widget`），以及冷首屏高级入口首击与 `.xls` 转换提示。[R1 验证报告](docs/reports/R1-FIX-AF-verification.md)
+
 **v4.4.0 更新。** 阿语工资单支持按旧制独立口径估算沙特社保（GOSI，`45,000 SAR` 封顶），并在单份或批量导出前按整数哈拉拉校验沙特 IBAN（`Mod-97`）、10 位证件号及实发金额（零原始 IBAN/证件号写入导出 PDF）；自定义模板支持本机浏览器持久化保存及版本化 JSON 导入/导出；上线第 8 个零脚本（`0 B` JS）阿语 SEO 落地页 [沙特工资单与社保指南](https://otiapois.github.io/arabiform/ar/saudi-payroll-gosi-payslip-pdf/)（共 17 条路由，首屏冷入口 `+0 B` 保持 `5,989 B / 2,436 B` gz，突破 **101,139** 固定种子模糊用例）。[功能说明](docs/subsystems/commercial-pdf.md#saudi-payroll-checks)
 
 **v4.3.0 更新。** 新增中文、英文、阿语三语表彰/结业证书模板（支持单份 PDF 或 Excel/CSV 批量导出，阿语自动派生回历日期、默认留空手盖章位），上线 [شهادة شكر وتقدير PDF](https://otiapois.github.io/arabiform/ar/arabic-appreciation-certificate-pdf/)，主按钮升级 WCAG AAA `9.93:1` 对比度。[证书字段与批量流程](docs/subsystems/commercial-pdf.md#appreciation-and-completion-certificates)
