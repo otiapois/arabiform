@@ -64,3 +64,10 @@
 ## 文本读取兼容性
 
 PyMuPDF 1.26.7 对一份含阿中混排、完整 CJK 字库和 `/ActualText` 的展平样本调用默认 `get_text()` 时，发生了原生进程异常。像素验证以 4 倍实际渲染、绘制字形跟踪及 `TEXT_IGNORE_ACTUALTEXT` 核对纸面内容。pdf-lib 分别核对 `/V`、`/ActualText` 和字体程序，PDF.js 可读回中文。使用该 PyMuPDF 版本的默认抽取路径仍有兼容性限制。保留已许可的本地完整子集会增加这些按需生成的文件体积。实测第一份样本由含坏轮廓的 94,008 B 增至 853,658 B，另一份为 853,585 B，合并后为 1,705,160 B。[验证代码](../../scripts/verify-pdf-pixels.py)
+
+## 本地签收
+
+- 在最终默认挂载用原生 Edge 回读阿语指南。页面明确了扫描版 PDF 的字段设计、AcroForm 下载和批量上传两个文件的步骤。1440×900 和 390×844 均为 RTL，脚本、内联样式、外站请求、浏览器错误与横向溢出均为 0。截图端口已关闭。[桌面截图](screenshots/r2-af-harden/desktop-r2-ar-guide.png) · [移动截图](screenshots/r2-af-harden/mobile-r2-ar-guide.png) · [截图回执](../../test-results/r2-af-evidence/lead-r2-guide-screenshots.json)
+- 已合入独立验收报告并移除四棵临时工作树。最终本地 `main` 的产品代码与冻结验收一致，25 个 CSS 文件的 204,069 个字节及夹具属性指纹与基线一致，默认 `dist` 逐文件匹配验收回执。版本为 `4.5.0`，提交保留在本地。[主分支收口回执](../../test-results/r2-af-evidence/lead-final-main.json)
+
+- 归档了独立 Edge 原始产物，逐文件复核移动前后的 SHA-256。本轮 D:\temp 副本已清理。[归档清单](../../test-results/r2-af-evidence/qa-independent/raw-edge-archive.json)
