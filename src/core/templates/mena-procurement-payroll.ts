@@ -7,6 +7,15 @@ const text = (name: string, en: string, ar: string) => ({ name, kind: 'text', la
 const ltr = (name: string, en: string, ar: string) => ({ ...text(name, en, ar), alignment: 'ltr' } as const);
 const currency = ltr('Currency', 'Currency', 'العملة');
 const tafqeet = { ...text(TAFQEET_FIELD, 'Amount in words', 'المبلغ كتابةً'), multiline: true, alignment: 'rtl' } as const;
+const slipNo = ltr('PaySlipNo', 'Payslip number', 'رقم كشف الراتب');
+const employeeId = ltr('EmployeeID', 'Employee ID', 'الرقم الوظيفي');
+const employee = [text('EmployeeName', 'Employee name', 'اسم الموظف'), ltr(GREGORIAN_DATE_COLUMN, 'Gregorian date', 'التاريخ الميلادي')];
+const basic = ltr('Basic', 'Basic pay', 'الراتب الأساسي');
+const housing = ltr('Housing', 'Housing allowance', 'بدل السكن');
+const transport = ltr('Transport', 'Transport allowance', 'بدل النقل');
+const deductions = ltr('Deductions', 'Other deductions', 'خصومات أخرى');
+const net = ltr('Amount', 'Net pay', 'صافي الراتب');
+const hijri = { ...text(HIJRI_DATE_FIELD, 'Tabular Hijri date', 'التاريخ الهجري الحسابي'), alignment: 'rtl' } as const;
 
 export const menaProcurementPayrollStarters = {
   'purchase-order': {
@@ -33,12 +42,12 @@ export const menaProcurementPayrollStarters = {
     subject: MENA_SALARY_PAYSLIP_SUBJECT,
     introduction: ['Net pay uses the supplied earnings and deductions, including GOSI.', 'يُحسب صافي الراتب من المستحقات والخصومات المدخلة، ومنها اشتراك التأمينات.'],
     rows: [
-      [ltr('PaySlipNo', 'Payslip number', 'رقم كشف الراتب'), ltr('EmployeeID', 'Employee ID', 'الرقم الوظيفي')],
-      [text('EmployeeName', 'Employee name', 'اسم الموظف'), ltr(GREGORIAN_DATE_COLUMN, 'Gregorian date', 'التاريخ الميلادي')],
-      [ltr('Basic', 'Basic pay', 'الراتب الأساسي'), ltr('Housing', 'Housing allowance', 'بدل السكن')],
-      [ltr('Transport', 'Transport allowance', 'بدل النقل'), ltr('GOSI', 'GOSI deduction', 'خصم التأمينات')],
-      [ltr('Deductions', 'Other deductions', 'خصومات أخرى'), ltr('Amount', 'Net pay', 'صافي الراتب')],
-      [currency, { ...text(HIJRI_DATE_FIELD, 'Tabular Hijri date', 'التاريخ الهجري الحسابي'), alignment: 'rtl' }],
+      [slipNo, employeeId],
+      employee,
+      [basic, housing],
+      [transport, ltr('GOSI', 'GOSI deduction', 'خصم التأمينات')],
+      [deductions, net],
+      [currency, hijri],
       [tafqeet],
     ],
     sampleHeaders: ['PaySlipNo', 'EmployeeID', 'EmployeeName', GREGORIAN_DATE_COLUMN, ...PAYROLL_COMPONENTS, 'Currency'],
@@ -48,3 +57,18 @@ export const menaProcurementPayrollStarters = {
     ],
   },
 } satisfies Record<'purchase-order' | 'salary-payslip', StarterTemplate>;
+
+export const estimatedSaudiPayslip: StarterTemplate = {
+  ...menaProcurementPayrollStarters['salary-payslip'],
+  introduction: ['Independent legacy GOSI estimate. Actual rates depend on coverage and enrollment date.',
+    'تقدير مستقل وفق نظام التأمينات السابق. تتوقف النسب الفعلية على التغطية وتاريخ الاشتراك.'],
+  rows: [
+    [slipNo, employeeId, currency],
+    employee,
+    [basic, ltr('Housing', 'Housing', 'بدل السكن'), ltr('Transport', 'Transport', 'بدل النقل')],
+    [ltr('GOSI', 'GOSI employee', 'خصم الموظف'), ltr('Deductions', 'Other deductions', 'خصومات أخرى'), net],
+    [ltr('GosiWage', 'GOSI wage', 'أجر الاشتراك'), ltr('GosiEmployer', 'GOSI employer', 'اشتراك المنشأة'),
+      { ...hijri, label: ['Hijri date', 'التاريخ الهجري'] }],
+    [tafqeet],
+  ],
+};

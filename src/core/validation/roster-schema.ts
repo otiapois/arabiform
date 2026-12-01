@@ -1,5 +1,6 @@
 import { isSingleMailbox } from './mailbox';
 import { parseGregorianDate } from '../roster/iso-date';
+import { ibanRemainder } from './iban';
 
 type SimpleRuleKind = 'required' | 'iban-mod97' | 'iso-date' | 'email-format';
 export type RosterSchemaRule = { column: string } & (
@@ -52,11 +53,6 @@ function ibanStructureIssue(iban: string) {
   if (!format[1].test(iban.slice(4))) return 'iban-format';
   const checkDigits = iban.slice(2, 4);
   if (checkDigits < '02' || checkDigits > '98') return 'iban-checksum';
-}
-
-function ibanRemainder(iban: string): bigint {
-  const rearranged = iban.slice(4) + iban.slice(0, 4);
-  return BigInt(rearranged.replace(/[A-Z]/g, (letter) => String(letter.charCodeAt(0) - 55))) % 97n;
 }
 
 function ibanIssue(value: string) {

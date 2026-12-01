@@ -1560,6 +1560,36 @@ def check_commercial_pdf(spec, directory):
     return proof
 
 
+def check_p3_payroll(spec, directory):
+    label = spec["label"]
+    assert check_mena_original_text(directory / spec["before"], spec["notices"]) == 2, label
+    with fitz.open(directory / spec["after"]) as editable, fitz.open(directory / spec["printed"]) as printed:
+        assert len(editable) == len(printed) == 1, label
+        fields = {widget.field_name: widget.field_value for widget in editable[0].widgets()}
+        for key, value in {**spec["totals"], "EmployeeID": spec["employeeId"]}.items():
+            assert fields[key] == value, (label, key, fields[key], value)
+        assert fields.keys().isdisjoint({"NationalID", "IBAN", "NetPay"}), label
+        page = printed[0]
+        assert not list(page.widgets()) and render(editable[0]) == render(page), label
+        content = " ".join(page.get_text().split())
+        assert all(value not in content and value not in fields.values() for value in spec["privateInputs"]), label
+        for amount in set(spec["totals"].values()) | {spec["employeeId"]}:
+            assert page.search_for(amount), (label, amount, "value missing from print")
+        safe_box = fitz.Rect(12, 12, page.rect.width - 12, page.rect.height - 12)
+        glyphs = 0
+        for span in page.get_texttrace():
+            if span["type"] != 0:
+                continue
+            for code, glyph, _, bbox in span["chars"]:
+                if code > 0 and chr(code).isspace():
+                    continue
+                assert glyph > 0 and safe_box.contains(fitz.Rect(bbox)), (label, code, glyph, bbox)
+                glyphs += 1
+        assert glyphs > 0, label
+    return {"label": label, "totals": spec["totals"], "employeeId": spec["employeeId"], "glyphs": glyphs,
+            "missingGlyphs": 0, "editableAndPrintedPixelsIdenticalAt4x": True, "bankAndIdentityFieldsInPdf": 0}
+
+
 def main():
     default_manifest = Path("test-results/pdf-pixels/manifest.json").resolve()
     arguments = argparse.ArgumentParser(description=__doc__)
@@ -1606,6 +1636,7 @@ def main():
                 assert layouts["minimal"]["subjectTopPt"] < layouts["full-hidden"]["subjectTopPt"], (template, "empty fields did not compact")
     nitaqat = manifest.get("nitaqatSummaryProof")
     nitaqat_summary = check_mena_original_text(path.parent / nitaqat["before"], nitaqat["labels"]) if nitaqat else None
+    payroll_proofs = [check_p3_payroll(spec, path.parent) for spec in manifest.get("p3PayrollProofs", [])]
     m20 = check_m20_proof(manifest["m20Proof"], path.parent) if "m20Proof" in manifest else None
     packet = check_packet(manifest["packetProof"], path.parent) if "packetProof" in manifest else None
     m27 = check_batch_diff_summary(manifest["m27Summary"], path.parent) if manifest.get("m27Summary") else None
@@ -1625,6 +1656,7 @@ def main():
         "menaStarterProofs": mena_starter_proofs,
         **({"commercialProofs": commercial_proofs} if commercial_proofs else {}),
         **({"nitaqatSummaryVisibleLabelsAt4x": nitaqat_summary} if nitaqat_summary is not None else {}),
+        **({"p3PayrollProofs": payroll_proofs} if payroll_proofs else {}),
         "m24Proofs": m24_proofs,
         **({"m20Proof": m20} if m20 else {}),
         **({"packetProof": packet} if packet else {}),

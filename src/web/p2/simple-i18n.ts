@@ -1,3 +1,7 @@
+import type { CommercialErrorCode } from '../../core/commercial/decimal';
+
+export { SAUDI_PAYROLL_NOTICES as payrollNotices } from '../../core/saudi-payroll/notices';
+
 export type SimpleLocale = 'en' | 'ar' | 'zh-CN';
 export type DocLanguage = 'ar' | 'en' | 'zh';
 
@@ -9,6 +13,12 @@ export const SIMPLE_LOCALE_NAMES: Readonly<Record<SimpleLocale, string>> = {
 };
 
 export interface SimpleUiStrings {
+  payrollUseEnteredGosi: string;
+  payrollSaudi: string;
+  payrollNonSaudi: string;
+  payrollBatchColumns: string;
+  payrollSheetCell: string;
+  payrollBatchLimit: string;
   pageTitle: string;
   headerTitle: string;
   headerSubtitle: string;
@@ -200,6 +210,12 @@ export interface SimpleUiStrings {
 }
 
 const en: SimpleUiStrings = {
+  payrollUseEnteredGosi: 'Use the entered employee deduction',
+  payrollSaudi: 'Estimate for a Saudi employee',
+  payrollNonSaudi: 'Estimate for a non-Saudi employee',
+  payrollBatchColumns: 'Upload a CSV or .xlsx roster with EmployeeName and Basic. Add Nationality (saudi or non-saudi) for an estimate, or EmployeeID, NationalID, IBAN and NetPay for WPS preflight.',
+  payrollSheetCell: 'Correct the spreadsheet cell. Store employee and identity numbers as text to preserve leading zeros.',
+  payrollBatchLimit: 'Download up to 100 ready payslips per batch. Split the roster and try again.',
   pageTitle: 'Auto-Fill PDF Forms | ArabiForm',
   headerTitle: 'Auto-Fill PDF Forms',
   headerSubtitle: 'Processed locally in your browser',
@@ -421,6 +437,10 @@ const en: SimpleUiStrings = {
     transport: 'Transport allowance',
     allowance: 'Allowance',
     gosi: 'GOSI deduction',
+    payrollNationality: 'GOSI method',
+    payrollNationalId: 'Saudi national ID / Iqama',
+    payrollIban: 'Saudi IBAN (24 characters)',
+    payrollNetPay: 'Expected net pay (WPS)',
     deductions: 'Other deductions',
     taxRatePct: 'Tax / VAT rate (%)',
     currency: 'Currency',
@@ -443,6 +463,12 @@ const en: SimpleUiStrings = {
 };
 
 const ar: SimpleUiStrings = {
+  payrollUseEnteredGosi: 'استخدم قيمة خصم الموظف المدخلة',
+  payrollSaudi: 'تقدير لموظف سعودي',
+  payrollNonSaudi: 'تقدير لموظف غير سعودي',
+  payrollBatchColumns: 'ارفع جدول CSV أو .xlsx يتضمّن EmployeeName وBasic. أضف Nationality بقيمة saudi أو non-saudi للتقدير، أو EmployeeID وNationalID وIBAN وNetPay لفحص حماية الأجور.',
+  payrollSheetCell: 'صحّح الخلية في الجدول. احفظ الرقم الوظيفي ورقم الهوية كنص للإبقاء على الأصفار في البداية.',
+  payrollBatchLimit: 'يمكن تنزيل 100 كشف راتب جاهز كحد أقصى لكل دفعة. قسّم الجدول ثم أعد المحاولة.',
   pageTitle: 'تعبئة وإنشاء نماذج PDF | ArabiForm',
   headerTitle: 'تعبئة وإنشاء نماذج PDF',
   headerSubtitle: 'تتم المعالجة محليًا داخل متصفحك',
@@ -664,6 +690,10 @@ const ar: SimpleUiStrings = {
     transport: 'بدل النقل',
     allowance: 'البدلات',
     gosi: 'خصم التأمينات (GOSI)',
+    payrollNationality: 'طريقة حساب اشتراك التأمينات',
+    payrollNationalId: 'رقم الهوية الوطنية أو الإقامة',
+    payrollIban: 'الآيبان السعودي (٢٤ خانة)',
+    payrollNetPay: 'صافي الراتب المتوقع لحماية الأجور',
     deductions: 'خصومات أخرى',
     taxRatePct: 'نسبة الضريبة (VAT %)',
     currency: 'العملة',
@@ -686,6 +716,12 @@ const ar: SimpleUiStrings = {
 };
 
 const zh: SimpleUiStrings = {
+  payrollUseEnteredGosi: '使用已填写的员工扣款',
+  payrollSaudi: '估算沙特籍员工扣款',
+  payrollNonSaudi: '估算非沙特籍员工扣款',
+  payrollBatchColumns: '上传含有 EmployeeName 和 Basic 的 CSV 或 .xlsx 名单。GOSI 估算填写 Nationality（saudi 或 non-saudi），WPS 预检填写 EmployeeID、NationalID、IBAN 和 NetPay。',
+  payrollSheetCell: '请修正表格单元格。员工编号和身份证件号码使用文本格式，以保留前导零。',
+  payrollBatchLimit: '每批最多下载 100 份已通过预检的工资单。请拆分名单后重试。',
   pageTitle: '单据 PDF 自动填表 | ArabiForm',
   headerTitle: '单据 PDF 自动填表',
   headerSubtitle: '全程在浏览器本机处理',
@@ -907,6 +943,10 @@ const zh: SimpleUiStrings = {
     transport: '交通津贴',
     allowance: '其他津贴',
     gosi: '社保 / GOSI 扣款',
+    payrollNationality: 'GOSI 扣款方式',
+    payrollNationalId: '沙特国民身份证／居留证号码',
+    payrollIban: '沙特 IBAN（24 字符）',
+    payrollNetPay: '预期实发工资（WPS）',
     deductions: '其他扣款',
     taxRatePct: '税率（%）',
     currency: '币种',
@@ -933,6 +973,57 @@ export const SIMPLE_STRINGS: Readonly<Record<SimpleLocale, SimpleUiStrings>> = {
   ar,
   'zh-CN': zh,
 };
+
+const payrollErrors: Readonly<Record<SimpleLocale, Partial<Record<CommercialErrorCode, string>>>> = {
+  en: {
+    'required-field': 'Enter the employee name and basic pay.',
+    'invalid-amount': 'Use nonnegative decimal amounts at the currency’s precision (SAR: up to two decimal places).',
+    'amount-out-of-range': 'The amount is outside the supported range.',
+    'invalid-currency': 'Choose a supported payslip currency.',
+    'negative-net-pay': 'Deductions exceed gross pay.',
+    'payroll-nationality': 'Choose saudi or non-saudi for a GOSI estimate.',
+    'payroll-currency': 'GOSI estimates and WPS preflight require SAR.',
+    'wps-employee-id': 'Enter the employee ID as text and preserve any leading zeros.',
+    'wps-national-id': 'Enter a 10-digit Saudi national ID or Iqama starting with 1 or 2. Use digits 0–9.',
+    'wps-iban-format': 'Enter a 24-character Saudi IBAN with uppercase Latin letters, digits 0–9 and no spaces.',
+    'wps-iban-checksum': 'Saudi IBAN check digits failed. Compare the IBAN with the original.',
+    'wps-net-pay-mismatch': 'Expected net pay must equal basic pay plus allowances minus all deductions, including GOSI.',
+  },
+  ar: {
+    'required-field': 'أدخل اسم الموظف والراتب الأساسي.',
+    'invalid-amount': 'أدخل مبالغ عشرية غير سالبة بدقة العملة. يُسمح بمنزلتين عشريتين للريال السعودي.',
+    'amount-out-of-range': 'المبلغ خارج النطاق المدعوم.',
+    'invalid-currency': 'اختر عملة مدعومة لكشف الراتب.',
+    'negative-net-pay': 'إجمالي الخصومات أكبر من إجمالي الراتب.',
+    'payroll-nationality': 'اختر سعودي أو غير سعودي لتقدير اشتراك التأمينات.',
+    'payroll-currency': 'يتطلب تقدير التأمينات وفحص حماية الأجور استخدام الريال السعودي.',
+    'wps-employee-id': 'أدخل الرقم الوظيفي كنص واحتفظ بالأصفار في بدايته.',
+    'wps-national-id': 'أدخل رقم الهوية أو الإقامة من 10 خانات يبدأ بـ 1 أو 2. استخدم الأرقام من 0 إلى 9.',
+    'wps-iban-format': 'أدخل آيبانًا سعوديًا من 24 خانة بحروف لاتينية كبيرة وأرقام من 0 إلى 9 دون مسافات.',
+    'wps-iban-checksum': 'لم ينجح التحقق من رقمي الآيبان. قارن الرقم بالمصدر الأصلي.',
+    'wps-net-pay-mismatch': 'يجب أن يساوي الصافي المتوقع الراتب الأساسي مضافًا إليه البدلات ومطروحًا منه جميع الخصومات بما فيها التأمينات.',
+  },
+  'zh-CN': {
+    'required-field': '请输入员工姓名和基本工资。',
+    'invalid-amount': '请输入符合币种精度的非负金额。沙特里亚尔最多保留两位小数。',
+    'amount-out-of-range': '金额超出支持范围。',
+    'invalid-currency': '请选择工资单支持的币种。',
+    'negative-net-pay': '扣款合计超过应发工资。',
+    'payroll-nationality': '请选择沙特籍或非沙特籍以估算 GOSI。',
+    'payroll-currency': 'GOSI 估算和 WPS 预检使用沙特里亚尔。',
+    'wps-employee-id': '请以文本格式输入员工编号并保留前导零。',
+    'wps-national-id': '请输入以 1 或 2 开头的十位沙特国民身份证或居留证号码。请使用 0–9。',
+    'wps-iban-format': '请输入 24 字符的沙特 IBAN，使用大写拉丁字母和 0–9，且不含空格。',
+    'wps-iban-checksum': '沙特 IBAN 校验失败。请与原始号码核对。',
+    'wps-net-pay-mismatch': '预期实发工资应等于基本工资加津贴，减去包含 GOSI 在内的全部扣款。',
+  },
+};
+
+export function payrollErrorMessage(locale: SimpleLocale, error: unknown): string | undefined {
+  if (typeof error !== 'object' || error === null || !('code' in error) || typeof error.code !== 'string') return undefined;
+  const messages = payrollErrors[locale];
+  return Object.hasOwn(messages, error.code) ? messages[error.code as CommercialErrorCode] : undefined;
+}
 
 export function fmt(template: string, values: Record<string, string | number>): string {
   return template.replace(/\{(\w+)\}/g, (match, key: string) => String(values[key] ?? match));

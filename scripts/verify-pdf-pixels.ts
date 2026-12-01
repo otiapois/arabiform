@@ -26,11 +26,13 @@ import { extractBatch } from '../src/core/extractor/extract';
 import { planGroupedOutput, SPLIT_CUSTODY_PATH } from '../src/core/export/grouping';
 import { createCustodyManifest, MERGED_CUSTODY_FILENAME } from '../src/core/audit/custody';
 import { parseCustodyManifest, verifyCustodyPdf, verifyCustodyQr } from '../src/core/custody/verify';
-import { generateStudioTemplate, STUDIO_TEMPLATE_IDS } from '../src/core/studio/templates';
+import { generateStudioTemplate, renderStarterTemplate, STUDIO_TEMPLATE_IDS } from '../src/core/studio/templates';
 import { generateMenaStarterTemplate, MENA_STARTER_IDS } from '../src/core/templates/mena-starters';
 import { generateNitaqatSummaryPdf, generateNitaqatSummaryTemplate } from '../src/core/templates/saudi-nitaqat-summary';
 import { calculateSaudiNitaqat, SAUDI_NITAQAT_DISCLAIMER } from '../src/core/calculators/saudi-nitaqat';
-import { buildCommercialPdf } from '../src/core/commercial/index';
+import { buildCommercialPdf, createP2PdfDownload } from '../src/core/commercial/index';
+import { estimatedSaudiPayslip } from '../src/core/templates/mena-procurement-payroll';
+import { convertTafqeet } from '../src/core/tafqeet/engine';
 import { HIJRI_DATE_FIELD, hijriSourceRow } from '../src/core/calculators/hijri-fields';
 import { TAFQEET_FIELD, tafqeetSourceRow } from '../src/core/tafqeet/fields';
 import { preflightPacket, type PacketTemplate } from '../src/core/packet/assembler';
@@ -48,6 +50,7 @@ import { proveStatementPack } from '../tests/core/m33-statement-proof';
 import { proveCustodyLedger } from '../tests/core/m35-ledger-proof';
 import { commercialSample, commercialStampBytes, p2CommercialTemplates } from '../tests/core/p2-commercial-proof';
 import { certificateProofInput, p25Certificates } from '../tests/core/p25-certificate-proof';
+import { p3PayrollProofRows } from '../tests/core/p3-payroll-proof';
 import { prepareHarfBuzzFont } from '../src/core/pdf/seal-harfbuzz';
 import { embeddedCustomProgram } from '../src/core/pdf/custom-font';
 import { cleanSafeBidiIssues } from '../src/core/prepress/bidi-preflight';
@@ -1731,6 +1734,24 @@ cases.push({ before: nitaqatSummaryBefore, after: nitaqatSummaryFilled.filename,
 const nitaqatSummaryProof = { before: nitaqatSummaryBefore, labels: ['Saudization Planning Summary', 'ملخص التخطيط للتوطين',
   SAUDI_NITAQAT_DISCLAIMER.en, SAUDI_NITAQAT_DISCLAIMER.ar] };
 
+const p3PayrollProofs = [];
+const { pdfBytes: p3PayrollSource } = await renderStarterTemplate('salary-payslip', estimatedSaudiPayslip, settings.fonts);
+const p3PayrollBefore = await snapshotSource(p3PayrollSource);
+for (const { input, totals } of p3PayrollProofRows) {
+  const artifact = await createP2PdfDownload({ kind: 'mena', templateId: 'salary-payslip', input }, settings);
+  const values = { ...input.values, ...totals, [TAFQEET_FIELD]: convertTafqeet(totals.Amount, 'SAR').text,
+    [HIJRI_DATE_FIELD]: '١ رمضان ١٤٤٥ هـ' };
+  await compareRawPdf(p3PayrollSource, artifact.bytes, values, {});
+  const label = `P3 payroll ${input.saudiPayroll.nationality}`;
+  const after = `p3-payroll-${input.saudiPayroll.nationality}.pdf`;
+  const printed = after.replace('.pdf', '-printed.pdf');
+  await writeFile(resolve(root, after), artifact.bytes);
+  await writeFile(resolve(root, printed), await createMergedPdf([{ filename: after, pdfBytes: artifact.bytes }]));
+  cases.push({ before: p3PayrollBefore, after, values, label });
+  p3PayrollProofs.push({ label, before: p3PayrollBefore, after, printed, totals, employeeId: input.values.EmployeeID,
+    notices: [...estimatedSaudiPayslip.introduction], privateInputs: [input.saudiPayroll.nationalId, input.saudiPayroll.iban] });
+}
+
 const cjkFont = await readFile(asset('public/fonts/NotoSansSC-Subset-Regular.ttf'));
 const cjkFontSha256 = createHash('sha256').update(cjkFont).digest('hex');
 const commercialProofs = [];
@@ -1806,5 +1827,5 @@ for (const id of Object.keys(p25Certificates) as Array<keyof typeof p25Certifica
   }
 }
 
-await writeFile(resolve(root, 'manifest.json'), JSON.stringify({ cases, merged: { pdf: mergedName, rows: staged.map(({ filename }) => filename) }, mixedMerged, m4Merged, coveredMerged, choiceZip, watermarkProofs, qrProofs, impositionProofs, studioProofs, m20Proof, packetProof, m24Proofs, m27Summary, m28Proofs, m29Proof, m30Proof, m32Proof, m33Proof, m34Proof, m35Proof, menaStarterProofs, nitaqatSummaryProof, commercialProofs, leadingZeros: { csv: ids, xlsx: ids }, m2Templates: m2TemplateResults, publicTemplates: templateResults }, null, 2));
+await writeFile(resolve(root, 'manifest.json'), JSON.stringify({ cases, merged: { pdf: mergedName, rows: staged.map(({ filename }) => filename) }, mixedMerged, m4Merged, coveredMerged, choiceZip, watermarkProofs, qrProofs, impositionProofs, studioProofs, m20Proof, packetProof, m24Proofs, m27Summary, m28Proofs, m29Proof, m30Proof, m32Proof, m33Proof, m34Proof, m35Proof, menaStarterProofs, nitaqatSummaryProof, p3PayrollProofs, commercialProofs, leadingZeros: { csv: ids, xlsx: ids }, m2Templates: m2TemplateResults, publicTemplates: templateResults }, null, 2));
 console.log(`pdf-lib: ${cases.length} fills verified, 4 protections rejected, CSV/XLSX IDs and ZIP verified (${root}).`);

@@ -3,7 +3,9 @@ import { formatCents } from '../statement/data';
 export type CommercialErrorCode = 'invalid-template' | 'required-field' | 'invalid-text' | 'invalid-amount' |
   'invalid-currency' | 'amount-out-of-range' | 'invalid-quantity' | 'invalid-tax-rate' |
   'negative-net-pay' | 'invalid-certificate' | 'missing-cjk-font' | 'invalid-cjk-font' | 'missing-glyph' |
-  'layout-overflow' | 'invalid-request' | 'fill-flagged' | 'unsupported-field';
+  'layout-overflow' | 'invalid-request' | 'fill-flagged' | 'unsupported-field' |
+  'payroll-nationality' | 'payroll-currency' | 'wps-employee-id' | 'wps-national-id' |
+  'wps-iban-format' | 'wps-iban-checksum' | 'wps-net-pay-mismatch';
 
 export class CommercialError extends Error {
   constructor(readonly code: CommercialErrorCode, readonly field?: string, options?: ErrorOptions) {
