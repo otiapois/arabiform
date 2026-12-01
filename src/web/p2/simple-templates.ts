@@ -1,4 +1,4 @@
-import { isAppreciationCertificate } from '../../core/commercial/certificate-templates';
+import type { AppreciationCertificateId } from '../../core/commercial/certificate-templates';
 import type {
   CommercialPdfInput,
   CommercialTemplateId,
@@ -12,7 +12,9 @@ import type {
 import type { MenaStarterId } from '../../core/templates/mena-starter-ids';
 import type { DocLanguage, SimpleLocale } from './simple-i18n';
 
-export { isAppreciationCertificate, type AppreciationCertificateId } from '../../core/commercial/certificate-templates';
+export function isAppreciationCertificate(id: string): id is AppreciationCertificateId {
+  return id === 'ar-certificate-appreciation' || id === 'en-certificate' || id === 'zh-appreciation';
+}
 
 export type BuiltinTemplateId = P2MenaTemplateId | CommercialTemplateId;
 export type ActiveTemplateId = BuiltinTemplateId | `custom:${string}`;
