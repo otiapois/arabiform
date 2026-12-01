@@ -24,7 +24,7 @@ function roster(length: number) {
 }
 
 async function openRoster(page: Page, length: number) {
-  await page.goto(base);
+  await page.goto(base + 'arabic-pdf-form-filler' + (base === '/' ? '' : '/'));
   await page.getByTestId('pdf-upload').setInputFiles(resolve('fixtures/m2/hr-onboarding.pdf'));
   await page.getByRole('textbox', { name: 'PDF filename pattern' }).fill('{{Employee ID}}.pdf');
   await page.getByTestId('roster-upload').setInputFiles(roster(length));
@@ -178,7 +178,7 @@ test('A7 Chinese switches live with a ready batch, row subset, and filename sett
   await page.getByRole('button', { name: '简体中文' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
-  await expect(page).toHaveURL(url => url.pathname === base);
+  await expect(page).toHaveURL(url => url.pathname === base + 'arabic-pdf-form-filler' + (base === '/' ? '' : '/'));
   await expect(page.getByRole('heading', { name: '源文件' })).toBeVisible();
   await expect(page.getByRole('button', { name: '从 CSV 或 Excel 填表' })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'PDF 文件名格式' })).toHaveValue('qa-{{Employee ID}}.pdf');
@@ -204,7 +204,7 @@ test('A7 Chinese switches live with a ready batch, row subset, and filename sett
   await expect(page.getByRole('textbox', { name: 'PDF filename pattern' })).toHaveValue('qa-{{Employee ID}}.pdf');
   const screenDir = process.env.ARABIFORM_A7_SCREENSHOT_DIR;
   if (base === '/' && screenDir && info.project.name === 'desktop') {
-    await page.goto(base, { waitUntil: 'networkidle' });
+    await page.goto(base + 'arabic-pdf-form-filler', { waitUntil: 'networkidle' });
     await page.getByRole('button', { name: '简体中文' }).click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
     const starterSummary = page.getByText('中东和北非常用模板', { exact: true });

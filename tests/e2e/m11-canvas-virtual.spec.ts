@@ -19,7 +19,7 @@ const presetName = 'arabiform-mapping-preset.json';
 const pattern = 'take-{{ROW_INDEX}}-{{@PADDED_ROW_001}}-[[@PADDED_ROW_001]].pdf';
 
 async function workshop(page: Page) {
-  await page.goto('/');
+  await page.goto('/arabic-pdf-form-filler');
   await page.getByTestId('sample-workshop').click();
   await canvasInk(page);
   await page.getByTestId('roster-upload').setInputFiles(roster);

@@ -50,6 +50,7 @@ const routes = ['/', ...Object.values(languagePairs[0]), ...landingRoutes, '/pre
 const fontLicenses = ['public/fonts/NotoNaskhArabic-OFL.txt', 'public/fonts/NotoSans-OFL.txt', 'public/fonts/NotoSansSC-OFL.txt']
 const scriptPath = /^assets\/[\w.-]+\.m?js$/
 const workbenchRuntimeId = 'src/web/WorkbenchApp.tsx'
+const simpleHomeRuntimeId = 'src/web/SimpleHomeApp.tsx'
 
 function requireCheck(condition, message) {
   if (!condition) throw new Error(message)
@@ -118,9 +119,9 @@ function localAsset(asset, route, pattern) {
   return local
 }
 
-const featureModule = /^(?:pdf|harfbuzz|seal-harfbuzz|shaping|fonts|qr|zh-CN|commercial|WorkbenchRuntime|HrLandingShell|batch-render-worker|mena-hr-starters|saudi-(?:eosb|nitaqat)-engine|hijri-date-engine|tafqeet-engine|ActiveOverlays|ActiveModesHost|UtilityModes|PdfExtractor|ActiveFillPane|FillWorkbenchPane|DeferredFillView|GuidedStart|StarterGallerySlot|LocalCliCommand|WorkbenchStaticCopy)(?:[.-]|$)|\.worker(?:[.-]|$)/i
+const featureModule = /^(?:pdf|harfbuzz|seal-harfbuzz|shaping|fonts|qr|zh-CN|commercial|WorkbenchRuntime|HrLandingShell|batch-render-worker|mena-hr-starters|saudi-(?:eosb|nitaqat)-engine|hijri-date-engine|tafqeet-engine|ActiveOverlays|ActiveModesHost|UtilityModes|PdfExtractor|ActiveFillPane|FillWorkbenchPane|DeferredFillView|GuidedStart|StarterGallerySlot|LocalCliCommand|WorkbenchStaticCopy|CustomTemplateModal|AdvancedRouteDetails)(?:[.-]|$)|\.worker(?:[.-]|$)/i
 const featureSource = /^(?:virtual:arabiform\/fonts(?:-cjk)?$|src\/core\/(?:commercial|pdf|shaping|qr)\/)/
-const workbenchModule = /^(?:App|WorkbenchApp)(?:[.-]|$)/i
+const workbenchModule = /^(?:App|WorkbenchApp|SimpleHomeApp|SimpleHomeShell|SimpleDocPreview|SimpleBatchTab)(?:[.-]|$)/i
 const reactSource = /^node_modules\/(?:react|react-dom|scheduler)\//
 
 function entrySize(html, route, manifest, chunksByFile, sourcesByFile) {
@@ -158,11 +159,18 @@ function entrySize(html, route, manifest, chunksByFile, sourcesByFile) {
     requireCheck(labels.length === 1 && labels[0].get('type') === 'application/json' &&
       labels[0].get('data-workbench-runtime') === base + manifest[workbenchRuntimeId].file,
     route + ' requires the local WorkbenchApp manifest entry')
-    const idlePanels = ['queue', 'exports', 'preview', 'glossary', 'quickstart-extract', 'quickstart-verify', 'progress', 'samples']
-    for (const panel of idlePanels) {
-      const marker = 'data-idle-' + panel
-      const templates = tags(html, 'template').filter(tag => tag.has(marker))
-      requireCheck(templates.length === 1 && templates[0].get('data-idle') === panel, route + ' needs one ' + marker + ' template')
+    if (route === '/') {
+      requireCheck(labels[0].get('data-simple-runtime') === base + manifest[simpleHomeRuntimeId].file,
+        route + ' requires the local SimpleHomeApp manifest entry')
+      requireCheck(!html.includes('arabiform-scope-checklist.txt'),
+        route + ' minimalist home must not expose arabiform-scope-checklist.txt')
+    } else {
+      const idlePanels = ['queue', 'exports', 'preview', 'glossary', 'quickstart-extract', 'quickstart-verify', 'progress', 'samples']
+      for (const panel of idlePanels) {
+        const marker = 'data-idle-' + panel
+        const templates = tags(html, 'template').filter(tag => tag.has(marker))
+        requireCheck(templates.length === 1 && templates[0].get('data-idle') === panel, route + ' needs one ' + marker + ' template')
+      }
     }
     const livePickers = tags(html, 'input').filter(tag => ['pdf-upload', 'roster-upload'].includes(tag.get('id')) && tag.get('type') === 'file')
     requireCheck(new Set(livePickers.map(tag => tag.get('id'))).size === 2 && livePickers.length === 2,
@@ -325,6 +333,10 @@ function verifyRelease() {
   requireCheck(runtime?.isEntry && scriptPath.test(runtime.file) && runtime.file !== manifest['index.html']?.file,
     'Vite manifest needs a separate local WorkbenchApp entry')
   auditScripts([runtime.file], 'Workbench runtime', manifest, chunksByFile, sourcesByFile, true)
+  const simpleRuntime = manifest[simpleHomeRuntimeId]
+  requireCheck(simpleRuntime?.isEntry && scriptPath.test(simpleRuntime.file) && simpleRuntime.file !== manifest['index.html']?.file,
+    'Vite manifest needs a separate local SimpleHomeApp entry')
+  auditScripts([simpleRuntime.file], 'SimpleHome runtime', manifest, chunksByFile, sourcesByFile, true)
   const sizes = []
   for (const [index, route] of routes.entries()) {
     const contents = read(pages[index])

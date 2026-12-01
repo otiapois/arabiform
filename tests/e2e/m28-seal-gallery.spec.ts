@@ -21,7 +21,7 @@ const merged = (page: Page, ar: boolean) => page.getByRole('button', {
 async function open(page: Page, ar: boolean) {
   const requests: string[] = [];
   page.context().on('request', request => requests.push(new URL(request.url()).pathname));
-  await page.goto(ar ? '/ar/pdf-mail-merge' : '/', { waitUntil: 'networkidle' });
+  await page.goto(ar ? '/ar/pdf-mail-merge' : '/arabic-pdf-form-filler', { waitUntil: 'networkidle' });
   await expect(page.locator('html')).toHaveAttribute('dir', ar ? 'rtl' : 'ltr');
   const idle = [...requests];
   expect(idle.filter(path => /\.m?js$/i.test(path))).toEqual([expect.stringMatching(/^\/assets\/index-[\w-]+\.js$/)]);

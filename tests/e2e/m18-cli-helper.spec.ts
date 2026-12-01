@@ -28,8 +28,8 @@ for (const language of ['en', 'ar'] as const) {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: baseURL });
     // Local November 27 starts while the UTC calendar still reads November 26.
     await page.clock.setFixedTime(new Date('2026-11-26T18:30:00Z'));
-    const response = await page.goto(ar ? '/ar/' : '/');
-    expect(new URL(page.url()).pathname).toBe(ar ? '/ar/pdf-mail-merge' : '/');
+    const response = await page.goto(ar ? '/ar/' : '/arabic-pdf-form-filler');
+    expect(new URL(page.url()).pathname).toBe(ar ? '/ar/pdf-mail-merge' : '/arabic-pdf-form-filler');
     if (ar) {
       const redirect = response!.request().redirectedFrom()!;
       expect(new URL(redirect.url()).pathname).toBe('/ar/');

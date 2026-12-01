@@ -30,6 +30,8 @@ function withBundle(site: string | undefined, check: (dist: string, verify: (arg
       'src/web/bidi-preflight-route.ts', 'src/web/pages/BidiPreflightLandingShell.tsx', 'package.json', 'tsconfig.json',
       'src/web/commercial-config.ts', 'src/web/components/CompetitorProofCard.tsx', 'src/web/components/PricingComparisonSlot.tsx',
       'src/web/prerender-content.ts', 'src/web/labels.ts', 'src/web/IdleWorkbenchCopy.tsx', 'src/web/QueuePanel.tsx', 'src/web/ExportPanel.tsx',
+      'src/web/p2/SimpleHomeShell.tsx', 'src/web/p2/SimpleDocPreview.tsx', 'src/web/p2/SimpleBatchTab.tsx',
+      'src/web/p2/simple-i18n.ts', 'src/web/p2/simple-templates.ts', 'src/web/p2/stamp-helpers.ts', 'src/web/stamp/remove-white-bg.ts',
       'src/web/FillWorkbenchPane.tsx', 'src/web/FilePicker.tsx', 'src/web/DeferredFillView.tsx',
       'src/web/App.tsx', 'src/web/startup-actions.ts', 'src/web/components/MoreToolsMenuSlot.tsx',
       'src/web/GuidedStart.tsx', 'src/web/WorkbenchStaticCopy.tsx', 'src/web/workbench-defaults.ts',
@@ -54,6 +56,7 @@ function withBundle(site: string | undefined, check: (dist: string, verify: (arg
     writeFileSync(join(dist, 'index.html'), index.replace('/src/web/startup.ts', base + 'assets/index-test.js'));
     writeFileSync(join(dist, 'assets/index-test.js'), '// synthetic entry');
     writeFileSync(join(dist, 'assets/WorkbenchApp-test.js'), '// synthetic workbench');
+    writeFileSync(join(dist, 'assets/SimpleHomeApp-test.js'), '// synthetic simple home');
     writeFileSync(join(dist, 'assets/tafqeet-test.js'), '// synthetic Tafqeet entry');
     writeFileSync(join(dist, 'assets/tafqeet-engine-test.js'), '// synthetic Tafqeet engine');
     for (const name of ['calculator', 'saudi-eosb-engine', 'hijri-date-engine', 'saudi-nitaqat-engine']) {
@@ -62,6 +65,7 @@ function withBundle(site: string | undefined, check: (dist: string, verify: (arg
     const manifest = {
       'index.html': { file: 'assets/index-test.js', isEntry: true },
       'src/web/WorkbenchApp.tsx': { file: 'assets/WorkbenchApp-test.js', isEntry: true },
+      'src/web/SimpleHomeApp.tsx': { file: 'assets/SimpleHomeApp-test.js', isEntry: true },
       'src/web/tafqeet-entry.ts': { file: 'assets/tafqeet-test.js', isEntry: true },
       'src/core/tafqeet/engine.ts': { file: 'assets/tafqeet-engine-test.js', isEntry: true },
       'src/web/calculator-entry.ts': { file: 'assets/calculator-test.js', isEntry: true },

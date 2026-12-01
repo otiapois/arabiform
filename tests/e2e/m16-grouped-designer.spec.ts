@@ -64,7 +64,7 @@ for (const arabic of [false, true]) {
       const path = new URL(request.url()).pathname;
       if (/\.m?js$/i.test(path)) scripts.push(path);
     });
-    await page.goto(arabic ? '/ar/' : '/', { waitUntil: 'networkidle' });
+    await page.goto(arabic ? '/ar/' : '/arabic-pdf-form-filler', { waitUntil: 'networkidle' });
     await expect(page.locator('html')).toHaveAttribute('dir', arabic ? 'rtl' : 'ltr');
     const idle = [...scripts];
     expect(idle).toEqual([expect.stringMatching(/^\/assets\/index-[\w-]+\.js$/)]);
@@ -167,7 +167,7 @@ for (const arabic of [false, true]) {
 }
 
 test('M16 v9 restores the exact grouping header, rejects its missing case variant and imports all eight flat legacy presets', async ({ page }, info) => {
-  await page.goto('/');
+  await page.goto('/arabic-pdf-form-filler');
   await page.getByTestId('pdf-upload').setInputFiles(golden('template.pdf'));
   await openRoster(page);
   const group = page.getByTestId('group-by-column'), upload = page.getByTestId('preset-upload');
@@ -205,7 +205,7 @@ test('M16 v9 restores the exact grouping header, rejects its missing case varian
 });
 
 test('M16 draws native dropdown and radio widgets, fills all bilingual choices and extracts the exact editable ZIP bytes', async ({ page }, info) => {
-  await page.goto('/');
+  await page.goto('/arabic-pdf-form-filler');
   await page.getByTestId('mode-design').click();
   await page.getByTestId('designer-upload').setInputFiles(golden('flat.pdf'));
   const stage = page.getByTestId('designer-stage'), inspector = page.locator('.designer-inspector');

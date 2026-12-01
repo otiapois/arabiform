@@ -32,7 +32,7 @@ for (const locale of ['en', 'ar'] as const) {
     };
 
     await page.goto(base);
-    await page.locator(`.route-details a[href="${guides[locale]}"]`).click();
+    await page.locator(`a[href="${guides[locale]}"]`).first().click();
     await expect(page).toHaveURL(guides[locale]);
     await assertMetadata(guides);
     await page.waitForLoadState('networkidle');
@@ -109,7 +109,7 @@ for (const locale of ['en', 'ar'] as const) {
 }
 
 test('A2 home organizes More Tools cleanly and opens in-page pricing dialog without losing workbench state', async ({ page }, info) => {
-  await page.goto(base, { waitUntil: 'networkidle' });
+  await page.goto(base + '?mode=advanced', { waitUntil: 'networkidle' });
   await noOverflow(page);
 
   const moreToggle = page.getByTestId('more-tools-toggle');

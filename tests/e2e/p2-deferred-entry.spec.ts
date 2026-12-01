@@ -3,7 +3,10 @@ import { normalizeBasePath } from '../../src/core/ux/base-path.mjs';
 import { expect, golden, test } from './browser';
 
 const base = normalizeBasePath(process.env.VITE_BASE);
-const routes = [base, base + 'ar/pdf-mail-merge' + (base === '/' ? '' : '/')];
+const routes = [
+  base + 'arabic-pdf-form-filler' + (base === '/' ? '' : '/'),
+  base + 'ar/pdf-mail-merge' + (base === '/' ? '' : '/'),
+];
 
 for (const route of routes) {
   test('P2 retains native controls and ordered actions during the first workbench import on ' + route, async ({ page }) => {

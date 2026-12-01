@@ -19,7 +19,7 @@ const filename = (page: Page) => page.locator('input.pattern-input:not([data-tes
 async function load(page: Page, arabic = false) {
   const urls: string[] = [];
   page.on('request', request => urls.push(new URL(request.url()).pathname));
-  await page.goto(arabic ? '/ar/pdf-mail-merge' : '/');
+  await page.goto(arabic ? '/ar/pdf-mail-merge' : '/arabic-pdf-form-filler');
   await expect(page.locator('html')).toHaveAttribute('dir', arabic ? 'rtl' : 'ltr');
   await page.waitForLoadState('networkidle');
   await page.evaluate(() => document.fonts.ready.then(() => true));

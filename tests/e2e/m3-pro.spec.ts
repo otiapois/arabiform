@@ -10,7 +10,7 @@ const fixtureRoster = clinic('clinic-consent-roster.csv');
 const font = (file: string) => resolve('public/fonts', file);
 const filenameCases = ['00001-ليلى حسن.pdf', 'AR-00042-ق-سَلْمَى بِنْت يَاسِين.pdf'];
 
-async function load(page: Page, roster: Parameters<Locator['setInputFiles']>[0], route = '/') {
+async function load(page: Page, roster: Parameters<Locator['setInputFiles']>[0], route = '/arabic-pdf-form-filler') {
   await page.goto(route);
   await page.getByTestId('pdf-upload').setInputFiles(template);
   await page.getByTestId('roster-upload').setInputFiles(roster);
@@ -177,7 +177,7 @@ async function verifyFilename(locator: Locator, filename: string) {
   return measured;
 }
 
-for (const route of ['/', '/ar/pdf-mail-merge']) {
+for (const route of ['/arabic-pdf-form-filler', '/ar/pdf-mail-merge']) {
   test('LTR filename glyph ranges stay ordered in the queue and summary on ' + route, async ({ page }, info) => {
     const rows = [
       { Name: 'ليلى حسن', ID: '00001', Consent: 'نعم' },
@@ -185,7 +185,7 @@ for (const route of ['/', '/ar/pdf-mail-merge']) {
     ];
     await load(page, { name: 'bidi-filenames.csv', mimeType: 'text/csv', buffer: Buffer.from(Papa.unparse(rows)) }, route);
     await counts(page, 2, 0);
-    await expect(page.locator('html')).toHaveAttribute('dir', route === '/' ? 'ltr' : 'rtl');
+    await expect(page.locator('html')).toHaveAttribute('dir', route.startsWith('/ar/') ? 'rtl' : 'ltr');
     await canvasInk(page);
     await page.evaluate(() => document.fonts.ready.then(() => true));
     const proof = [];

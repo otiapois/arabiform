@@ -14,7 +14,7 @@ import { physicalMarginPdf } from './m9-margin-fixture';
 const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 const auditKeys = ['rowNumber', 'filename', 'status', 'diagnostics', 'fontSizes'];
 const copy = {
-  en: { url: '/', custody: 'Download Custody Manifest (.json)', zip: 'Download Clean PDFs (.zip)', merged: 'Download Merged Printable PDF',
+  en: { url: '/arabic-pdf-form-filler', custody: 'Download Custody Manifest (.json)', zip: 'Download Clean PDFs (.zip)', merged: 'Download Merged Printable PDF',
     auditJson: 'Download Preflight Audit (.json)', auditCsv: 'Download Preflight Audit (.csv)' },
   ar: { url: '/ar/pdf-mail-merge', custody: 'نزّل بيان سلسلة الحيازة (.json)', zip: 'نزّل ملفات PDF الجاهزة (ZIP)', merged: 'نزّل ملف PDF مدمجًا للطباعة',
     auditJson: 'نزّل تقرير الفحص (JSON)', auditCsv: 'نزّل تقرير الفحص (CSV)' },

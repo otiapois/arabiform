@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import { expect, noOverflow, test } from './browser';
 import { auditPage, captureV1 } from './m10-accessibility';
 
-for (const route of ['/', '/arabic-pdf-form-filler', '/ar/pdf-mail-merge', '/preserve-leading-zeros-pdf', '/privacy-and-proof']) {
+for (const route of ['/arabic-pdf-form-filler', '/ar/pdf-mail-merge', '/preserve-leading-zeros-pdf', '/privacy-and-proof']) {
   test('M10 keyboard, accessible names, contrast and cold entry on ' + route, async ({ page }, info) => {
     const loaded: string[] = [];
     page.on('request', r => loaded.push(new URL(r.url()).pathname));

@@ -3,6 +3,7 @@ import { normalizeBasePath } from '../../src/core/ux/base-path.mjs';
 import { expect, firstWorkbenchScripts, golden, test } from './browser';
 
 const base = normalizeBasePath(process.env.VITE_BASE);
+const enWorkbenchPath = base + 'arabic-pdf-form-filler' + (base === '/' ? '' : '/');
 const arabicPath = base + 'ar/pdf-mail-merge' + (base === '/' ? '' : '/');
 const stableSelectors = [
   '#pdf-upload', '#roster-upload', '.pattern-input', '[data-testid="preset-upload"]',
@@ -10,7 +11,7 @@ const stableSelectors = [
   '[data-testid="cli-command-helper"]', '[data-testid="cli-command-helper"] > summary',
 ];
 
-for (const route of [base, arabicPath]) {
+for (const route of [enWorkbenchPath, arabicPath]) {
   test('A13 keeps real fill controls and early actions during a delayed pane on ' + route, async ({ page }, info) => {
     const assets: string[] = [];
     const downloads: string[] = [];
@@ -110,7 +111,7 @@ test('A13 modes load independently and retain Extract and Statement controls whe
     const path = new URL(request.url()).pathname;
     if (/\.m?js$/.test(path)) scripts.push(path);
   });
-  await page.goto(base, { waitUntil: 'networkidle' });
+  await page.goto(enWorkbenchPath, { waitUntil: 'networkidle' });
   const idle = scripts.length;
 
   const statement = page.getByTestId('statement-workbench');

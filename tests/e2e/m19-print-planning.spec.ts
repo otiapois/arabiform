@@ -39,8 +39,8 @@ async function certificate() {
 async function enter(page: Page, ar: boolean) {
   const paths: string[] = [];
   page.context().on('request', request => paths.push(new URL(request.url()).pathname));
-  const response = await page.goto(ar ? '/ar/' : '/', { waitUntil: 'networkidle' });
-  expect(new URL(page.url()).pathname).toBe(ar ? '/ar/pdf-mail-merge' : '/');
+  const response = await page.goto(ar ? '/ar/' : '/arabic-pdf-form-filler', { waitUntil: 'networkidle' });
+  expect(new URL(page.url()).pathname).toBe(ar ? '/ar/pdf-mail-merge' : '/arabic-pdf-form-filler');
   if (ar) {
     const redirect = response!.request().redirectedFrom()!;
     expect(new URL(redirect.url()).pathname).toBe('/ar/');

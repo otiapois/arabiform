@@ -87,7 +87,7 @@ async function capture(page: Page, info: TestInfo, filename: string, anchor: Loc
 }
 
 test('M15 recovers a dropped flat PDF, restores its bound layout and reads both real editable ZIP records through Extract', async ({ page }, info) => {
-  await page.goto('/');
+  await page.goto('/arabic-pdf-form-filler');
   await expect(page.getByTestId('mode-fill')).toHaveAttribute('aria-pressed', 'true');
   const original = await readFile(golden('flat.pdf'));
   const dropped = await page.evaluateHandle(encoded => {
@@ -238,7 +238,7 @@ for (const arabic of [false, true]) {
       const path = new URL(request.url()).pathname;
       if (/\.m?js$/.test(path)) scripts.push(path);
     });
-    const response = await page.goto(arabic ? '/ar/' : '/', { waitUntil: 'networkidle' });
+    const response = await page.goto(arabic ? '/ar/' : '/arabic-pdf-form-filler', { waitUntil: 'networkidle' });
     expect(response?.status()).toBe(200);
     if (arabic) {
       const previous = response!.request().redirectedFrom()!;

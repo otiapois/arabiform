@@ -68,7 +68,7 @@ async function firstScreen(page: Page, renderedPdf = false) {
 for (const lang of ['en', 'ar'] as const) {
   const copy = labels[lang];
   const arabic = lang === 'ar';
-  const route = arabic ? arabicPath : base;
+  const route = arabic ? arabicPath : base + 'arabic-pdf-form-filler' + (base === '/' ? '' : '/');
 
   test(`M31 ${lang} guides a real fill, fixes the flagged row and downloads a BOM starter`, async ({ page, traffic }, info) => {
     const paths: string[] = [];

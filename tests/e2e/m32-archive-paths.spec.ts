@@ -50,7 +50,7 @@ async function pathBounds(panel: Locator) {
 for (const lang of ['en', 'ar'] as const) {
   test(`M32 ${lang} loads the path studio on request and matches real archives, custody and audit`, async ({ page, traffic }, info) => {
     const copy = labels[lang];
-    const route = lang === 'ar' ? base + 'ar/pdf-mail-merge' + (base === '/' ? '' : '/') : base;
+    const route = lang === 'ar' ? base + 'ar/pdf-mail-merge' + (base === '/' ? '' : '/') : base + 'arabic-pdf-form-filler' + (base === '/' ? '' : '/');
     const requests: string[] = [];
     page.context().on('request', request => requests.push(new URL(request.url()).pathname));
     await page.goto(route, { waitUntil: 'networkidle' });

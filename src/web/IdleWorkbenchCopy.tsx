@@ -1,13 +1,36 @@
-import type { WorkbenchLanguage } from './labels';
+import type { WorkbenchLanguage, WorkbenchLocale } from './labels';
 
-const terms = ['AcroForm', 'DeviceGray', '4-Up Cut-and-Stack', 'Lookup Table', 'Custody SHA-256'];
+const TERMS_BY_LOCALE: Readonly<Record<WorkbenchLocale, readonly { label: string; ltr?: boolean }[]>> = {
+  en: [
+    { label: 'AcroForm', ltr: true },
+    { label: 'DeviceGray', ltr: true },
+    { label: '4-Up Cut-and-Stack', ltr: true },
+    { label: 'Lookup Table', ltr: true },
+    { label: 'Custody SHA-256', ltr: true },
+  ],
+  ar: [
+    { label: 'AcroForm', ltr: true },
+    { label: 'تدرج رمادي' },
+    { label: 'طباعة 4 صفحات مع ترتيب القص' },
+    { label: 'جدول البحث الإضافي' },
+    { label: 'بصمة التحقق SHA-256' },
+  ],
+  'zh-CN': [
+    { label: 'AcroForm', ltr: true },
+    { label: '灰度打印' },
+    { label: '四合一叠切排版' },
+    { label: '关联查找表' },
+    { label: '交付清单 SHA-256' },
+  ],
+};
 
 export function SourceGlossary({ language }: { language: WorkbenchLanguage }) {
   const { terms: meanings, help } = language.labels.guided;
+  const termList = TERMS_BY_LOCALE[language.locale] ?? TERMS_BY_LOCALE.en;
   return <details className="source-glossary">
     <summary>{help}</summary>
-    <dl>{terms.map((term, index) => <div key={term}>
-      <dt><bdi lang="en" dir="ltr">{term}</bdi></dt><dd>{meanings[index]}</dd>
+    <dl>{termList.map((term, index) => <div key={term.label}>
+      <dt>{term.ltr ? <bdi lang="en" dir="ltr">{term.label}</bdi> : term.label}</dt><dd>{meanings[index]}</dd>
     </div>)}</dl>
   </details>;
 }

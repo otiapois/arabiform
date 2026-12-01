@@ -16,7 +16,7 @@ const expectedHits = [{ field: 'Name', ruleIndex: 1 }, { field: 'Consent', ruleI
 async function openPanel(page: Page, ar: boolean) {
   const paths: string[] = [];
   page.context().on('request', r => paths.push(new URL(r.url()).pathname));
-  await page.goto(ar ? '/ar/pdf-mail-merge' : '/', { waitUntil: 'networkidle' });
+  await page.goto(ar ? '/ar/pdf-mail-merge' : '/arabic-pdf-form-filler', { waitUntil: 'networkidle' });
   await expect(page.locator('html')).toHaveAttribute('dir', ar ? 'rtl' : 'ltr');
   const idle = [...paths];
   expect(idle.filter(p => /\.m?js$/i.test(p))).toEqual([expect.stringMatching(/^\/assets\/index-[\w-]+\.js$/)]);

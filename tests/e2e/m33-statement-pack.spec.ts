@@ -127,7 +127,7 @@ async function verifyFiles(page: Page, locale: keyof typeof copy, directory: str
 async function enter(page: Page, locale: keyof typeof copy) {
   const paths: string[] = [];
   page.context().on('request', request => paths.push(new URL(request.url()).pathname));
-  await page.goto(locale === 'ar' ? arabicPath : base, { waitUntil: 'networkidle' });
+  await page.goto(locale === 'ar' ? arabicPath : base + 'arabic-pdf-form-filler' + (base === '/' ? '' : '/'), { waitUntil: 'networkidle' });
   await expect(page.locator('html')).toHaveAttribute('dir', locale === 'ar' ? 'rtl' : 'ltr');
   const idle = [...paths];
   const heavy = /\.(?:pdf|wasm)$|\/assets\/[^/]*(?:pdf|qr|font|harfbuzz)/i;

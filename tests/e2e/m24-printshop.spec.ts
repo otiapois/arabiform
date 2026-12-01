@@ -72,7 +72,7 @@ for (const lang of ['en', 'ar'] as const) {
     test.slow();
     const paths: string[] = [];
     page.context().on('request', request => paths.push(new URL(request.url()).pathname));
-    await page.goto(ar ? '/ar/pdf-mail-merge' : '/', { waitUntil: 'networkidle' });
+    await page.goto(ar ? '/ar/pdf-mail-merge' : '/arabic-pdf-form-filler', { waitUntil: 'networkidle' });
     await expect(page.locator('html')).toHaveAttribute('dir', ar ? 'rtl' : 'ltr');
     const idle = [...paths];
     expect(idle.filter(path => /\.m?js$/i.test(path))).toEqual([expect.stringMatching(/^\/assets\/index-[\w-]+\.js$/)]);

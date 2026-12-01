@@ -11,7 +11,7 @@ const { module: {
   BidiPreflightLandingShell, bidiPreflightLandings, MenaDocLandingShell, menaLandings, TafqeetLandingShell, HrLandingShell, hrLanding,
   SaudiEosbLandingShell, eosbLanding, HijriDateLandingShell, hijriLanding,
   NitaqatLandingShell, nitaqatLanding, ProcurementPayslipLandingShell, procurementPayrollLanding,
-  App, startupActions, commercialConfig, CompetitorProofCard, ExportPanelContent, PricingComparisonSlot, QueuePanelContent, EmptyPreview, SourceGlossary, GuidedProgress, QuickStart, SampleCards, ScopeChecklist, SiteHeaderCopy, HeroCopy, SiteFooterCopy, FillWorkbenchPane, translator,
+  App, SimpleHomeShell, startupActions, commercialConfig, CompetitorProofCard, ExportPanelContent, PricingComparisonSlot, QueuePanelContent, EmptyPreview, SourceGlossary, GuidedProgress, QuickStart, SampleCards, ScopeChecklist, SiteHeaderCopy, HeroCopy, SiteFooterCopy, FillWorkbenchPane, translator,
 } } =
   await runnerImport('/src/web/prerender-content.ts', { root: project })
 const base = normalizeBasePath(process.env.VITE_BASE)
@@ -26,18 +26,17 @@ const languagePairs = [
 const routes = [
   {
     path: '/',
-    title: 'Fill PDF Forms from CSV & Excel | ArabiForm',
-    description: 'Fill interactive PDF templates from CSV or Excel in your browser. Preview Arabic and Unicode text, review flagged rows, and export ready PDFs.',
-    heading: 'Fill PDF forms from CSV or Excel',
-    summary: 'Fill a PDF for each row in your spreadsheet. Review the results before saving or printing.',
+    simpleHome: true,
+    title: 'Auto-Fill PDF Forms | ArabiForm',
+    description: 'Auto-fill Arabic, English, and Chinese PDF forms or batch-fill from CSV and Excel locally in your browser with zero uploads.',
+    heading: 'Auto-fill PDF forms, ready in one click.',
+    summary: 'Pick a clean business template or upload your own PDF and spreadsheet. Everything stays on this device.',
     guide: 'The PDF mail merge workflow',
-    paragraphs: [
-      'Choose an editable AcroForm PDF and a CSV or .xlsx roster. Map text, checkboxes, dropdowns, and radio buttons, then review flagged entries. Select a listed value for an invalid choice or adjust the minimum font size for text that needs more room.',
-      'The ZIP contains one PDF per passing row. Keep the fields editable or flatten each PDF for print sharing. The merged printable PDF collects the passing rows in one file. You can also download the row diagnostics as CSV or JSON.',
-    ],
+    paragraphs: [],
     faq: [
-      ['Can I try the tool without my own files?', 'Use the Synthetic Arabic Sample to load a fictional roster and a demo PDF. One row is deliberately too long so you can try editing it.'],
-      ['What type of PDF template can I use?', 'Fill PDFs uses an ordinary AcroForm PDF with editable text fields, checkboxes, dropdowns, or radio buttons. For a flat PDF, use Design fields to place text fields and checkboxes manually and create a reusable AcroForm template. XFA, signed, and encrypted PDFs are unsupported.'],
+      ['Can I try the tool without my own files?', 'Yes. Every template comes pre-filled with sample values so you can edit and download a real A4 PDF immediately, or switch to Batch from a sheet and click Try a sample batch.'],
+      ['What type of PDF template can I use?', 'Click + Custom template to upload either a fillable AcroForm PDF or a plain / scanned PDF or image. Editable PDFs outline their fields automatically, and flat files switch to point-and-place box placement. Encrypted or XFA files are not supported.'],
+      ['Do my files or stamp images ever leave my computer?', 'Never. All form filling, Arabic & Chinese font shaping, white-background stamp cleanup, and PDF/ZIP creation happen strictly inside your browser with connect-src none.'],
     ],
     links: [
       ['/arabic-pdf-form-filler', 'Fill an Arabic PDF form'],
@@ -51,7 +50,7 @@ const routes = [
     title: 'Arabic PDF Form Filler from CSV or Excel | ArabiForm',
     description: 'Fill AcroForm text fields with Arabic names, diacritics, and mixed-script IDs. Review the rendered PDF and fix flagged rows before exporting.',
     heading: 'Fill Arabic PDF forms with a roster',
-    summary: 'Fill interactive PDF fields with Arabic and mixed-script text. The workbench measures the drawn letters and diacritics to catch clipping before export.',
+    summary: 'Fill PDF fields with Arabic and mixed-script text. Measure drawn letters and diacritics before export.',
     guide: 'Why ink-bounds preflight matters',
     inkSpecimen: true,
     paragraphs: [
@@ -240,6 +239,12 @@ function inkSpecimen(lang) {
   </figure>`
 }
 
+function simpleHomeContent() {
+  const content = renderToString(createElement(SimpleHomeShell, { initialLocale: 'en', initialTab: 'single', base }))
+  const labels = `<script type="application/json" data-workbench-labels data-workbench-runtime="${entryAsset('src/web/WorkbenchApp.tsx')}" data-simple-runtime="${entryAsset('src/web/SimpleHomeApp.tsx')}">{}</script>`
+  return { content, idleCopy: labels }
+}
+
 function workbenchContent(route, lang) {
   const paragraphs = route.paragraphs.map((copy) => `<p>${escapeHtml(copy)}</p>`).join('\n')
   const faq = route.faq.map(([question, answer]) =>
@@ -332,7 +337,11 @@ async function writeRoute(route) {
     }),
   ].join('\n    ')
 
-  const { content, idleCopy = '' } = route.render ? { content: route.render() } : workbenchContent(route, lang)
+  const { content, idleCopy = '' } = route.render
+    ? { content: route.render() }
+    : route.simpleHome
+      ? simpleHomeContent()
+      : workbenchContent(route, lang)
   const html = (route.render ? staticTemplate : template)
     .replace(defaultLanguage, `<html lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}">`)
     .replace(titleTag, () => `<title>${escapeHtml(route.title)}</title>`)

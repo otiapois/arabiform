@@ -12,7 +12,7 @@ async function counts(page: Page, ready: number, flagged: number) {
 for (const format of ['csv', 'xlsx']) {
   test(`upload PDF + ${format}, resolve overflow and verify actual downloads`, async ({ page, traffic }, info) => {
     const desktop = info.project.name === 'desktop';
-    await page.goto('/');
+    await page.goto('/arabic-pdf-form-filler');
     await page.getByTestId('pdf-upload').setInputFiles(golden('template.pdf'));
     await page.getByTestId('roster-upload').setInputFiles(golden('roster.' + format));
     await counts(page, 4, 1);
@@ -90,7 +90,7 @@ for (const format of ['csv', 'xlsx']) {
 
 test('one-click synthetic sample, English and Arabic RTL', async ({ page, traffic }, info) => {
   const desktop = info.project.name === 'desktop';
-  await page.goto('/');
+  await page.goto('/arabic-pdf-form-filler');
   await noOverflow(page);
   await snap(page, desktop ? 'desktop-home' : 'mobile-home');
   await page.getByRole('button', { name: 'Try Synthetic Arabic Sample' }).click();
@@ -114,7 +114,7 @@ test('one-click synthetic sample, English and Arabic RTL', async ({ page, traffi
 });
 
 test('a rejected replacement clears the old template and disables PDF export', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/arabic-pdf-form-filler');
   await page.getByRole('button', { name: 'Try Synthetic Arabic Sample' }).click();
   await counts(page, 4, 1);
   for (const [file, message] of [

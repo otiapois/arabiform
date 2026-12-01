@@ -125,7 +125,7 @@ for (const locale of ['en', 'ar'] as const) {
   test('M34 ' + locale + ' checks the live workbench, marks a rotated page and applies safe roster fixes', async ({ page, traffic }, info) => {
     const requests: string[] = [];
     page.context().on('request', request => requests.push(new URL(request.url()).pathname));
-    await page.goto(arabic ? arabicPath : base, { waitUntil: 'networkidle' });
+    await page.goto(arabic ? arabicPath : base + 'arabic-pdf-form-filler' + (base === '/' ? '' : '/'), { waitUntil: 'networkidle' });
     await expect(page.locator('html')).toHaveAttribute('dir', arabic ? 'rtl' : 'ltr');
     await expect(page.getByTestId('pdf-upload')).toHaveAccessibleName(text.pdf);
     await expect(page.getByTestId('roster-upload')).toHaveAccessibleName(text.roster);
@@ -303,7 +303,7 @@ for (const locale of ['en', 'ar'] as const) {
 }
 
 test('M34 invalidates an in-flight check when the workbench sources change', async ({ page }, info) => {
-  await page.goto(base);
+  await page.goto(base + 'arabic-pdf-form-filler' + (base === '/' ? '' : '/'));
   await page.getByTestId('pdf-upload').setInputFiles(stressPdf);
   await page.getByTestId('roster-upload').setInputFiles(stressCsv);
   await expect(page.locator('#preview canvas')).toHaveAttribute('data-rendered', 'true');
@@ -348,7 +348,7 @@ test('M34 draws the sample in the modal first and releases the workbench preview
   const dialog = page.getByTestId('prepress-dialog');
   const sample = dialog.getByRole('button', { name: copy.en.sample, exact: true });
   const background = page.locator('#preview canvas');
-  await page.goto(base);
+  await page.goto(base + 'arabic-pdf-form-filler' + (base === '/' ? '' : '/'));
   await control.click();
   await sample.click();
   await expect(dialog.getByRole('img', { name: copy.en.rendered, exact: true })).toHaveAttribute('data-rendered', 'true');

@@ -124,7 +124,7 @@ for (const locale of ['en', 'ar'] as const) {
     const ar = locale === 'ar';
     const requests: string[] = [];
     page.context().on('request', req => requests.push(new URL(req.url()).pathname));
-    await page.goto(ar ? '/ar/pdf-mail-merge' : '/', { waitUntil: 'networkidle' });
+    await page.goto(ar ? '/ar/pdf-mail-merge' : '/arabic-pdf-form-filler', { waitUntil: 'networkidle' });
     await expect(page.locator('html')).toHaveAttribute('dir', ar ? 'rtl' : 'ltr');
     const idle = [...requests];
     expect(idle.filter(path => /\.m?js$/i.test(path))).toEqual([expect.stringMatching(/^\/assets\/index-[\w-]+\.js$/)]);

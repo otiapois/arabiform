@@ -68,10 +68,35 @@ if (import.meta.env.DEV) {
       void import('./pages/BidiPreflightLandingShell').then(({ BidiPreflightLandingShell }) => {
         createRoot(root).render(<BidiPreflightLandingShell locale={locale} href={href} />);
       });
+    } else if (routePath === '/' && new URLSearchParams(location.search).get('mode') !== 'advanced'
+      && location.hash !== bidiPreflightDemoHash && !menaStarterFromHash(location.hash)) {
+      const params = new URLSearchParams(location.search);
+      const rawLang = (params.get('lang') ?? localStorage.getItem('arabiform.locale') ?? '').toLowerCase();
+      const simpleLocale = rawLang === 'ar' || rawLang.startsWith('ar-') ? 'ar'
+        : rawLang === 'zh' || rawLang.startsWith('zh-') ? 'zh-CN' : 'en';
+      const initialTab = params.get('tab') === 'batch' || location.hash === '#tab=batch' ? 'batch' : 'single';
+      document.documentElement.lang = simpleLocale;
+      document.documentElement.dir = simpleLocale === 'ar' ? 'rtl' : 'ltr';
+      void import('./p2/SimpleHomeShell').then(({ SimpleHomeShell }) => {
+        createRoot(root).render(<SimpleHomeShell initialLocale={simpleLocale} initialTab={initialTab} base={base} />);
+      });
     } else {
       const workbench = routePath === workbenchPaths[locale];
-      mountWorkbench(translator(arabic), workbench && location.hash === bidiPreflightDemoHash,
-        workbench ? menaStarterFromHash(location.hash) : undefined);
+      const params = new URLSearchParams(location.search);
+      const rawLang = (params.get('lang') ?? '').toLowerCase();
+      const targetLocale = rawLang === 'zh' || rawLang.startsWith('zh-') ? 'zh-CN'
+        : rawLang === 'ar' || rawLang.startsWith('ar-') ? 'ar' : locale;
+      if (targetLocale !== locale) {
+        void import('./labels').then(async ({ applyWorkbenchLanguage, loadWorkbenchLanguage }) => {
+          const langCopy = await loadWorkbenchLanguage(targetLocale);
+          applyWorkbenchLanguage(langCopy);
+          mountWorkbench(langCopy, workbench && location.hash === bidiPreflightDemoHash,
+            workbench ? menaStarterFromHash(location.hash) : undefined);
+        });
+      } else {
+        mountWorkbench(translator(arabic), workbench && location.hash === bidiPreflightDemoHash,
+          workbench ? menaStarterFromHash(location.hash) : undefined);
+      }
     }
   })();
 }

@@ -92,7 +92,7 @@ async function capture(page: Page, info: TestInfo, arabic: boolean) {
 }
 
 test('M14 fills an editable ZIP, drops its original PDFs with a flat file, and verifies both sheets against the PDF bytes', async ({ page }, info) => {
-  await page.goto('/');
+  await page.goto('/arabic-pdf-form-filler');
   const selector = (name: string) => page.locator('[data-pdf-field="' + name + '"]');
   await expect(page.getByTestId('mode-fill')).toHaveAttribute('aria-pressed', 'true');
   const employee = ['سَلْمَى بِنْتُ يَاسِين', 'مُحَمَّد 00123'];
@@ -164,7 +164,7 @@ for (const arabic of [false, true]) {
       const path = new URL(req.url()).pathname;
       if (path.startsWith('/assets/')) assets.push(path);
     });
-    const response = await page.goto(arabic ? '/ar/' : '/', { waitUntil: 'networkidle' });
+    const response = await page.goto(arabic ? '/ar/' : '/arabic-pdf-form-filler', { waitUntil: 'networkidle' });
     expect(response!.status()).toBe(200);
     if (arabic) {
       const from = response!.request().redirectedFrom()!;

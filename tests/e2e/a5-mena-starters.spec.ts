@@ -161,7 +161,7 @@ test('A5 static document guides reach their samples and the invoice recalculates
 test('A5 the on-demand workbench gallery fills quotation and HR samples and preserves leading zeros', async ({ page, traffic }, info) => {
   const screenDir = process.env.ARABIFORM_A5_SCREENSHOT_DIR;
   if (base === '/' && screenDir && info.project.name === 'desktop') {
-    await page.goto(base, { waitUntil: 'networkidle' });
+    await page.goto(base + 'arabic-pdf-form-filler', { waitUntil: 'networkidle' });
     await page.getByText('MENA starter templates', { exact: true }).click();
     await expect(page.getByTestId('mena-starter-gallery')).toBeVisible();
     await auditPage(page, 'idle');

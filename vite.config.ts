@@ -104,6 +104,7 @@ export default defineConfig({
       input: {
         index: fileURLToPath(new URL('./index.html', import.meta.url)),
         WorkbenchApp: fileURLToPath(new URL('./src/web/WorkbenchApp.tsx', import.meta.url)),
+        SimpleHomeApp: fileURLToPath(new URL('./src/web/SimpleHomeApp.tsx', import.meta.url)),
         tafqeet: fileURLToPath(new URL('./src/web/tafqeet-entry.ts', import.meta.url)),
         'tafqeet-engine': fileURLToPath(new URL('./src/core/tafqeet/engine.ts', import.meta.url)),
         calculator: fileURLToPath(new URL('./src/web/calculator-entry.ts', import.meta.url)),

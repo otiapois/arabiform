@@ -17,7 +17,7 @@ const labels = {
 };
 
 async function load(page: Page, language: 'en' | 'ar') {
-  await page.goto(language === 'ar' ? '/ar/pdf-mail-merge' : '/');
+  await page.goto(language === 'ar' ? '/ar/pdf-mail-merge' : '/arabic-pdf-form-filler');
   await expect(page.locator('html')).toHaveAttribute('dir', language === 'ar' ? 'rtl' : 'ltr');
   await page.getByTestId('pdf-upload').setInputFiles(choicesFixture('pdf'));
   await page.getByTestId('roster-upload').setInputFiles(choicesFixture(language === 'en' ? 'csv' : 'xlsx'));

@@ -18,7 +18,7 @@ const by = (page: Page, name: string) => page.getByTestId('batch-diff-' + name);
 async function open(page: Page, arabic: boolean) {
   const paths: string[] = [];
   page.context().on('request', req => paths.push(new URL(req.url()).pathname));
-  await page.goto(arabic ? '/ar/pdf-mail-merge' : '/', { waitUntil: 'networkidle' });
+  await page.goto(arabic ? '/ar/pdf-mail-merge' : '/arabic-pdf-form-filler', { waitUntil: 'networkidle' });
   await expect(page.locator('html')).toHaveAttribute('dir', arabic ? 'rtl' : 'ltr');
   const idle = [...paths];
   expect(idle.filter(path => /\.m?js$/i.test(path))).toEqual([expect.stringMatching(/^\/assets\/index-[\w-]+\.js$/)]);

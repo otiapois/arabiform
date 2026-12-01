@@ -18,6 +18,7 @@ const ActiveOverlays = lazy(() => import('./ActiveOverlays'));
 const LocalCliCommand = lazy(() => import('./LocalCliCommand'));
 const PdfExtractor = lazy(() => import('./PdfExtractor'));
 const UtilityModes = lazy(() => import('./UtilityModes'));
+const AdvancedRouteDetails = lazy(() => import('./AdvancedRouteDetails'));
 
 function closest<T extends Element>(event: MouseEvent, selector: string) {
   return (event.target as Element | null)?.closest<T>(selector);
@@ -34,6 +35,7 @@ type AppProps = {
   base?: string;
   initialPath: string;
   details?: { __html: string };
+  advancedRouteDetails?: boolean;
   initialPrepressDemo?: boolean;
   initialStarter?: MenaStarterLaunch;
   idlePanels?: IdlePanels;
@@ -42,7 +44,7 @@ type AppProps = {
 
 export function App({
   language: initialLanguage, actions, base = import.meta.env.BASE_URL, initialPath, details,
-  initialPrepressDemo = false, initialStarter, idlePanels, onReady,
+  advancedRouteDetails = false, initialPrepressDemo = false, initialStarter, idlePanels, onReady,
 }: AppProps) {
   const [language, setLanguage] = useState(initialLanguage);
   const { arabic, labels } = language;
@@ -298,8 +300,15 @@ export function App({
           </div>
         </div>
 
-        {details && <div className="route-details" lang={initialLanguage.locale} dir={initialLanguage.arabic ? 'rtl' : 'ltr'}
+        {details && initialCopy && <div className="route-details" lang={initialLanguage.locale} dir={initialLanguage.arabic ? 'rtl' : 'ltr'}
           onClick={handleShellClick} dangerouslySetInnerHTML={details} />}
+        {!details && advancedRouteDetails && language.locale !== 'zh-CN' && (
+          <div className="route-details" lang={language.locale} dir={language.arabic ? 'rtl' : 'ltr'} onClick={handleShellClick}>
+            <Suspense fallback={null}>
+              <AdvancedRouteDetails locale={language.locale} base={base} />
+            </Suspense>
+          </div>
+        )}
         <section className="checklist" aria-labelledby="checklist-heading" onClick={handleShellClick}
           {...copyShell(initialPanels?.checklist, fillView({ view: 'ScopeChecklist', language }))} />
       </main>

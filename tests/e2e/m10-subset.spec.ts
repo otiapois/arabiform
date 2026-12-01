@@ -20,7 +20,7 @@ for (const lang of ['en', 'ar'] as const) {
   test('M10 ' + lang + ' exports two original rows with exact cover, PDF bytes, audit and custody', async ({ page }, info) => {
     const en = lang === 'en';
     const [zipLabel, mergedLabel, jsonLabel, csvLabel, manifestLabel] = copy[lang];
-    await page.goto(en ? '/' : '/ar/pdf-mail-merge');
+    await page.goto(en ? '/arabic-pdf-form-filler' : '/ar/pdf-mail-merge');
     const template = await physicalMarginPdf();
     const names = ['Nora', 'ليلى', 'Mona', 'سلمى', 'W'.repeat(270)];
     const ids = ['00111', '00222', '00333', '00444', '00555'];

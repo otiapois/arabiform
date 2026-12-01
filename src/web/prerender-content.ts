@@ -1,4 +1,5 @@
 export { App } from './App';
+export { SimpleHomeShell } from './p2/SimpleHomeShell';
 export * as startupActions from './startup-actions';
 export { ExportPanelContent } from './ExportPanel';
 export { QueuePanelContent } from './QueuePanel';

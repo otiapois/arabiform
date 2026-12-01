@@ -28,7 +28,7 @@ for (const language of ['en', 'ar'] as const) {
     const text = copy[language];
     const paths: string[] = [];
     page.on('request', request => paths.push(new URL(request.url()).pathname));
-    await page.goto(language === 'en' ? '/' : '/ar/pdf-mail-merge');
+    await page.goto(language === 'en' ? '/preserve-leading-zeros-pdf' : '/ar/pdf-mail-merge');
     await expect(page.locator('html')).toHaveAttribute('dir', language === 'en' ? 'ltr' : 'rtl');
     await expect(page.getByTestId('pdf-upload')).toBeAttached();
     await page.evaluate(async () => { await document.fonts.ready; });

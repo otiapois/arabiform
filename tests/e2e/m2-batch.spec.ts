@@ -41,7 +41,7 @@ async function observePreflight(page: Page, cancel: boolean) {
 }
 
 async function upload200(page: Page, cancel = false) {
-  await page.goto('/');
+  await page.goto('/arabic-pdf-form-filler');
   await page.getByTestId('pdf-upload').setInputFiles(asset('hr-onboarding.pdf'));
   const roster = csvFile(['Employee ID,Name,Filename', ...ids.map((id, i) => [id, nameAt(i), 'specimen-' + id].join(','))]);
   await page.getByRole('textbox', { name: 'PDF filename pattern' }).fill('{{Employee ID}}-{{Name}}.pdf');
@@ -181,7 +181,7 @@ test('cancel active preflight, resume retained data, replace with a fresh roster
 });
 
 test('rotated red badge resolves at the displayed limit and MaxLen stays fail-closed', async ({ page }, info) => {
-  await page.goto('/');
+  await page.goto('/arabic-pdf-form-filler');
   await page.getByTestId('pdf-upload').setInputFiles(asset('landscape-badge.pdf'));
   await page.getByTestId('roster-upload').setInputFiles(asset('badge-roster.csv'));
   await expect(page.getByTestId('flagged-count')).toHaveText('1');
@@ -221,7 +221,7 @@ test('rotated red badge resolves at the displayed limit and MaxLen stays fail-cl
 });
 
 test('portable preset, isolated filenames, safe downloaded members and local reset', async ({ page, context }, info) => {
-  await page.goto('/');
+  await page.goto('/arabic-pdf-form-filler');
   await page.getByTestId('pdf-upload').setInputFiles(asset('hr-onboarding.pdf'));
   const stems = ['../note', '..\\note', '/note', 'CON', 'PRN', 'AUX', 'NUL', 'COM1', 'AR-00042-ق-سَلْمَى'];
   const expected = ['note', 'note-2', 'note-3', '_CON', '_PRN', '_AUX', '_NUL', '_COM1', stems[8]!]

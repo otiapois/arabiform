@@ -12,7 +12,7 @@ const cleaned = ['احمد سالم!', 'ايمان!', 'ليلى'];
 const ids = ['00123', '00007', '00891'];
 
 async function workshop(page: Page) {
-  await page.goto('/');
+  await page.goto('/arabic-pdf-form-filler');
   await page.getByTestId('sample-workshop').click();
   await expect(page.getByTestId('ready-count')).toHaveText('4');
   const csv = ['Name,ID', ...raw.map((name, i) => `"${name}","${ids[i]}"`)].join('\r\n');
@@ -131,7 +131,7 @@ test('M7 centers live Arabic ink and downloaded 4x pixels, roundtrips v4 and imp
 });
 
 test('M7 zooms flag page 2 and restores a portable HR draft only on its original inputs', async ({ page }, info) => {
-  await page.goto('/');
+  await page.goto('/arabic-pdf-form-filler');
   await page.getByTestId('sample-hr').click();
   await expect(page.getByTestId('ready-count')).toHaveText('2');
   await align(page, 'Employee').selectOption('center');

@@ -108,7 +108,7 @@ for (const ar of [false, true]) {
   test('M17 ' + (ar ? 'Arabic' : 'English') + ' local starter templates, printed custody QR and exact downloaded PDF verification', async ({ page }, info) => {
     const requested: string[] = [];
     page.context().on('request', request => requested.push(new URL(request.url()).pathname));
-    await page.goto(ar ? '/ar/pdf-mail-merge' : '/', { waitUntil: 'networkidle' });
+    await page.goto(ar ? '/ar/pdf-mail-merge' : '/preserve-leading-zeros-pdf', { waitUntil: 'networkidle' });
     expect(requested.filter(path => /\.m?js$/i.test(path))).toEqual([expect.stringMatching(/^\/assets\/index-[\w-]+\.js$/)]);
     expect(requested.filter(path => /\.pdf$|\/assets\/[^/]*(?:pdf|qr|font)/i.test(path))).toEqual([]);
     const displayFonts = requested.filter(path => /\.(?:ttf|otf|woff2?)$|\/fonts\//i.test(path));
@@ -245,7 +245,7 @@ for (const ar of [false, true]) {
     await expect(cards).toHaveAttribute('data-status', 'UNMATCHED_UNKNOWN');
     if (ar) {
       // The certificate should have identical ink on English and Arabic pages, even though the settings panel changes sides.
-      await page.goto('/');
+      await page.goto('/arabic-pdf-form-filler');
       await page.getByTestId('mode-create').click();
       await page.getByTestId('studio-organization').fill(organization);
       await page.getByTestId('studio-subtitle').fill(subtitle);

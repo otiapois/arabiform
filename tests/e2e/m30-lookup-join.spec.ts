@@ -60,7 +60,7 @@ async function capture(page: Page, info: TestInfo, arabic: boolean) {
 
 for (const lang of ['en', 'ar'] as const) {
   const arabic = lang === 'ar';
-  const route = arabic ? '/ar/pdf-mail-merge' : '/';
+  const route = arabic ? '/ar/pdf-mail-merge' : '/arabic-pdf-form-filler';
   const label = arabic ? 'إرفاق جدول البحث (CSV/XLSX)' : 'Attach lookup table (CSV/XLSX)';
   const demo = arabic ? 'نموذج اصطناعي ثنائي اللغة للموظفين والأقسام' : 'Synthetic Bilingual HR Employees + Departments Lookup Demo';
 
@@ -71,7 +71,7 @@ for (const lang of ['en', 'ar'] as const) {
       if (/\.m?js$/i.test(path)) scripts.push(path);
     });
     await page.goto(route, { waitUntil: 'networkidle' });
-    await expect(page).toHaveTitle(arabic ? 'دمج بيانات CSV وExcel في نماذج PDF | ArabiForm' : 'Fill PDF Forms from CSV & Excel | ArabiForm');
+    await expect(page).toHaveTitle(arabic ? 'دمج بيانات CSV وExcel في نماذج PDF | ArabiForm' : 'Arabic PDF Form Filler from CSV or Excel | ArabiForm');
     await expect(page.locator('html')).toHaveAttribute('dir', arabic ? 'rtl' : 'ltr');
     expect(scripts).toEqual([expect.stringMatching(/^\/assets\/index-[\w-]+\.js$/)]);
     expect(traffic.workers).toEqual([]);

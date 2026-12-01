@@ -75,7 +75,7 @@ async function verifyDownloads(page: Page, dir: string, expected: Expected) {
 async function enterPacket(page: Page, arabic: boolean) {
   const requests: { path: string; type: string }[] = [];
   page.context().on('request', req => requests.push({ path: new URL(req.url()).pathname, type: req.resourceType() }));
-  await page.goto(arabic ? '/ar/pdf-mail-merge' : '/', { waitUntil: 'networkidle' });
+  await page.goto(arabic ? '/ar/pdf-mail-merge' : '/arabic-pdf-form-filler', { waitUntil: 'networkidle' });
   await expect(page.locator('html')).toHaveAttribute('dir', arabic ? 'rtl' : 'ltr');
   await expect(page.getByTestId('mode-fill')).toHaveAttribute('aria-pressed', 'true');
   const packet = page.getByTestId('mode-packet');

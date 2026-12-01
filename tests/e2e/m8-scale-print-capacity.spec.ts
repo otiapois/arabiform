@@ -26,7 +26,7 @@ test('M8 template-only inspector measures every widget and exports an escaped, s
   const requests: string[] = [];
   page.context().on('request', request => requests.push(new URL(request.url()).pathname));
   const idle = [];
-  for (const route of ['/ar/pdf-mail-merge', '/']) {
+  for (const route of ['/ar/pdf-mail-merge', '/arabic-pdf-form-filler']) {
     const start = requests.length;
     await page.goto(route);
     await expect(page.getByTestId('pdf-upload')).toBeAttached();
@@ -89,7 +89,7 @@ const member = '00123.pdf';
 test('M8 Arabic print stamp survives v5 restore and changes only printable outputs at 4x', async ({ page }, info) => {
   const directory = info.outputPath('prints');
   const values = { Name: 'مُحَمَّد سالم', ID: '00123' };
-  await page.goto('/');
+  await page.goto('/arabic-pdf-form-filler');
   await page.getByTestId('pdf-upload').setInputFiles(golden('template.pdf'));
   await page.getByTestId('roster-upload').setInputFiles({ name: 'Synthetic stamp.csv', mimeType: 'text/csv',
     buffer: Buffer.from('Name,ID\r\n' + values.Name + ',' + values.ID) });
@@ -193,7 +193,7 @@ test('M8 real 500-row worker cancels, restarts, accepts keyboard search during p
   const bad = new Set([203, 499]);
   const name = (row: number) => bad.has(row) ? 'سَلْمَى '.repeat(100) : 'سَلْمَى QA ' + id(row);
   const rows = Array.from({ length: 500 }, (_, i) => [id(i + 1), name(i + 1), 'synthetic-' + id(i + 1)]);
-  await page.goto('/');
+  await page.goto('/arabic-pdf-form-filler');
   await page.getByTestId('pdf-upload').setInputFiles(resolve('fixtures/m2/hr-onboarding.pdf'));
   await page.getByRole('textbox', { name: 'PDF filename pattern' }).fill('{{Employee ID}}.pdf');
   const started = performance.now();

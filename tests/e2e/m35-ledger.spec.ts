@@ -79,7 +79,7 @@ for (const locale of ['en', 'ar'] as const) {
   test(`M35 ${locale} opens the lazy ledger by keyboard, checks the demo, and downloads matching master artifacts`, async ({ page, traffic }, info) => {
     const requests: string[] = [];
     page.context().on('request', request => requests.push(new URL(request.url()).pathname));
-    await page.goto(arabic ? arabicPath : base, { waitUntil: 'networkidle' });
+    await page.goto(arabic ? arabicPath : base + 'arabic-pdf-form-filler' + (base === '/' ? '' : '/'), { waitUntil: 'networkidle' });
     const cold = requests.slice();
     expect(cold.filter(path => /\.m?js$/.test(path))).toEqual([expect.stringMatching(/\/assets\/index-[\w-]+\.js$/)]);
     expect(heavyAssets(cold)).toEqual([]);
@@ -205,7 +205,7 @@ for (const locale of ['en', 'ar'] as const) {
 }
 
 test('M35 drops same-named originals, blocks duplicate and invalid receipts, and discards an in-flight download', async ({ page }, info) => {
-  await page.goto(base);
+  await page.goto(base + 'arabic-pdf-form-filler' + (base === '/' ? '' : '/'));
   await (await openLedger(page, labels.en)).click();
   const panel = page.getByTestId('ledger-panel');
   const picker = panel.getByTestId('ledger-manifests');
