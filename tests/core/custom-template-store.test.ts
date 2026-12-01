@@ -50,7 +50,8 @@ describe('v1 portable custom templates', () => {
     const portable = serializeCustomTemplate(record);
     expect(parseCustomTemplate(portable)).toEqual(record);
     const restored = await materializeCustomTemplate(parseCustomTemplate(portable));
-    expect(restored).toMatchObject({ docLang: 'zh', direction: 'rtl', defaultStamp: 'hidden', defaults: { EmployeeId: '' } });
+    expect(restored).toMatchObject({ docLang: 'zh', direction: 'rtl', defaultStamp: 'hidden' });
+    expect(restored.defaults).toEqual({});
     expect(restored.pdfBytes).toEqual(bytes);
     expect((await PDFDocument.load(restored.pdfBytes!)).getForm().getTextField('EmployeeId').getText()).toBe('00007');
     expect(JSON.parse(portable)).not.toHaveProperty('defaults');

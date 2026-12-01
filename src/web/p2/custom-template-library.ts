@@ -130,11 +130,13 @@ export async function materializeCustomTemplate(record: CustomTemplateRecord): P
   const source = await inspectCustomTemplate(pdfBytes);
   if (record.kind === 'acroform') {
     if (source.kind !== 'editable' || record.stampMode === 'blank-slot') throw new CustomTemplateError('invalid-template');
-    const availableFields = new Set(source.metadata.fields.map(({ name }) => name));
+    const availableFields = new Map(source.metadata.fields.map(({ name, required }) => [name, required]));
     if (record.fields.some(({ key }) => !availableFields.has(key))) throw new CustomTemplateError('invalid-template');
     return {
-      ...base, pdfBytes, fields: record.fields, defaultStamp: 'hidden',
-      defaults: Object.fromEntries(record.fields.map(({ key }) => [key, ''])),
+      ...base, pdfBytes, fields: record.fields.map((field) => ({ ...field, required: availableFields.get(field.key)! })),
+      defaultStamp: 'hidden',
+      // Only explicit edits are sent back to an existing form, including an edit to empty.
+      defaults: {},
     };
   }
 

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
-import type { P2PdfRequest, StampInput, StampMode } from '../../core/commercial/index';
+import type { StampInput, StampMode } from '../../core/commercial/index';
 import type { LoadedCustomTemplate } from './custom-template-library';
 import {
   fmt,
@@ -14,6 +14,7 @@ import {
 import {
   ALL_MENA_STARTER_CATALOG,
   buildP2RequestForBuiltin,
+  buildP2RequestForCustom,
   BUILTIN_TEMPLATES,
   computeTemplateSummary,
   findBuiltinTemplate,
@@ -523,48 +524,8 @@ export function SimpleHomeShell({
       const commercial = await import('../commercial');
       if (stampTokenRef.current !== stampToken) return;
       const stampInput = buildStampInput();
-      let request: P2PdfRequest;
-      if (activeCustom) {
-        if (activeCustom.kind === 'blank') {
-          request = {
-            kind: 'blank',
-            input: {
-              title: activeCustom.name,
-              docLang: activeCustom.docLang,
-              sections: activeCustom.blankSections ?? {
-                header: true,
-                party: false,
-                items: false,
-                totals: false,
-                stamp: false,
-              },
-              fields: activeCustom.fields,
-              values: activeValues,
-              stamp: stampInput,
-            },
-          };
-        } else {
-          const filteredValues: Record<string, string> = {};
-          for (const f of activeCustom.fields) {
-            const v = (activeValues[f.key] ?? '').trim();
-            if (v) filteredValues[f.key] = v;
-          }
-          const stem = activeCustom.name.replace(/[^\w\u0600-\u06ff\u4e00-\u9fff-]+/g, '-') || 'custom-form';
-          request = {
-            kind: 'custom',
-            input: {
-              bytes: activeCustom.pdfBytes!,
-              values: filteredValues,
-              fields: activeCustom.kind === 'flat' ? activeCustom.draftSpecs : undefined,
-              stamp: stampInput,
-              stampAnchor: activeCustom.stampAnchor,
-              filename: `${stem}.pdf`,
-            },
-          };
-        }
-      } else {
-        request = buildP2RequestForBuiltin(activeBuiltin!, activeValues, stampInput);
-      }
+      const request = activeCustom ? buildP2RequestForCustom(activeCustom, activeValues, stampInput)
+        : buildP2RequestForBuiltin(activeBuiltin!, activeValues, stampInput);
 
       const artifact = await commercial.createP2PdfDownload(request);
       if (stampTokenRef.current !== stampToken) return;
