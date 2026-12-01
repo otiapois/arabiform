@@ -6,7 +6,9 @@
 
 [Open Auto-Fill PDF Forms (GitHub Pages)](https://otiapois.github.io/arabiform/) · [Arabic RTL (`?lang=ar`)](https://otiapois.github.io/arabiform/?lang=ar) · [Simplified Chinese (`?lang=zh`)](https://otiapois.github.io/arabiform/?lang=zh) · [Full Advanced Workbench (`?mode=advanced`)](https://otiapois.github.io/arabiform/?mode=advanced) · [SmartBio Tools Mirror](https://www.smartbiocreator.top/tools/arabiform/)
 
-**New in v4.3.0.** Generate Arabic (`شهادة شكر وتقدير` with automatic tabular Hijri date), English, or Simplified Chinese appreciation & completion certificates as one PDF or an Excel/CSV batch (`0` tofu, blank stamp frame by default, WCAG AAA `9.93:1` primary button contrast, `5,989 B` cold entry JS, `96,015` fixed-seed fuzz cases). Open the script-free (`0 B` JS) Arabic guide at [شهادة شكر وتقدير PDF](https://otiapois.github.io/arabiform/ar/arabic-appreciation-certificate-pdf/). [Certificate fields and batch workflow](docs/subsystems/commercial-pdf.md#appreciation-and-completion-certificates)
+**New in v4.4.0.** Estimate Saudi GOSI under the prior-scheme model, check Saudi payroll rows for single and batch PDFs, and reopen reusable custom templates saved in your browser. [Arabic payroll guide](https://otiapois.github.io/arabiform/ar/saudi-payroll-gosi-payslip-pdf/) · [Feature details](docs/subsystems/commercial-pdf.md#saudi-payroll-checks)
+
+**In v4.3.0.** Generate Arabic (`شهادة شكر وتقدير` with automatic tabular Hijri date), English, or Simplified Chinese appreciation & completion certificates as one PDF or an Excel/CSV batch (`0` tofu, blank stamp frame by default, WCAG AAA `9.93:1` primary button contrast, `5,989 B` cold entry JS, `96,015` fixed-seed fuzz cases). Open the script-free (`0 B` JS) Arabic guide at [شهادة شكر وتقدير PDF](https://otiapois.github.io/arabiform/ar/arabic-appreciation-certificate-pdf/). [Certificate fields and batch workflow](docs/subsystems/commercial-pdf.md#appreciation-and-completion-certificates)
 
 ### What do you need to do right now? (5-Second Router)
 
@@ -445,7 +447,9 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 
 [افتح تعبئة وإنشاء نماذج PDF (العربية)](https://otiapois.github.io/arabiform/?lang=ar) · [واجهة الأدوات الكاملة (`?mode=advanced`)](https://otiapois.github.io/arabiform/?mode=advanced&lang=ar) · [مرآة SmartBio](https://www.smartbiocreator.top/tools/arabiform/?lang=ar)
 
-**الجديد في v4.3.0.** أنشئ [شهادة شكر وتقدير PDF](https://otiapois.github.io/arabiform/ar/arabic-appreciation-certificate-pdf/) (صفحة دليل ثابتة سابعة بـ `0 B` JavaScript) أو شهادة إتمام دورة بالعربية مع التاريخ الهجري الحسابي، أو بالإنجليزية، أو بالصينية المبسّطة — كملف واحد أو دفعة من Excel/CSV مع تباين أزرار WCAG AAA (`9.93:1`) و`96,015` عينة fuzz دون أختام وهمية.
+**الجديد في v4.4.0.** تقدير اشتراك التأمينات وفق نموذج للنظام السابق، وفحص بيانات الرواتب محليًا قبل إنشاء كشف PDF أو دفعة من جدول. احفظ قوالبك المخصصة وأعد فتحها في المتصفح نفسه. [دليل كشف الراتب](https://otiapois.github.io/arabiform/ar/saudi-payroll-gosi-payslip-pdf/)
+
+**في v4.3.0.** أنشئ [شهادة شكر وتقدير PDF](https://otiapois.github.io/arabiform/ar/arabic-appreciation-certificate-pdf/) (صفحة دليل ثابتة سابعة بـ `0 B` JavaScript) أو شهادة إتمام دورة بالعربية مع التاريخ الهجري الحسابي، أو بالإنجليزية، أو بالصينية المبسّطة — كملف واحد أو دفعة من Excel/CSV مع تباين أزرار WCAG AAA (`9.93:1`) و`96,015` عينة fuzz دون أختام وهمية.
 
 ### ماذا تحتاج إنجازه الآن؟ (دليل الوصول خلال 5 ثوانٍ)
 

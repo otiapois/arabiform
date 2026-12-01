@@ -4,6 +4,8 @@
 
 **单据 PDF 自动填表——在浏览器本地快速生成中文/英文/阿语商用 A4 单据与荣誉/结业证书、用 Excel/CSV 批量填充双语表单，并运行沙特 HR 与阿语金额大写计算器，100% 本地运行（`connect-src 'none'`，首屏冷入口仅 `5,989 B`，零上传，MIT 开源）。**
 
+**v4.4.0 更新。** 阿语工资单支持按旧制口径估算沙特社保，并在单份或批量导出前检查沙特 IBAN、证件格式和实发金额。自定义模板可保存在本机浏览器，刷新后从「自定义模板」重新打开。[阿语工资单指南](https://otiapois.github.io/arabiform/ar/saudi-payroll-gosi-payslip-pdf/) · [功能说明](docs/subsystems/commercial-pdf.md#saudi-payroll-checks)
+
 **v4.3.0 更新。** 新增中文、英文、阿语三语表彰/结业证书模板（支持单份 PDF 或 Excel/CSV 批量导出，阿语自动派生回历日期、默认留空手盖章位），上线第 7 个零脚本（`0 B` JS）阿语 SEO 落地页 [شهادة شكر وتقدير PDF](https://otiapois.github.io/arabiform/ar/arabic-appreciation-certificate-pdf/)，主按钮升级 WCAG AAA `9.93:1` 对比度并接入永久防回归护栏（`96,015` 固定种子模糊用例）。[证书字段与批量流程](docs/subsystems/commercial-pdf.md#appreciation-and-completion-certificates)
 
 [打开中文单据工作台 (`?lang=zh`)](https://otiapois.github.io/arabiform/?lang=zh) · [英文版 (`?lang=en`)](https://otiapois.github.io/arabiform/?lang=en) · [阿语 RTL (`?lang=ar`)](https://otiapois.github.io/arabiform/?lang=ar) · [高级多工具工作台 (`?mode=advanced`)](https://otiapois.github.io/arabiform/?mode=advanced&lang=zh) · [SmartBio 国内镜像](https://www.smartbiocreator.top/tools/arabiform/?lang=zh)
