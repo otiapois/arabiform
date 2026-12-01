@@ -31,7 +31,7 @@ const certificateColumnAliases: Record<string, readonly string[]> = {
   clientOrEmployee: ['Recipient', 'Name', '获证人'],
   companyName: ['Issuer', 'Organization'],
   description: ['Reason', 'Course'],
-  date: ['Issue date', 'تاريخ الإصدار', '颁发日期'],
+  date: ['Issue date', 'تاريخ الإصدار', '颁发日期', '开单日期'],
   hours: ['Hours'],
   docNo: ['Serial', 'Serial number'],
   signerRight: ['Signatory title'],

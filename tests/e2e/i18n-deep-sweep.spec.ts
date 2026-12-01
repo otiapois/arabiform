@@ -84,6 +84,12 @@ for (const target of [
     const tab1Leaks = await findEnglishLeaks(page, skip);
     expect(tab1Leaks, `Tab 1 / Layer 2 / Stamp / Advanced / FAQ English leaks in ${target.lang}`).toEqual([]);
 
+    // 2b. P2.5 Appreciation Certificate template + Layer 2 expanded — zero English leaks
+    const certTestId = target.lang === 'zh-CN' ? 'p2-tpl-zh-appreciation' : 'p2-tpl-ar-certificate-appreciation';
+    await page.getByTestId(certTestId).click();
+    const certLeaks = await findEnglishLeaks(page, []);
+    expect(certLeaks, `P2.5 Appreciation Certificate English leaks in ${target.lang}`).toEqual([]);
+
     // 3. Custom Template Modal — Path A & Path B
     await page.getByTestId('p2-open-custom').click();
     await expect(page.getByTestId('p2-custom-modal')).toBeVisible();

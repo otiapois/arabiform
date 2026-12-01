@@ -188,6 +188,7 @@ export interface SimpleUiStrings {
   footerLinkPrivacy: string;
   footerAdvancedLink: string;
   // Common field labels
+  certificatePresentedTo: string;
   fields: Readonly<Record<string, string>>;
   certTypeEmployment: string;
   certTypeDeparture: string;
@@ -384,10 +385,12 @@ const en: SimpleUiStrings = {
   footerLinkLeadingZeros: 'Preserve leading zeros',
   footerLinkPrivacy: 'Privacy & proof',
   footerAdvancedLink: 'Full advanced workbench',
+  certificatePresentedTo: 'Presented to',
   fields: {
     certificateRecipient: 'Recipient name',
     certificateIssuer: 'Issuer or organization',
     certificateReason: 'Reason or course name',
+    certificateDate: 'Issue date',
     certificateHours: 'Training hours',
     certificateSerial: 'Certificate number',
     certificateSignatory: 'Signatory title',
@@ -625,10 +628,12 @@ const ar: SimpleUiStrings = {
   footerLinkLeadingZeros: 'حفظ الأصفار البادئة في PDF',
   footerLinkPrivacy: 'الخصوصية والتحقق المحلي',
   footerAdvancedLink: 'مساحة العمل المتقدمة الكاملة',
+  certificatePresentedTo: 'تُمنح إلى',
   fields: {
     certificateRecipient: 'اسم المستلم',
     certificateIssuer: 'الجهة المانحة',
     certificateReason: 'سبب التقدير أو اسم الدورة',
+    certificateDate: 'تاريخ الإصدار',
     certificateHours: 'ساعات التدريب',
     certificateSerial: 'رقم الشهادة',
     certificateSignatory: 'صفة الموقّع',
@@ -866,10 +871,12 @@ const zh: SimpleUiStrings = {
   footerLinkLeadingZeros: '保留编号前导零指南',
   footerLinkPrivacy: '隐私与零上传验证',
   footerAdvancedLink: '打开完整高级工作台',
+  certificatePresentedTo: '颁发给',
   fields: {
     certificateRecipient: '获证人姓名',
     certificateIssuer: '颁发单位',
     certificateReason: '表彰事由或课程名称',
+    certificateDate: '颁发日期',
     certificateHours: '培训学时',
     certificateSerial: '证书编号',
     certificateSignatory: '签发人职务',

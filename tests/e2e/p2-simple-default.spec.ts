@@ -318,3 +318,217 @@ test('P2 verifies layout across ZH, AR RTL, pure EN, and 390px mobile AR (and ca
     if (shotDir) await page.screenshot({ path: join(shotDir, 'P2-S4-mobile-ar-custom-modal.png'), fullPage: false, animations: 'disabled' });
   }
 });
+
+test('P2 computed WCAG contrast guard across /, ar, en, zh (desktop + mobile) and P2.5 certificate polish', async ({ page }, info) => {
+  interface ContrastViolation {
+    readonly label: string;
+    readonly ratio: number;
+    readonly required: number;
+    readonly color: string;
+    readonly bg: string;
+  }
+
+  async function auditSurfaceContrast(surface: string): Promise<{ minRatio: number; minPrimaryRatio: number; primaryColor: string }> {
+    const report = await page.evaluate(() => {
+      type Rgba = [number, number, number, number];
+      const parseColor = (raw: string): Rgba => {
+        const match = raw.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)/i);
+        if (!match) return [0, 0, 0, 0];
+        return [Number(match[1]), Number(match[2]), Number(match[3]), match[4] === undefined ? 1 : Number(match[4])];
+      };
+      const blend = (fg: Rgba, bg: [number, number, number]): [number, number, number] => {
+        const a = fg[3];
+        return [
+          fg[0] * a + bg[0] * (1 - a),
+          fg[1] * a + bg[1] * (1 - a),
+          fg[2] * a + bg[2] * (1 - a),
+        ];
+      };
+      const effectiveBg = (el: Element): [number, number, number] => {
+        const layers: Rgba[] = [];
+        let cur: Element | null = el;
+        while (cur) {
+          const style = getComputedStyle(cur);
+          const bg = parseColor(style.backgroundColor);
+          if (bg[3] > 0) layers.push(bg);
+          if (bg[3] >= 0.999) break;
+          cur = cur.parentElement;
+        }
+        let rgb: [number, number, number] = [255, 255, 255];
+        for (let i = layers.length - 1; i >= 0; i--) {
+          rgb = blend(layers[i]!, rgb);
+        }
+        return rgb;
+      };
+      const luminance = ([r, g, b]: [number, number, number]): number => {
+        const lin = (c: number) => {
+          const s = c / 255;
+          return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+        };
+        return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+      };
+      const contrast = (fg: [number, number, number], bg: [number, number, number]): number => {
+        const l1 = luminance(fg);
+        const l2 = luminance(bg);
+        return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+      };
+
+      const selectors = [
+        '.p2-shell button',
+        '.p2-shell a.p2-btn-secondary',
+        '.p2-shell label.p2-btn-secondary',
+        '.p2-shell .p2-req-pill',
+        '.p2-dialog[open] button',
+        '.p2-dialog[open] a.p2-btn-secondary',
+      ].join(', ');
+
+      const violations: ContrastViolation[] = [];
+      let minRatio = 21;
+      let minPrimaryRatio = 21;
+      let primaryColor = '';
+
+      for (const el of Array.from(document.querySelectorAll(selectors))) {
+        const rect = el.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) continue;
+        const style = getComputedStyle(el);
+        if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) continue;
+        const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+        if (!text) continue;
+
+        const bg = effectiveBg(el);
+        const fgRgba = parseColor(style.color);
+        const fg = blend(fgRgba, bg);
+        const ratio = contrast(fg, bg);
+        const isPrimary = el.classList.contains('p2-btn-primary');
+        const required = isPrimary ? 7.0 : 4.5;
+
+        if (ratio < minRatio) minRatio = ratio;
+        if (isPrimary) {
+          if (ratio < minPrimaryRatio) minPrimaryRatio = ratio;
+          primaryColor = style.color;
+        }
+        if (ratio < required || (isPrimary && style.color !== 'rgb(255, 255, 255)')) {
+          violations.push({
+            label: `${el.tagName.toLowerCase()}.${Array.from(el.classList).join('.')} "${text.slice(0, 32)}"`,
+            ratio: Math.round(ratio * 100) / 100,
+            required,
+            color: style.color,
+            bg: `rgb(${bg.map((n) => Math.round(n)).join(', ')})`,
+          });
+        }
+      }
+      return { violations, minRatio, minPrimaryRatio, primaryColor };
+    });
+
+    expect(report.violations, `WCAG contrast violations on ${surface}`).toEqual([]);
+    expect(report.minRatio, `Minimum button/badge contrast on ${surface}`).toBeGreaterThanOrEqual(4.5);
+    return {
+      minRatio: Math.round(report.minRatio * 100) / 100,
+      minPrimaryRatio: Math.round(report.minPrimaryRatio * 100) / 100,
+      primaryColor: report.primaryColor,
+    };
+  }
+
+  for (const route of [base, `${base}?lang=ar`, `${base}?lang=en`, `${base}?lang=zh`]) {
+    await page.goto(route, { waitUntil: 'networkidle' });
+    await noOverflow(page);
+    const res = await auditSurfaceContrast(`${info.project.name} ${route}`);
+    expect(res.minPrimaryRatio).toBeGreaterThanOrEqual(7.0);
+    expect(res.primaryColor).toBe('rgb(255, 255, 255)');
+  }
+
+  // Hover state on solid emerald primary CTA + Tab 2 Batch primary CTA + Custom Modal primary CTA + All 10 MENA dialog
+  await page.goto(`${base}?lang=zh`, { waitUntil: 'networkidle' });
+  const primaryBtn = page.getByTestId('p2-download-pdf');
+  await primaryBtn.scrollIntoViewIfNeeded();
+  await primaryBtn.hover();
+  const hoverRes = await auditSurfaceContrast(`${info.project.name} zh-hover`);
+  expect(hoverRes.minPrimaryRatio).toBeGreaterThanOrEqual(7.0);
+  expect(hoverRes.primaryColor).toBe('rgb(255, 255, 255)');
+
+  // Tab 2 Batch primary CTA contrast
+  await page.getByTestId('p2-tab-batch').click();
+  await page.getByTestId('p2-batch-sample-btn').click();
+  await expect(page.getByTestId('p2-batch-download-btn')).toBeVisible();
+  const batchRes = await auditSurfaceContrast(`${info.project.name} zh-batch`);
+  expect(batchRes.minPrimaryRatio).toBeGreaterThanOrEqual(7.0);
+  expect(batchRes.primaryColor).toBe('rgb(255, 255, 255)');
+
+  // Custom template modal Path B primary CTA contrast
+  await page.getByTestId('p2-tab-single').click();
+  await page.getByTestId('p2-open-custom').click();
+  await expect(page.getByTestId('p2-custom-modal')).toBeVisible();
+  await page.getByTestId('p2-custom-path-b').click();
+  await expect(page.getByTestId('p2-custom-blank-gen')).toBeVisible();
+  const modalRes = await auditSurfaceContrast(`${info.project.name} zh-custom-modal`);
+  expect(modalRes.minPrimaryRatio).toBeGreaterThanOrEqual(7.0);
+  expect(modalRes.primaryColor).toBe('rgb(255, 255, 255)');
+  await page.getByTestId('p2-custom-close').click();
+
+  // Arabic All 10 MENA dialog contrast
+  await page.goto(`${base}?lang=ar`, { waitUntil: 'networkidle' });
+  await page.getByTestId('p2-all-mena-btn').click();
+  await expect(page.getByTestId('p2-all-mena-dialog')).toBeVisible();
+  await auditSurfaceContrast(`${info.project.name} ar-mena-dialog`);
+  await page.keyboard.press('Escape');
+
+  // Optional P2.5 visual polish screenshot capture (4 real Edge screenshots for read_file sign-off)
+  const polishDir = base === '/' ? process.env.ARABIFORM_P25_POLISH_DIR : undefined;
+  if (!polishDir) return;
+  await mkdir(polishDir, { recursive: true });
+
+  async function settleVisual() {
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      (document.activeElement as HTMLElement | null)?.blur();
+    });
+  }
+
+  if (info.project.name === 'desktop') {
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // P25-S1: ZH default showing crisp white-on-emerald primary "下载 PDF" button, * 必填 pills & sticky A4 preview
+    await page.goto(`${base}?lang=zh`, { waitUntil: 'networkidle' });
+    await noOverflow(page);
+    await page.getByTestId('p2-download-pdf').scrollIntoViewIfNeeded();
+    await settleVisual();
+    await page.screenshot({ path: join(polishDir, 'P25-S1-zh-contrast.png'), fullPage: false, animations: 'disabled' });
+
+    // P25-S2: AR RTL Appreciation Certificate deep link (?template=ar-certificate-appreciation&lang=ar)
+    await page.goto(`${base}?template=ar-certificate-appreciation&lang=ar`, { waitUntil: 'networkidle' });
+    await expect(page.getByTestId('p2-tpl-ar-certificate-appreciation')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('p2-a4-preview')).toContainText('هـ');
+    await noOverflow(page);
+    await auditSurfaceContrast('desktop ar-cert');
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await settleVisual();
+    await page.screenshot({ path: join(polishDir, 'P25-S2-ar-cert.png'), fullPage: false, animations: 'disabled' });
+
+    // P25-S3: ZH Appreciation Certificate deep link (?template=zh-appreciation&lang=zh)
+    await page.goto(`${base}?template=zh-appreciation&lang=zh`, { waitUntil: 'networkidle' });
+    await expect(page.getByTestId('p2-tpl-zh-appreciation')).toHaveAttribute('aria-pressed', 'true');
+    await noOverflow(page);
+    await auditSurfaceContrast('desktop zh-cert');
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await settleVisual();
+    await page.screenshot({ path: join(polishDir, 'P25-S3-zh-cert.png'), fullPage: false, animations: 'disabled' });
+  } else if (info.project.name === 'mobile') {
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    // P25-S4: Mobile 390x844 AR RTL Appreciation Certificate showing crisp emerald "تنزيل PDF" button + formal A4 certificate preview
+    await page.goto(`${base}?template=ar-certificate-appreciation&lang=ar`, { waitUntil: 'networkidle' });
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(page.getByTestId('p2-a4-preview')).toContainText('هـ');
+    await noOverflow(page);
+    await auditSurfaceContrast('mobile ar-cert');
+    await page.evaluate(() => {
+      const btn = document.querySelector('[data-testid="p2-download-pdf"]');
+      if (btn) {
+        const y = btn.getBoundingClientRect().top + window.scrollY - 76;
+        window.scrollTo({ top: Math.max(0, y), behavior: 'instant' });
+      }
+    });
+    await settleVisual();
+    await page.screenshot({ path: join(polishDir, 'P25-S4-mobile-ar.png'), fullPage: false, animations: 'disabled' });
+  }
+});

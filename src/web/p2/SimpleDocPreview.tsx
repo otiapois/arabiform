@@ -108,36 +108,57 @@ export function SimpleDocPreview({
   const isZh = docLang === 'zh';
   if (isAppreciationCertificate(template.id)) {
     const documentLocale = isZh ? 'zh-CN' : docLang;
-    const fields = SIMPLE_STRINGS[documentLocale].fields;
+    const docStrings = SIMPLE_STRINGS[documentLocale];
+    const fields = docStrings.fields;
     const date = values.date?.trim();
-    const details = [
-      { label: fields.date, value: date },
-      { label: fields.certificateHours, value: values.hours?.trim() },
-      { label: fields.certificateSerial, value: values.docNo?.trim() },
-    ].filter(detail => detail.value);
+    const hours = values.hours?.trim();
+    const serial = values.docNo?.trim();
+    const hasMeta = Boolean(date || hours || serial);
     const issuer = values.companyName?.trim();
     const recipient = values.clientOrEmployee?.trim();
     const reason = values.description?.trim();
     return (
       <div
-        className={`p2-doc p2-doc-${docLang}`}
+        className={`p2-doc p2-doc-${docLang} p2-doc-cert`}
         dir={isAr ? 'rtl' : 'ltr'}
         lang={documentLocale}
         data-testid="p2-a4-preview"
       >
-        {issuer ? <div className="p2-dh"><div className="p2-dh-org"><b>{issuer}</b></div></div> : null}
-        <div className="p2-dtitle"><b>{template.title[documentLocale]}</b></div>
-        {recipient ? <p className="p2-dprose"><bdi>{recipient}</bdi></p> : null}
-        {reason ? <p className="p2-dprose">{reason}</p> : null}
-        {details.length ? (
-          <div className="p2-dinfo">
-            {details.map(({ label, value }) => (
-              <div className="p2-dinfo-cell" key={label}>
-                <span className="p2-il">{label}</span>
-                <span className="p2-iv"><bdi dir="ltr">{value}</bdi></span>
+        <div className="p2-cert-head">
+          {issuer ? <div className="p2-cert-issuer">{issuer}</div> : null}
+          <div className="p2-cert-title"><b>{template.title[documentLocale]}</b></div>
+          <div className="p2-cert-rule" aria-hidden="true" />
+        </div>
+        <div className="p2-cert-body">
+          {recipient ? (
+            <div className="p2-cert-recipient-block">
+              <span className="p2-cert-kicker">{docStrings.certificatePresentedTo}</span>
+              <div className="p2-cert-recipient"><bdi>{recipient}</bdi></div>
+            </div>
+          ) : null}
+          {reason ? <p className="p2-cert-reason">{reason}</p> : null}
+        </div>
+        {hasMeta ? (
+          <div className="p2-cert-meta">
+            {date ? (
+              <div className="p2-cert-meta-item">
+                <span className="p2-il">{fields.certificateDate}</span>
+                <span className="p2-iv"><bdi dir="ltr">{date}</bdi></span>
+                {isAr ? <Suspense fallback={null}><CertificateHijriDate date={date} /></Suspense> : null}
               </div>
-            ))}
-            {isAr && date ? <Suspense fallback={null}><CertificateHijriDate date={date} /></Suspense> : null}
+            ) : null}
+            {hours ? (
+              <div className="p2-cert-meta-item">
+                <span className="p2-il">{fields.certificateHours}</span>
+                <span className="p2-iv"><bdi dir="ltr">{hours}</bdi></span>
+              </div>
+            ) : null}
+            {serial ? (
+              <div className="p2-cert-meta-item">
+                <span className="p2-il">{fields.certificateSerial}</span>
+                <span className="p2-iv"><bdi dir="ltr">{serial}</bdi></span>
+              </div>
+            ) : null}
           </div>
         ) : null}
         <StampFooter docLang={docLang} signerRight={values.signerRight} stamp={stamp} strings={strings} />

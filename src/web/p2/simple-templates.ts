@@ -83,7 +83,7 @@ const appreciationFields = [
   { key: 'clientOrEmployee', labelKey: 'certificateRecipient', layer: 1, required: true },
   { key: 'companyName', labelKey: 'certificateIssuer', layer: 1, required: true },
   { key: 'description', labelKey: 'certificateReason', layer: 1, required: true },
-  { key: 'date', labelKey: 'date', layer: 1, required: true, kind: 'date', dir: 'ltr' },
+  { key: 'date', labelKey: 'certificateDate', layer: 1, required: true, kind: 'date', dir: 'ltr' },
   { key: 'hours', labelKey: 'certificateHours', layer: 2, kind: 'number', dir: 'ltr' },
   { key: 'docNo', labelKey: 'certificateSerial', layer: 2, dir: 'auto' },
   { key: 'signerRight', labelKey: 'certificateSignatory', layer: 2 },
