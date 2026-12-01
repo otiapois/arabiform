@@ -86,7 +86,7 @@ test('P2.5 Arabic script-free landing opens a built-in certificate for Excel or 
   await expect(page.locator('script, style')).toHaveCount(0);
   expect(scripts).toEqual([]);
   const canonical = await page.locator('link[rel="canonical"]').getAttribute('href');
-  expect(new URL(canonical!).pathname).toBe(landing);
+  expect(new URL(canonical!).pathname).toBe(base === '/' ? landing.slice(0, -1) : landing);
   await expect(page.locator('link[hreflang="ar"]')).toHaveAttribute('href', canonical!);
   await noOverflow(page);
 
