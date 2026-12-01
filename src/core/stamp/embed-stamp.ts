@@ -35,7 +35,7 @@ export function defaultStampModeForTemplate(templateId: string): 'hidden' | 'bla
   return hiddenDefaults.has(templateId) ? 'hidden' : 'blank-slot';
 }
 
-export function stampLabelForTemplate(templateId: `en-${string}` | `zh-${string}` | MenaStarterId): string {
+export function stampLabelForTemplate(templateId: `ar-${string}` | `en-${string}` | `zh-${string}` | MenaStarterId): string {
   return templateId.startsWith('en-') ? 'Authorized Stamp' : templateId.startsWith('zh-') ? '公司盖章处' : 'ختم الشركة';
 }
 

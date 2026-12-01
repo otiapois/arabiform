@@ -36,10 +36,7 @@ export const P2_TEMPLATES = [
   ...COMMERCIAL_TEMPLATE_IDS.map((id) => COMMERCIAL_TEMPLATES[id]),
 ] as const;
 
-export interface P2ControllerOptions extends CommercialFontOptions {
-  fonts?: FontBytes;
-  loadFonts?: () => Promise<FontBytes>;
-}
+export type P2ControllerOptions = CommercialFontOptions;
 
 export interface PdfStampAnchor extends Pick<StampAnchor, 'x' | 'y'> { pageIndex: number }
 

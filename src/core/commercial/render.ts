@@ -1,13 +1,22 @@
 import fontkit from '@pdf-lib/fontkit';
-import { PDFDocument, StandardFonts, rgb, type PDFPage, type PDFFont } from 'pdf-lib';
+import { PDFDocument, PDFName, StandardFonts, TextRenderingMode, popGraphicsState, pushGraphicsState, rgb,
+  setCharacterSqueeze, setFillingRgbColor, setTextRenderingMode,
+  type PDFPage, type PDFFont, type RGB } from 'pdf-lib';
+import { appendPositionedText } from '../pdf/appearances';
+import { copyBundledFont } from '../pdf/bundled-fonts';
+import { createShaper, fitText, type FontBytes, type Placement } from '../pdf/shaping';
+import { cleanSafeBidiIssues } from '../prepress/bidi-tokens';
 import { embedStamp, stampLabelForTemplate, stampReservedDiameter, type StampBounds, type StampWarning } from '../stamp/embed-stamp';
+import { appreciationLabels } from './certificate-templates';
 import { CommercialError } from './decimal';
 import { planCommercialDocument } from './plan';
-import { commercialLabels, type CommercialLanguage, type CommercialPdfInput, type CommercialTemplateId } from './templates';
+import { commercialLabels, type CommercialPdfInput, type CommercialTemplateId } from './templates';
 
 export interface CommercialFontOptions {
   cjkFont?: Uint8Array;
   loadCjkFont?: () => Promise<Uint8Array>;
+  fonts?: FontBytes;
+  loadFonts?: () => Promise<FontBytes>;
 }
 
 export interface CommercialLayoutElement {
@@ -51,8 +60,10 @@ const wordBoundaries = {
 
 type Face = { font: PDFFont; characters: Set<number> };
 type TextBlock = { key: string; face: Face; lines: { text: string; width: number }[]; size: number; lineHeight: number; height: number };
+type ArabicTextBlock = { key: string; placement: Placement; height: number; inkTop: number };
+type LeftToRightLanguage = keyof typeof commercialLabels;
 
-async function commercialFaces(doc: PDFDocument, language: CommercialLanguage, { cjkFont, loadCjkFont }: CommercialFontOptions) {
+async function commercialFaces(doc: PDFDocument, language: LeftToRightLanguage, { cjkFont, loadCjkFont }: CommercialFontOptions) {
   if (language === 'en') {
     const regular = doc.embedStandardFont(StandardFonts.Helvetica);
     const bold = doc.embedStandardFont(StandardFonts.HelveticaBold);
@@ -72,7 +83,7 @@ async function commercialFaces(doc: PDFDocument, language: CommercialLanguage, {
   }
 }
 
-function textBlock(text: string, key: string, face: Face, size: number, width: number, language: CommercialLanguage): TextBlock {
+function textBlock(text: string, key: string, face: Face, size: number, width: number, language: LeftToRightLanguage): TextBlock {
   // Keep the text advance away from each side of the intended box to allow glyph overhang.
   const inset = size * 0.2;
   const available = width - 2 * inset;
@@ -113,18 +124,73 @@ function textBlock(text: string, key: string, face: Face, size: number, width: n
   return { key, face, lines, size, lineHeight, height: lines.length * lineHeight };
 }
 
+async function arabicCertificateText(doc: PDFDocument, page: PDFPage, options: CommercialFontOptions) {
+  const fonts = options.fonts ?? await options.loadFonts?.();
+  if (!fonts) throw new CommercialError('invalid-request', 'fonts');
+  const { prepareSealHarfBuzz } = await import('../pdf/seal-harfbuzz');
+  const shape = createShaper(fonts, 'auto', undefined, await prepareSealHarfBuzz(fonts));
+  const shaper = { ...shape, line: (text: string) => shape.line(text, 'rtl') };
+  const selectionGlyph = shape.line('A', 'ltr');
+  if (!selectionGlyph?.painted) throw new CommercialError('missing-glyph', 'fonts');
+  const arabic = { name: 'ArabiFormCertificateArabic', ref: await copyBundledFont(doc, fonts, 'arabic', 'NotoNaskhArabic-Regular') };
+  const latin = { name: 'ArabiFormCertificateLatin', ref: await copyBundledFont(doc, fonts, 'latin', 'NotoSans-Regular') };
+  for (const { name, ref } of [arabic, latin]) page.node.setFontDictionary(PDFName.of(name), ref);
+
+  function block(key: string, text: string, size: number, width: number): ArabicTextBlock {
+    const padding = size * 0.2;
+    const placement = fitText(shaper, cleanSafeBidiIssues(text), true, {
+      innerWidth: width - padding * 2, innerHeight: pageHeight - 2 * margin,
+      padding, min: size, max: size, alignOverride: 'center',
+    });
+    if ('code' in placement) {
+      const missing = placement.code === 'unsupported-glyph' || placement.code === 'missing-glyphs';
+      throw new CommercialError(missing ? 'missing-glyph' : 'layout-overflow', key);
+    }
+    const inkTop = Math.max(...placement.lines.map(({ baseline, line }) => baseline + line.bounds.maxY * size));
+    const inkBottom = Math.min(...placement.lines.map(({ baseline, line }) => baseline + line.bounds.minY * size));
+    return { key, placement, inkTop, height: Math.max(size * 1.45, inkTop - inkBottom + 2 * padding) };
+  }
+
+  function draw(item: ArabicTextBlock, atTop: number, x: number, color: RGB, elements: CommercialLayoutElement[]) {
+    const { size, lines } = item.placement;
+    const operators = [pushGraphicsState(), setFillingRgbColor(color.red, color.green, color.blue)];
+    const fontFor = (family: 'arabic' | 'latin' | 'custom') => family === 'arabic' ? arabic : latin;
+    for (const { line, baseline, origin } of lines) {
+      if (!line.painted) continue;
+      const placed = { line, origin: x + origin, baseline: atTop - item.inkTop - size * 0.2 + baseline };
+      const [left, right] = line.inkX;
+      const inkLeft = placed.origin + left * size;
+      // One replacement span preserves logical order even in readers that assign
+      // ActualText across individually positioned glyphs. The visible ink still
+      // comes from the original HarfBuzz glyphs, including their marks.
+      appendPositionedText(operators, '', [placed], size, fontFor);
+      operators.push(pushGraphicsState(), setTextRenderingMode(TextRenderingMode.Invisible),
+        setCharacterSqueeze(100 * (right - left) / selectionGlyph!.bounds.maxX));
+      appendPositionedText(operators, line.text, [{ line: selectionGlyph!, origin: inkLeft, baseline: placed.baseline }], size, fontFor);
+      operators.push(popGraphicsState());
+      elements.push({ key: item.key, kind: 'text', text: line.text.replace(/[\u2068\u2069]/gu, ''),
+        bounds: { x: inkLeft, y: placed.baseline + line.bounds.minY * size,
+          width: (right - left) * size, height: (line.bounds.maxY - line.bounds.minY) * size } });
+    }
+    page.pushOperators(...operators, popGraphicsState());
+  }
+  return { block, draw };
+}
+
 export async function buildCommercialPdf(templateId: CommercialTemplateId, input: CommercialPdfInput,
   options: CommercialFontOptions = {}): Promise<CommercialPdfResult> {
   const plan = planCommercialDocument(templateId, input);
   const { language, kind } = plan.definition;
-  const labels = commercialLabels[language];
+  const leftToRightLanguage = language === 'zh' ? 'zh' : 'en';
+  const labels = commercialLabels[leftToRightLanguage];
   const doc = await PDFDocument.create({ updateMetadata: false });
   doc.setTitle(plan.title);
-  doc.setLanguage(language === 'zh' ? 'zh-CN' : 'en');
-  const faces = await commercialFaces(doc, language, options);
+  doc.setLanguage(language === 'zh' ? 'zh-CN' : language);
   const layout: CommercialLayout = { pageWidth, pageHeight, pages: [] };
   const warnings: StampWarning[] = [];
   let page: PDFPage = doc.addPage([pageWidth, pageHeight]);
+  const arabic = language === 'ar' ? await arabicCertificateText(doc, page, options) : undefined;
+  const faces = arabic ? undefined : await commercialFaces(doc, leftToRightLanguage, options);
   let elements: CommercialLayoutElement[] = [];
   let top = pageHeight - margin;
   layout.pages.push({ elements });
@@ -142,11 +208,16 @@ export async function buildCommercialPdf(templateId: CommercialTemplateId, input
   }
 
   function block(key: string, text: string, size: number, width = contentWidth, strong = false) {
-    return textBlock(text, key, strong ? faces.bold : faces.regular, size, width, language);
+    return arabic ? arabic.block(key, text, size, width) :
+      textBlock(text, key, strong ? faces!.bold : faces!.regular, size, width, leftToRightLanguage);
   }
 
-  function draw(item: TextBlock, atTop: number, x = margin, width = contentWidth,
+  function draw(item: TextBlock | ArabicTextBlock, atTop: number, x = margin, width = contentWidth,
     align: 'left' | 'right' | 'center' = 'left', color = ink) {
+    if ('placement' in item) {
+      arabic!.draw(item, atTop, x, color, elements);
+      return;
+    }
     const { font } = item.face;
     const ascent = font.heightAtSize(item.size, { descender: false });
     const inset = item.size * 0.2;
@@ -165,6 +236,50 @@ export async function buildCommercialPdf(templateId: CommercialTemplateId, input
     page.drawLine({ start: { x, y }, end: { x: x + width, y }, thickness, color });
     elements.push({ key, kind: 'rule', bounds: { x: x - thickness / 2, y: y - thickness / 2,
       width: width + thickness, height: thickness } });
+  }
+
+  const result = async (): Promise<CommercialPdfResult> => ({
+    bytes: await doc.save(), filename: plan.filename, mimeType: 'application/pdf', warnings, layout,
+  });
+
+  if (plan.appreciation) {
+    const { issuer, recipient, citation } = plan.appreciation;
+    top -= 74;
+    const section = (key: string, text: string, size: number, after: number, color = ink, strong = false) => {
+      const inset = 28;
+      const width = contentWidth - 2 * inset;
+      const item = block(key, text, size, width, strong);
+      if (top - item.height - after < margin) throw new CommercialError('layout-overflow', key);
+      draw(item, top, margin + inset, width, 'center', color);
+      top -= item.height + after;
+    };
+    section('companyName', issuer, 15, 24, muted);
+    section('title', plan.title, 30, 19, accent, true);
+    section('recipientLabel', appreciationLabels[language].recipient, 11, 5, muted);
+    section('clientOrEmployee', recipient, 24, 12, accent, true);
+    rule('recipientRule', top, pageWidth / 2 - 66, 132, 0.8, accent);
+    top -= 14;
+    section('description', citation, 14, 18);
+    for (const { key, label, value } of [...plan.fields, ...plan.signatureFields]) {
+      section(`${key}Label`, label, 9, 1, muted);
+      section(key, value, 11, 7);
+    }
+    const diameter = stampReservedDiameter(plan.stamp);
+    if (diameter) {
+      top -= 4;
+      if (top - diameter < margin) throw new CommercialError('layout-overflow', 'stamp');
+      const stamp = await embedStamp(doc, page, plan.stamp, {
+        x: pageWidth / 2, y: top - diameter / 2, label: stampLabelForTemplate(templateId),
+        drawLabel: (label, x, y) => {
+          const width = diameter - 12;
+          const item = block('stampLabel', label, 8, width);
+          draw(item, y + item.height / 2, x - width / 2, width, 'center', muted);
+        },
+      });
+      if (stamp.mode !== 'hidden') elements.push({ key: 'stamp', kind: 'stamp', bounds: stamp.bounds });
+      if (stamp.mode === 'image' && stamp.warning) warnings.push(stamp.warning);
+    }
+    return result();
   }
 
   const title = block('title', plan.title, 27, contentWidth, true);
@@ -209,7 +324,7 @@ export async function buildCommercialPdf(templateId: CommercialTemplateId, input
     ];
     const header = columns.map(({ label, width }) => block('itemHeader', label, 9, width, true));
     const headerHeight = Math.max(...header.map(({ height }) => height)) + 12;
-    function drawTableRow(cells: readonly (TextBlock | undefined)[], atTop: number, color = ink) {
+    function drawTableRow(cells: readonly (TextBlock | ArabicTextBlock | undefined)[], atTop: number, color = ink) {
       let x = margin;
       for (const [index, { width }] of columns.entries()) {
         const cell = cells[index];
@@ -315,5 +430,5 @@ export async function buildCommercialPdf(templateId: CommercialTemplateId, input
     }
   }
 
-  return { bytes: await doc.save(), filename: plan.filename, mimeType: 'application/pdf', warnings, layout };
+  return result();
 }

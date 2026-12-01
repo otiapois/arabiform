@@ -1,6 +1,7 @@
 export { CommercialError, MAX_COMMERCIAL_CENTS, type CommercialErrorCode } from './decimal';
 export { ENGLISH_CURRENCIES, numberToEnglishWords, type EnglishCurrency } from './english-words';
 export { numberToChineseRmb } from './chinese-rmb';
+export { APPRECIATION_CERTIFICATE_IDS, CERTIFICATE_TEMPLATES, isAppreciationCertificate, type AppreciationCertificateId } from './certificate-templates';
 export { COMMERCIAL_TEMPLATE_IDS, COMMERCIAL_TEMPLATES, type CommercialKind, type CommercialLanguage,
   type CommercialLineItem, type CommercialPayComponent, type CommercialPdfInput, type CommercialTemplateDefinition,
   type CommercialTemplateId } from './templates';

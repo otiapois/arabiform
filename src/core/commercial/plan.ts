@@ -1,6 +1,11 @@
+import { gregorianToHijri, HijriDateError } from '../calculators/hijri-converter';
+import { textInputDiagnostic } from '../pdf/text-input';
 import { makeFilenames } from '../roster/filenames';
+import { parseGregorianDate } from '../roster/iso-date';
+import { applyNumeralPolicy } from '../shaping/numerals';
 import { defaultStampModeForTemplate, type StampInput } from '../stamp/embed-stamp';
 import { roundHalfUp } from '../statement/data';
+import { appreciationLabels } from './certificate-templates';
 import { spellChineseCents } from './chinese-rmb';
 import { CommercialError, assertCommercialCents, decimalUnits, formatCommercialCents, parseCommercialCents } from './decimal';
 import { parseEnglishCurrency, spellEnglishCents } from './english-words';
@@ -21,6 +26,7 @@ export interface CommercialDocumentPlan {
   totals: readonly CommercialPlanField[];
   amountInWords?: string;
   certificateBody?: string;
+  appreciation?: { recipient: string; issuer: string; citation: string };
   notes?: string;
   signatureFields: readonly CommercialPlanField[];
   stamp: StampInput;
@@ -29,6 +35,7 @@ export interface CommercialDocumentPlan {
 const forbiddenScripts = /\p{Script_Extensions=Arabic}/u;
 const invalidEnglish = /[^\p{Script=Latin}\p{M}\p{N}\p{P}\p{Zs}\p{Sc}\p{Sm}\n]/u;
 const invalidChinese = /[^\p{Script=Latin}\p{Script=Han}\p{M}\p{N}\p{P}\p{Zs}\p{Sc}\p{Sm}\n]/u;
+const invalidArabic = /[^\p{Script=Latin}\p{Script=Arabic}\p{M}\p{N}\p{P}\p{Zs}\p{Sm}\n\u200c\u200d\u2068\u2069]/u;
 const maxRows = 100;
 
 function cleanText(value: unknown, field: string, language: CommercialLanguage, required = false): string {
@@ -38,7 +45,9 @@ function cleanText(value: unknown, field: string, language: CommercialLanguage, 
   }
   if (typeof value !== 'string' || value.length > 1024) throw new CommercialError('invalid-text', field);
   const clean = value.normalize('NFC').replace(/\r\n?|\t/gu, (space) => space === '\t' ? ' ' : '\n').trim();
-  if (forbiddenScripts.test(clean) || (language === 'en' ? invalidEnglish : invalidChinese).test(clean)) {
+  const invalid = language === 'ar' ? invalidArabic.test(clean) || textInputDiagnostic(clean) :
+    forbiddenScripts.test(clean) || (language === 'en' ? invalidEnglish : invalidChinese).test(clean);
+  if (invalid) {
     throw new CommercialError('invalid-text', field);
   }
   if (required && !clean) throw new CommercialError('required-field', field);
@@ -58,22 +67,58 @@ function decimalLabel(value: bigint, places: number): string {
   return digits.slice(0, -places) + (fraction ? '.' + fraction : '');
 }
 
+function commercialFilename(title: string, identifier: string): string {
+  return makeFilenames([{ title: title.replace(/ /gu, '-'), identifier }], '{{title}}-{{identifier}}.pdf')[0]!;
+}
+
 export function planCommercialDocument(templateId: CommercialTemplateId, input: CommercialPdfInput): CommercialDocumentPlan {
   if (!Object.hasOwn(COMMERCIAL_TEMPLATES, templateId)) throw new CommercialError('invalid-template');
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new CommercialError('invalid-request');
   const definition = COMMERCIAL_TEMPLATES[templateId];
-  const { language, kind } = definition;
-  const labels = commercialLabels[language];
+  const { language, kind, title: templateTitle } = definition;
   const text = (key: keyof CommercialPdfInput, required = false) => cleanText(input[key], key, language, required);
   const optionalFields = (specs: readonly (readonly [keyof CommercialPdfInput, string])[]) => specs.flatMap(([key, label]) => {
     const value = text(key);
     return value ? [{ key, label, value }] : [];
   });
-  let title = definition.title;
+  const stamp = input.stamp === undefined ? { mode: defaultStampModeForTemplate(templateId) } : input.stamp;
+  if (kind === 'appreciation') {
+    const recipient = text('clientOrEmployee', true);
+    const issuer = text('companyName', true);
+    const citation = text('description', true);
+    const date = text('date', true);
+    const labels = appreciationLabels[language];
+    const fields: CommercialPlanField[] = [{ key: 'date', label: labels.date, value: date }];
+    if (language === 'ar') {
+      try {
+        fields.push({ key: 'hijriDate', label: appreciationLabels.ar.hijri, value: gregorianToHijri(date).hijriArabic });
+      } catch (cause) {
+        if (!(cause instanceof HijriDateError)) throw cause;
+        throw new CommercialError('invalid-text', 'date', { cause });
+      }
+    } else if (!parseGregorianDate(date)) {
+      throw new CommercialError('invalid-text', 'date');
+    }
+    const hours = text('hours');
+    if (hours) {
+      const decimal = applyNumeralPolicy(hours, 'western-ascii').replace('٫', '.');
+      if (!/^[0-9]+(?:\.[0-9]+)?$/u.test(decimal)) {
+        throw new CommercialError('invalid-text', 'hours');
+      }
+      fields.push({ key: 'hours', label: labels.hours, value: hours });
+    }
+    fields.push(...optionalFields([['docNo', labels.docNo]]));
+    const signatureFields = optionalFields([['signerRight', labels.signerRight]]);
+    const identifier = fields.find(({ key }) => key === 'docNo')?.value ?? date;
+    return { definition, title: templateTitle, filename: commercialFilename(templateTitle, identifier), companyName: issuer,
+      appreciation: { recipient, issuer, citation }, fields, rows: [], totals: [], signatureFields, stamp };
+  }
+
+  const labels = commercialLabels[language];
+  let title = templateTitle;
   const companyName = text('companyName');
   const notes = text('notes');
   const signatureFields = optionalFields([['signerLeft', labels.signerLeft], ['signerRight', labels.signerRight]]);
-  const stamp = input.stamp === undefined ? { mode: defaultStampModeForTemplate(templateId) } : input.stamp;
   const fields = optionalFields([['taxId', labels.taxId], ['docNo', labels.docNo], ['date', labels.date]]);
   const party = text('clientOrEmployee', kind !== 'items');
   if (party && kind !== 'certificate') fields.push({ key: 'clientOrEmployee', value: party,
@@ -164,7 +209,6 @@ export function planCommercialDocument(templateId: CommercialTemplateId, input: 
     currency === 'CNY' ? spellChineseCents(amount) : spellEnglishCents(amount, currency);
   const identifier = fields.find(({ key }) => key === 'docNo')?.value ??
     fields.find(({ key }) => key === 'date')?.value ?? new Date().toISOString().slice(0, 10);
-  const [filename] = makeFilenames([{ title: title.replace(/ /gu, '-'), identifier }], '{{title}}-{{identifier}}.pdf');
-  return { definition, title, filename: filename!, ...(companyName && { companyName }), fields, rows, totals, currency,
+  return { definition, title, filename: commercialFilename(title, identifier), ...(companyName && { companyName }), fields, rows, totals, currency,
     amountInWords, certificateBody, notes, signatureFields, stamp };
 }
