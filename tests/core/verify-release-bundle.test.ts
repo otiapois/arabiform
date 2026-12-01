@@ -39,7 +39,9 @@ function withBundle(site: string | undefined, check: (dist: string, verify: (arg
       'src/web/pages/MenaDocLandingShell.tsx', 'src/web/pages/TafqeetLandingShell.tsx', 'src/web/pages/HrLandingShell.tsx',
       'src/web/pages/SaudiEosbLandingShell.tsx', 'src/web/pages/HijriDateLandingShell.tsx',
       'src/web/pages/NitaqatLandingShell.tsx', 'src/web/pages/ProcurementPayslipLandingShell.tsx',
+      'src/web/pages/AppreciationCertificateLandingShell.tsx', 'src/web/pages/LandingFaqList.tsx',
       'src/core/templates/mena-starter-ids.ts',
+      'src/core/calculators/hijri-converter.ts', 'src/core/roster/iso-date.ts', 'src/core/shaping/numerals.ts',
       'src/core/ux/guided-copy.json',
       'public/fonts/NotoNaskhArabic-OFL.txt', 'public/fonts/NotoSans-OFL.txt', 'public/fonts/NotoSansSC-OFL.txt', '.github/workflows/ci.yml',
     ];
@@ -103,37 +105,39 @@ it('accepts the default local build and rejects an extra HTML page', () => {
     const permissiveDefault = verify();
     expect(permissiveDefault.status).toBe(1);
     expect(permissiveDefault.stderr).toContain("requires default-src 'self'");
+    writeFileSync(headersPath, headers.replace("script-src 'self' 'wasm-unsafe-eval'", "script-src 'self' 'wasm-unsafe-eval'; script-src-elem 'unsafe-inline'"));
+    expect(verify().stderr).toContain('must contain only the approved CSP directives');
     writeFileSync(headersPath, headers);
 
     writeFileSync(join(dist, 'extra.html'), '<title>Extra</title>');
     const extra = verify();
     expect(extra.status).toBe(1);
-    expect(extra.stderr).toContain('exactly the fifteen');
+    expect(extra.stderr).toContain('exactly the sixteen');
   });
 }, 30_000);
 
 it('enforces the raw and gzip entry limits independently', () => {
   withBundle(undefined, (dist, verify) => {
     const entry = join(dist, 'assets/index-test.js');
-    writeFileSync(entry, ' '.repeat(15_000));
+    writeFileSync(entry, ' '.repeat(6_500));
     const atRawLimit = verify();
     expect(atRawLimit.status, atRawLimit.stderr).toBe(0);
-    writeFileSync(entry, ' '.repeat(15_001));
+    writeFileSync(entry, ' '.repeat(6_501));
     const aboveRawLimit = verify();
     expect(aboveRawLimit.status).toBe(1);
-    expect(aboveRawLimit.stderr).toContain('entry JS exceeds its budget: 15001 raw');
+    expect(aboveRawLimit.stderr).toContain('entry JS exceeds its budget: 6501 raw');
 
-    const lowCompressibility = createHash('shake256', { outputLength: 6_000 }).update('release budget fixture').digest();
+    const lowCompressibility = createHash('shake256', { outputLength: 2_600 }).update('release budget fixture').digest();
     const gzipOverhead = gzipSync(lowCompressibility).length - lowCompressibility.length;
-    const rawAtGzipLimit = 6_000 - gzipOverhead;
+    const rawAtGzipLimit = 2_600 - gzipOverhead;
     writeFileSync(entry, lowCompressibility.subarray(0, rawAtGzipLimit));
     const atGzipLimit = verify();
     expect(atGzipLimit.status, atGzipLimit.stderr).toBe(0);
-    expect(atGzipLimit.stdout).toContain(' / 6000 gzip bytes');
+    expect(atGzipLimit.stdout).toContain(' / 2600 gzip bytes');
     writeFileSync(entry, lowCompressibility.subarray(0, rawAtGzipLimit + 1));
     const aboveGzipLimit = verify();
     expect(aboveGzipLimit.status).toBe(1);
-    expect(aboveGzipLimit.stderr).toContain('entry JS exceeds its budget: ' + (rawAtGzipLimit + 1) + ' raw / 6001 gzip bytes');
+    expect(aboveGzipLimit.stderr).toContain('entry JS exceeds its budget: ' + (rawAtGzipLimit + 1) + ' raw / 2601 gzip bytes');
   });
 }, 30_000);
 
@@ -158,15 +162,15 @@ it('charges each transitive static and preloaded chunk once and defers dynamic c
       'assets/shared.js': [], 'assets/preloaded.js': [], 'assets/transitive.js': [], 'assets/later.js': [],
     }));
     const entry = readFileSync(join(dist, 'assets/index-test.js'));
-    writeFileSync(join(dist, 'assets/shared.js'), ' '.repeat(5_000));
-    writeFileSync(join(dist, 'assets/preloaded.js'), ' '.repeat(5_000));
-    writeFileSync(join(dist, 'assets/transitive.js'), ' '.repeat(5_000 - entry.length));
-    writeFileSync(join(dist, 'assets/later.js'), ' '.repeat(15_002));
+    writeFileSync(join(dist, 'assets/shared.js'), ' '.repeat(2_000));
+    writeFileSync(join(dist, 'assets/preloaded.js'), ' '.repeat(2_000));
+    writeFileSync(join(dist, 'assets/transitive.js'), ' '.repeat(2_500 - entry.length));
+    writeFileSync(join(dist, 'assets/later.js'), ' '.repeat(6_502));
     const below = verify();
     expect(below.status, below.stderr).toBe(0);
-    expect(below.stdout).toContain('15000 raw');
-    writeFileSync(join(dist, 'assets/transitive.js'), ' '.repeat(5_001 - entry.length));
-    expect(verify().stderr).toContain('/ entry JS exceeds its budget: 15001 raw');
+    expect(below.stdout).toContain('6500 raw');
+    writeFileSync(join(dist, 'assets/transitive.js'), ' '.repeat(2_501 - entry.length));
+    expect(verify().stderr).toContain('/ entry JS exceeds its budget: 6501 raw');
   });
 }, 30_000);
 
@@ -176,7 +180,8 @@ it('rejects deferred entry modules by chunk file and coalesced source', () => {
     const sources = JSON.parse(readFileSync(auditPath, 'utf8'));
     const entry = 'assets/index-test.js';
     for (const source of ['src/web/WorkbenchApp.tsx', 'src/web/commercial.ts', 'src/core/commercial/index.ts',
-      'node_modules/react-dom/cjs/react-dom-client.production.js', 'virtual:arabiform/fonts', 'virtual:arabiform/fonts-cjk']) {
+      'src/web/p2/template-query.ts', 'src/web/p2/simple-templates.ts', 'node_modules/react-dom/cjs/react-dom-client.production.js',
+      'virtual:arabiform/fonts', 'virtual:arabiform/fonts-cjk']) {
       writeFileSync(auditPath, JSON.stringify({ ...sources, [entry]: [source] }));
       expect(verify().stderr).toContain('a deferred workbench module: ' + entry + ' (' + source + ')');
     }
@@ -253,7 +258,7 @@ it('rejects broken reciprocal metadata, unconfined landing assets, and missing g
     };
     checkMutation(html.replace('hreflang="x-default"', 'hreflang="en"'), 'unexpected hreflang');
     checkMutation(html.replace('lang="ar" dir="rtl"', 'lang="ar" dir="ltr"'), 'requires lang="ar" and dir="rtl"');
-    checkMutation(html.replace('"applicationCategory":', '"aggregateRating":{},"applicationCategory":'), 'has JSON-LD ratings');
+    checkMutation(html.replace('<meta itemprop="applicationCategory"', '<meta itemprop="aggregateRating" content="5"><meta itemprop="applicationCategory"'), 'has Microdata ratings');
     checkMutation(html.replace('</head>', '<link rel="modulepreload" href="/assets/index-test.js"></head>'), 'script preloads without an entry');
     checkMutation(html.replace('</head>', '<link rel="stylesheet" href="https://other.invalid/style.css"></head>'), 'has a non-local entry asset');
     writeFileSync(join(dist, 'assets/local.css'), '');
@@ -268,7 +273,7 @@ it('rejects broken reciprocal metadata, unconfined landing assets, and missing g
   });
 }, 30_000);
 
-it.each(['/arabiform/', '/tools/arabiform/'])('verifies fifteen indexable routes and confined assets under %s', (base) => {
+it.each(['/arabiform/', '/tools/arabiform/'])('verifies sixteen indexable routes and confined assets under %s', (base) => {
   const origin = 'https://release-check.invalid';
   withBundle(origin, (dist, verify) => {
     const valid = verify(['--strict-origin', origin]);
@@ -283,6 +288,23 @@ it.each(['/arabiform/', '/tools/arabiform/'])('verifies fifteen indexable routes
     const fallback = join(dist, '404.html');
     writeFileSync(fallback, readFileSync(fallback, 'utf8').replace('content="noindex"', 'content="index"'));
     expect(verify(['--strict-origin', origin]).stderr).toContain('stay out of the index');
+  }, base);
+}, 30_000);
+
+it('requires the Arabic certificate landing to carry both local deep links and no script elements', () => {
+  const base = '/tools/arabiform/';
+  const origin = 'https://release-check.invalid';
+  withBundle(origin, (dist, verify) => {
+    const page = join(dist, 'ar/arabic-appreciation-certificate-pdf/index.html');
+    const html = readFileSync(page, 'utf8');
+    const checkMutation = (contents: string, message: string) => {
+      writeFileSync(page, contents);
+      expect(verify(['--strict-origin', origin]).stderr).toContain(message);
+    };
+    checkMutation(html.replace('&amp;tab=batch', ''), 'needs one local link each to its single and batch templates');
+    checkMutation(html.replace(`${base}?lang=ar`, '/?lang=ar'), 'has an unexpected internal link');
+    checkMutation(html.replace('hreflang="ar"', 'hreflang="en"'), 'has unexpected hreflang alternates');
+    checkMutation(html.replace('</head>', '<script type="application/ld+json">{}</script></head>'), 'zero script elements');
   }, base);
 }, 30_000);
 

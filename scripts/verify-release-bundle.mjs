@@ -21,6 +21,9 @@ const eosbRoute = '/ar/saudi-end-of-service-calculator-pdf'
 const hijriRoute = '/ar/hijri-gregorian-date-converter-pdf'
 const nitaqatRoute = '/ar/saudi-nitaqat-calculator'
 const procurementPayrollRoute = '/ar/arabic-purchase-order-payslip-pdf'
+const certificateRoute = '/ar/arabic-appreciation-certificate-pdf'
+const certificateLink = base + '?lang=ar&template=ar-certificate-appreciation'
+const certificateLinks = [certificateLink, certificateLink + '&tab=batch']
 const standaloneTools = new Map([
   [tafqeetRoute, ['src/web/tafqeet-entry.ts', 'src/core/tafqeet/engine.ts', 'data-tafqeet-engine', 'Tafqeet']],
   [eosbRoute, ['src/web/calculator-entry.ts', 'src/core/calculators/saudi-eosb.ts', 'data-calculator-engine', 'Saudi EOSB']],
@@ -41,7 +44,8 @@ const menaDemos = new Map([
   [hijriRoute, ['delivery-note']],
   [procurementPayrollRoute, ['purchase-order', 'salary-payslip']],
 ])
-const landingRoutes = new Set([...landingDemos.keys(), ...menaDemos.keys(), ...standaloneTools.keys()])
+const landingRoutes = new Set([...landingDemos.keys(), ...menaDemos.keys(), ...standaloneTools.keys(), certificateRoute])
+const entryFreeLandings = new Set([...landingRoutes].filter(route => !standaloneTools.has(route)))
 const languagePairs = [
   { en: '/arabic-pdf-form-filler', ar: arabicRoute },
   { en: '/arabic-pdf-bidi-preflight', ar: '/ar/arabic-pdf-bidi-preflight' },
@@ -75,7 +79,7 @@ function checkRoute(html, route, site, titles, descriptions) {
   requireCheck(canonical.length === 1 && canonical[0].get('href') === site.origin + mountedPath(route), route + ' has an unexpected canonical')
   const pair = languagePairs.find(({ en, ar }) => route === en || route === ar)
   const alternates = tags(html, 'link').filter(tag => tag.get('rel')?.toLowerCase() === 'alternate')
-  const expected = pair ? Object.entries({ ...pair, 'x-default': pair.en }) : []
+  const expected = pair ? Object.entries({ ...pair, 'x-default': pair.en }) : route === certificateRoute ? [['ar', route]] : []
   requireCheck(alternates.length === expected.length && expected.every(([lang, path]) => alternates.some(tag =>
     tag.get('hreflang') === lang && tag.get('href') === site.origin + mountedPath(path))), route + ' has unexpected hreflang alternates')
   titles.add(title[0])
@@ -85,6 +89,38 @@ function checkRoute(html, route, site, titles, descriptions) {
   const dir = lang === 'ar' ? 'rtl' : 'ltr'
   const [document] = tags(html, 'html')
   requireCheck(document?.get('lang') === lang && document.get('dir') === dir, `${route} requires lang="${lang}" and dir="${dir}"`)
+  if (entryFreeLandings.has(route)) checkMicrodata(html, route, site, lang, description[0])
+  else checkJsonLd(html, route, site, lang)
+  if (route === invoiceRoute) {
+    requireCheck(html.includes('لا يدعم إصدار الفواتير الإلكترونية') && html.includes('ZATCA'),
+      route + ' must state the limits of the invoice template')
+  }
+  if (route === nitaqatRoute) {
+    requireCheck(html.includes('تقدير مستقل') && html.includes('قوى') && html.includes('وزارة الموارد البشرية'),
+      route + ' must identify the estimate as independent and point to official verification')
+  }
+}
+
+function checkMicrodata(html, route, site, lang, description) {
+  const ofType = (tag, type) => tags(html, tag).filter(node => node.has('itemscope') && node.get('itemtype') === 'https://schema.org/' + type)
+  const properties = tags(html, 'meta').filter(tag => tag.has('itemprop'))
+  const prop = (property, content, count = 1) => properties.filter(tag => tag.get('itemprop') === property && tag.get('content') === content).length === count
+  const questions = ofType('div', 'Question').filter(tag => tag.get('itemprop') === 'mainEntity')
+  const answers = ofType('dd', 'Answer').filter(tag => tag.get('itemprop') === 'acceptedAnswer')
+  const names = tags(html, 'dt').filter(tag => tag.get('itemprop') === 'name')
+  const answerTexts = tags(html, 'span').filter(tag => tag.get('itemprop') === 'text')
+  requireCheck(ofType('div', 'FAQPage').length === 1 && questions.length > 0 &&
+    [answers, names, answerTexts].every(nodes => nodes.length === questions.length), route + ' needs one FAQPage with questions')
+  const urls = tags(html, 'link').filter(tag => tag.get('itemprop') === 'url')
+  requireCheck(ofType('div', 'SoftwareApplication').length === 1 && prop('name', 'ArabiForm') &&
+    prop('applicationCategory', 'BusinessApplication') && prop('description', description) &&
+    urls.length === 1 && urls[0].get('href') === site.origin + base,
+  route + ' needs one SoftwareApplication with the configured origin')
+  requireCheck(prop('inLanguage', lang, 2), route + ' has unexpected Microdata language')
+  requireCheck(!/\bitemprop\s*=\s*["'][^"']*\b(?:aggregateRating|ratingValue|reviewRating)\b/i.test(html), route + ' has Microdata ratings')
+}
+
+function checkJsonLd(html, route, site, lang) {
   const schemas = [...html.matchAll(/(<script\b[^>]*>)\s*([\s\S]*?)<\/script>/gi)]
     .filter(([, tag]) => tags(tag, 'script')[0]?.get('type') === 'application/ld+json')
     .map(([, , json]) => {
@@ -103,14 +139,6 @@ function checkRoute(html, route, site, titles, descriptions) {
   requireCheck(schemas.length === 2 && schemas.every(schema => schema['@context'] === 'https://schema.org' && schema.inLanguage === lang),
     route + ' has unexpected JSON-LD schemas or language')
   requireCheck(!/"(?:aggregateRating|ratingValue|reviewRating)":/.test(JSON.stringify(schemas)), route + ' has JSON-LD ratings')
-  if (route === invoiceRoute) {
-    requireCheck(html.includes('لا يدعم إصدار الفواتير الإلكترونية') && html.includes('ZATCA'),
-      route + ' must state the limits of the invoice template')
-  }
-  if (route === nitaqatRoute) {
-    requireCheck(html.includes('تقدير مستقل') && html.includes('قوى') && html.includes('وزارة الموارد البشرية'),
-      route + ' must identify the estimate as independent and point to official verification')
-  }
 }
 
 function localAsset(asset, route, pattern) {
@@ -121,24 +149,28 @@ function localAsset(asset, route, pattern) {
 
 const featureModule = /^(?:pdf|harfbuzz|seal-harfbuzz|shaping|fonts|qr|zh-CN|commercial|WorkbenchRuntime|HrLandingShell|batch-render-worker|mena-hr-starters|saudi-(?:eosb|nitaqat)-engine|hijri-date-engine|tafqeet-engine|ActiveOverlays|ActiveModesHost|UtilityModes|PdfExtractor|ActiveFillPane|FillWorkbenchPane|DeferredFillView|GuidedStart|StarterGallerySlot|LocalCliCommand|WorkbenchStaticCopy|CustomTemplateModal|AdvancedRouteDetails)(?:[.-]|$)|\.worker(?:[.-]|$)/i
 const featureSource = /^(?:virtual:arabiform\/fonts(?:-cjk)?$|src\/core\/(?:commercial|pdf|shaping|qr)\/)/
-const workbenchModule = /^(?:App|WorkbenchApp|SimpleHomeApp|SimpleHomeShell|SimpleDocPreview|SimpleBatchTab)(?:[.-]|$)/i
+const workbenchModule = /^(?:App|WorkbenchApp|SimpleHomeApp|SimpleHomeShell|SimpleDocPreview|SimpleBatchTab|simple-templates|template-query)(?:[.-]|$)/i
 const reactSource = /^node_modules\/(?:react|react-dom|scheduler)\//
 
 function entrySize(html, route, manifest, chunksByFile, sourcesByFile) {
-  const scripts = tags(html, 'script').filter(tag => !['application/json', 'application/ld+json'].includes(tag.get('type')) || tag.has('src'))
+  const scriptTags = tags(html, 'script')
   const links = tags(html, 'link')
-  const preloads = links.filter(tag => tag.get('rel') === 'modulepreload' || (tag.get('rel') === 'preload' && tag.get('as') === 'script'))
+  const preloads = links.filter(tag => {
+    const rel = tag.get('rel')?.toLowerCase().split(/\s+/)
+    return rel?.includes('modulepreload') || (rel?.includes('preload') && tag.get('as')?.toLowerCase() === 'script')
+  })
   const styles = links.filter(tag => tag.get('rel')?.toLowerCase().split(/\s+/).includes('stylesheet'))
   for (const tag of styles) readFileSync(join(dist, localAsset(tag.get('href'), route, /^assets\/[\w.-]+\.css$/)))
   requireCheck(!tags(html, 'style').length, route + ' must use only the local stylesheet')
   requireCheck(!links.some(tag => tag.get('rel') === 'preload' && /^(?:font|worker)$/.test(tag.get('as'))),
     route + ' must not preload fonts or workers outside its startup script audit')
   const tool = standaloneTools.get(route)
-  if (landingRoutes.has(route) && !tool) {
+  if (entryFreeLandings.has(route)) {
     requireCheck(!preloads.length, route + ' has script preloads without an entry')
-    requireCheck(!scripts.length, route + ' must be entry-free')
+    requireCheck(!scriptTags.length, route + ' must be entry-free with zero script elements')
     return { raw: 0, gzip: 0 }
   }
+  const scripts = scriptTags.filter(tag => !['application/json', 'application/ld+json'].includes(tag.get('type')) || tag.has('src'))
   if (tool) {
     const [entryId, engineId, marker, label] = tool
     const entry = manifest[entryId]
@@ -228,11 +260,15 @@ function checkHeaders() {
   }
   const policy = headers.get('content-security-policy') ?? ''
   const directives = policy.split(';').map(value => value.trim().split(/\s+/)).filter(([key]) => key)
-  for (const [name, sources] of [['default-src', "'self'"], ['connect-src', "'none'"],
-    ['script-src', "'self' 'wasm-unsafe-eval'"], ['worker-src', "'self'"], ['form-action', "'none'"]]) {
+  const expected = [['default-src', "'self'"], ['connect-src', "'none'"],
+    ['script-src', "'self' 'wasm-unsafe-eval'"], ['style-src', "'self'"], ['worker-src', "'self'"],
+    ['font-src', "'self'"], ['img-src', "'self' data: blob:"], ['object-src', "'none'"], ['base-uri', "'none'"],
+    ['form-action', "'none'"], ['frame-ancestors', "'none'"]]
+  for (const [name, sources] of expected) {
     const matches = directives.filter(([key]) => key.toLowerCase() === name)
     requireCheck(matches.length === 1 && matches[0].slice(1).join(' ') === sources, '_headers requires ' + name + ' ' + sources)
   }
+  requireCheck(directives.length === expected.length, '_headers must contain only the approved CSP directives')
   requireCheck(headers.get('x-content-type-options') === 'nosniff', '_headers requires X-Content-Type-Options: nosniff')
   requireCheck(headers.get('referrer-policy') === 'no-referrer', '_headers requires Referrer-Policy: no-referrer')
   return policy.replace(/;\s*frame-ancestors [^;]+/, '')
@@ -240,10 +276,13 @@ function checkHeaders() {
 
 function checkInternalLinks(html, path) {
   const known = new Set(routes.map(mountedPath))
-  const links = tags(html, 'a').map(tag => tag.get('href'))
+  const links = tags(html, 'a').map(tag => tag.get('href')?.replaceAll('&amp;', '&'))
   for (const href of links) {
-    requireCheck(href?.startsWith('#') || known.has(href?.split('#', 1)[0]), path + ' has an unexpected internal link: ' + href)
+    requireCheck(href?.startsWith('#') || known.has(href?.split('#', 1)[0]) ||
+      (path === certificateRoute && certificateLinks.includes(href)), path + ' has an unexpected internal link: ' + href)
   }
+  if (path === certificateRoute) requireCheck(certificateLinks.every(launch => links.filter(href => href === launch).length === 1),
+    path + ' needs one local link each to its single and batch templates')
   if (landingDemos.has(path)) {
     const launch = mountedPath(landingDemos.get(path)) + '#bidi-preflight-demo'
     requireCheck(links.filter(href => href === launch).length === 1, path + ' needs one link to its workbench demo')
@@ -312,7 +351,7 @@ function verifyRelease() {
     .filter(path => /\.html$/i.test(path)).map(path => path.split(sep).join('/'))
   const expected = base === '/' ? pages : [...pages, '404.html']
   requireCheck(actual.length === expected.length && expected.every(path => actual.includes(path)),
-    'dist must contain exactly the fifteen ArabiForm HTML routes and the applicable fallback')
+    'dist must contain exactly the sixteen ArabiForm HTML routes and the applicable fallback')
   const policy = checkHeaders()
   if (base !== '/') {
     requireCheck(read('.nojekyll') === '', 'dist/.nojekyll must be present for Pages')
@@ -360,16 +399,16 @@ function verifyRelease() {
   requireCheck(/<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/.test(sitemap) &&
     sitemap.includes('</urlset>') && [...sitemap.matchAll(/<url>/g)].length === routes.length &&
     urls.length === routes.length && routes.every(route => urls.includes(site.origin + mountedPath(route))),
-  'sitemap.xml must list the fifteen canonical URLs')
+  'sitemap.xml must list the sixteen canonical URLs')
   const robots = read('robots.txt').replaceAll('\r\n', '\n')
   requireCheck(robots === `User-agent: *\nAllow: ${base}\nSitemap: ${site.origin}${base}sitemap.xml\n`,
     'robots.txt must allow the build mount and point to the canonical sitemap')
   checkLicensesAndCi()
   for (const { route, raw, gzip } of sizes) {
     if (standaloneTools.has(route)) requireCheck(raw <= 12_000, route + ' standalone entry JS exceeds 12000 raw bytes: ' + raw)
-    else requireCheck(raw <= 15_000 && gzip <= 6_000, route + ' entry JS exceeds its budget: ' + raw + ' raw / ' + gzip + ' gzip bytes')
+    else requireCheck(raw <= 6_500 && gzip <= 2_600, route + ' entry JS exceeds its budget: ' + raw + ' raw / ' + gzip + ' gzip bytes')
   }
-  console.log('Verified fifteen routes, sitemap, response headers, notices and CI for ' + site.origin + (strict ? ' (strict origin)' : ''))
+  console.log('Verified sixteen routes, sitemap, response headers, notices and CI for ' + site.origin + (strict ? ' (strict origin)' : ''))
   const entryFree = sizes.filter(({ gzip }) => gzip === 0).map(({ route }) => mountedPath(route))
   if (entryFree.length) console.log('Entry-free landing shells: ' + entryFree.join(', '))
   for (const { route, raw, gzip } of sizes) {

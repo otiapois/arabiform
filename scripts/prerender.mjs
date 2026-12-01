@@ -11,6 +11,7 @@ const { module: {
   BidiPreflightLandingShell, bidiPreflightLandings, MenaDocLandingShell, menaLandings, TafqeetLandingShell, HrLandingShell, hrLanding,
   SaudiEosbLandingShell, eosbLanding, HijriDateLandingShell, hijriLanding,
   NitaqatLandingShell, nitaqatLanding, ProcurementPayslipLandingShell, procurementPayrollLanding,
+  AppreciationCertificateLandingShell, appreciationCertificateLanding,
   App, SimpleHomeShell, startupActions, commercialConfig, CompetitorProofCard, ExportPanelContent, PricingComparisonSlot, QueuePanelContent, EmptyPreview, SourceGlossary, GuidedProgress, QuickStart, SampleCards, ScopeChecklist, SiteHeaderCopy, HeroCopy, SiteFooterCopy, FillWorkbenchPane, translator,
 } } =
   await runnerImport('/src/web/prerender-content.ts', { root: project })
@@ -96,6 +97,7 @@ const routes = [
       [hijriLanding.path, 'محول التاريخ بين الهجري والميلادي'],
       [nitaqatLanding.path, 'حاسبة نطاقات ونسبة التوطين التقديرية'],
       [procurementPayrollLanding.path, 'قوالب أمر شراء وكشف راتب PDF'],
+      [appreciationCertificateLanding.path, 'نموذج شهادة شكر وتقدير PDF'],
     ],
   },
   ...Object.values(bidiPreflightLandings).map(landing => ({
@@ -112,6 +114,7 @@ const routes = [
   })),
   { ...hrLanding, render: () => renderToStaticMarkup(createElement(HrLandingShell, { href: mountedPath })) },
   { ...procurementPayrollLanding, render: () => renderToStaticMarkup(createElement(ProcurementPayslipLandingShell, { href: mountedPath })) },
+  { ...appreciationCertificateLanding, render: () => renderToStaticMarkup(createElement(AppreciationCertificateLandingShell, { href: mountedPath })) },
   ...[
     [eosbLanding, SaudiEosbLandingShell, 'saudi-eosb.ts'],
     [hijriLanding, HijriDateLandingShell, 'hijri-converter.ts'],
@@ -305,19 +308,30 @@ function workbenchContent(route, lang) {
 
 // Landing HTML uses plain workbench links and calculators have their own client entries.
 const staticTemplate = template
-  .replace(/<script\b[^>]*\btype="module"[^>]*>[\s\S]*?<\/script>/gi, '')
+  .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
   .replace(/<link\b[^>]*\brel="(?:modulepreload|preload)"[^>]*>/gi, '')
 
 async function writeRoute(route) {
   const lang = route.lang ?? 'en'
+  const entryFree = route.render && !route.script
   const pair = languagePairs.find(({ en, ar }) => route.path === en || route.path === ar)
-  const alternates = pair ? { ...pair, 'x-default': pair.en } : {}
+  const alternates = pair ? { ...pair, 'x-default': pair.en } : (route.hreflang ?? {})
+  const application = {
+    '@type': 'SoftwareApplication',
+    name: 'ArabiForm',
+    url: absolutePath('/'),
+    inLanguage: lang,
+    description: route.description,
+    applicationCategory: 'BusinessApplication',
+  }
   const metadata = [
     ...(base === '/' ? [] : [pagesPolicy]),
     `<meta name="description" content="${escapeHtml(route.description)}">`,
     `<link rel="canonical" href="${escapeHtml(absolutePath(route.path))}">`,
     ...Object.entries(alternates).map(([language, path]) =>
       `<link rel="alternate" hreflang="${language}" href="${escapeHtml(absolutePath(path))}">`),
+  ]
+  if (!entryFree) metadata.push(
     structuredData({
       '@type': 'FAQPage',
       inLanguage: lang,
@@ -327,15 +341,14 @@ async function writeRoute(route) {
         acceptedAnswer: { '@type': 'Answer', text },
       })),
     }),
-    structuredData({
-      '@type': 'SoftwareApplication',
-      name: 'ArabiForm',
-      url: absolutePath('/'),
-      inLanguage: lang,
-      description: route.description,
-      applicationCategory: 'BusinessApplication',
-    }),
-  ].join('\n    ')
+    structuredData(application),
+  )
+
+  const applicationMicrodata = entryFree ? `<div itemscope itemtype="https://schema.org/SoftwareApplication">
+    ${['name', 'inLanguage', 'description', 'applicationCategory'].map(property =>
+      `<meta itemprop="${property}" content="${escapeHtml(application[property])}">`).join('\n    ')}
+    <link itemprop="url" href="${escapeHtml(application.url)}">
+  </div>` : ''
 
   const { content, idleCopy = '' } = route.render
     ? { content: route.render() }
@@ -345,9 +358,9 @@ async function writeRoute(route) {
   const html = (route.render ? staticTemplate : template)
     .replace(defaultLanguage, `<html lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}">`)
     .replace(titleTag, () => `<title>${escapeHtml(route.title)}</title>`)
-    .replace(metaMarker, () => metadata)
+    .replace(metaMarker, () => metadata.join('\n    '))
     .replace(contentMarker, () => content)
-    .replace(idleCopyMarker, () => idleCopy)
+    .replace(idleCopyMarker, () => idleCopy + applicationMicrodata)
     .replace('</body>', () => route.script
       ? `<script type="module" src="${entryAsset(route.script)}"></script>\n  </body>`
       : '</body>')

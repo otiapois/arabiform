@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { bidiPreflightPaths, workbenchPaths } from '../bidi-preflight-route';
 import { starterCopy } from '../components/StarterGallerySlot';
 import { menaPaths, menaStarterHash } from '../mena-routes';
+import { LandingFaqList } from './LandingFaqList';
 
 export const menaLandings = {
   tafqeet: {
@@ -226,14 +227,7 @@ export function MenaDocLandingShell({ kind, href, children }: {
             <p className="editorial-eyebrow">إجابات مباشرة وشفافة</p>
             <h2 id="mena-faq-heading">أسئلة شائعة</h2>
           </div>
-          <dl className="bidi-faq-grid">
-            {copy.faq.map(([question, answer]) => (
-              <div className="bidi-faq-item" key={question}>
-                <dt>{question}</dt>
-                <dd>{answer}</dd>
-              </div>
-            ))}
-          </dl>
+          <LandingFaqList faq={copy.faq} microdataLanguage={isTafqeet ? undefined : 'ar'} />
         </section>
 
         <nav className="bidi-related-nav" aria-label="روابط أدوات ArabiForm">
