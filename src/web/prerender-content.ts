@@ -21,3 +21,4 @@ export { NitaqatLandingShell, nitaqatLanding } from './pages/NitaqatLandingShell
 export { ProcurementPayslipLandingShell, procurementPayrollLanding } from './pages/ProcurementPayslipLandingShell';
 export { AppreciationCertificateLandingShell, appreciationCertificateLanding } from './pages/AppreciationCertificateLandingShell';
 export { SaudiPayrollLandingShell, saudiPayrollLanding } from './pages/SaudiPayrollLandingShell';
+export { CustomPdfLandingShell, customPdfLanding } from './pages/CustomPdfLandingShell';

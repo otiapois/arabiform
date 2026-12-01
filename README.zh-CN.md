@@ -4,6 +4,8 @@
 
 **单据 PDF 自动填表——在浏览器本地快速生成中文/英文/阿语商用 A4 单据与荣誉/结业证书、用 Excel/CSV 批量填充双语表单，并运行沙特 HR 与阿语金额大写计算器，100% 本地运行（`connect-src 'none'`，首屏冷入口仅 `5,989 B`，零上传，MIT 开源）。**
 
+**v4.5.0 更新。** 本地构建新增阿语自定义 PDF 指南，说明如何选择 PDF 或扫描件、手动放置可填写字段，再用 CSV 或 Excel（`.xlsx`）批量填充。文件全程由本机浏览器处理。[静态部署](#静态部署) · [变更记录](CHANGELOG.md)
+
 **v4.4.1 更新。** 完成 15 项深度代码审查安全/正确性/隐私加固（`AF-R1-01`–`AF-R1-15`）及并发上传竞态修复（首屏冷入口仍为 `5,989 B / 2,436 B` gz，`+0 B`）：离职金扣款与 BigInt 发票舍入在预览与导出 PDF 间 1:1 一致、空白自定义模板零虚构默认行、印章与批量任务单调版本号防竞态、批量列精确优先匹配与三态空单元格清空、带引号 `.tsv` 解析、本地表格回历预览与 PDF 一致、`zh-receipt` 默认字形 100% 覆盖且自定义 PDF 按需加载 CJK 回退字体、扫描 PDF 真实 `<canvas>` 渲染与键盘框选编辑、合并自定义表单完全展平（0 孤立 `/Widget`），以及冷首屏高级入口首击与 `.xls` 转换提示。[R1 验证报告](docs/reports/R1-FIX-AF-verification.md)
 
 **v4.4.0 更新。** 阿语工资单支持按旧制独立口径估算沙特社保（GOSI，`45,000 SAR` 封顶），并在单份或批量导出前按整数哈拉拉校验沙特 IBAN（`Mod-97`）、10 位证件号及实发金额（零原始 IBAN/证件号写入导出 PDF）；自定义模板支持本机浏览器持久化保存及版本化 JSON 导入/导出；上线第 8 个零脚本（`0 B` JS）阿语 SEO 落地页 [沙特工资单与社保指南](https://otiapois.github.io/arabiform/ar/saudi-payroll-gosi-payslip-pdf/)（共 17 条路由，首屏冷入口 `+0 B` 保持 `5,989 B / 2,436 B` gz，突破 **101,139** 固定种子模糊用例）。[功能说明](docs/subsystems/commercial-pdf.md#saudi-payroll-checks)
@@ -24,7 +26,7 @@
 <details>
 <summary>展开完整技术能力清单（`/?mode=advanced` 高级工作台 + 离线 CLI）</summary>
 
-打开 `/?mode=advanced`（或首页底部的「高级设置」入口）即可使用中/英/阿三语完整专业工作台：从零创建或在扁平/扫描 PDF 上手动绘制 AcroForm 字段（Design fields）、多模板按人组包并生成双语目录、分项明细单、模板/批次差异对比与选择性重印、已填 PDF 反向提取 CSV/XLSX、SHA-256/二维码交接清单验真、跨批次台账合并，以及一键生成 POSIX/PowerShell 离线 CLI 配方命令。全部 17 条静态路由（含 8 个零脚本 `0 B` JS 静态落地页）见[静态部署](#静态部署)。
+打开 `/?mode=advanced`（或首页底部的「高级设置」入口）即可使用中/英/阿三语完整专业工作台：从零创建或在扁平/扫描 PDF 上手动绘制 AcroForm 字段（Design fields）、多模板按人组包并生成双语目录、分项明细单、模板/批次差异对比与选择性重印、已填 PDF 反向提取 CSV/XLSX、SHA-256/二维码交接清单验真、跨批次台账合并，以及一键生成 POSIX/PowerShell 离线 CLI 配方命令。本地构建包含 18 条路由，其中 9 个指南页无需 JavaScript。[静态部署](#静态部署)
 
 </details>
 
@@ -350,7 +352,7 @@ npm run test:e2e
 
 ## 静态部署
 
-`npm run build` 将十六条静态路由、站点地图、`robots.txt`、本地资源及许可文件写入 `dist/`。每条路由都有自己的 canonical。表单填充与混排印前两组页面各有英阿互相指向的 `hreflang`，`x-default` 指向各自的英文页。以下是阿语功能页面相对于挂载路径的地址。
+`npm run build` 将 18 条静态路由、站点地图、`robots.txt`、本地资源及许可文件写入 `dist/`。每条路由都有自己的 canonical。表单填充与混排印前两组页面各有英阿互相指向的 `hreflang`，`x-default` 指向各自的英文页。以下是阿语功能页面相对于挂载路径的地址。
 
 - 阿语金额大写 `ar/tafqeet-numbers-to-arabic-words/`
 - 阿语收付款凭证 `ar/arabic-receipt-voucher-pdf/`
@@ -361,10 +363,12 @@ npm run test:e2e
 - 伊斯兰历与公历换算 `ar/hijri-gregorian-date-converter-pdf/`
 - 沙特 Nitaqat 本地化用工比例估算 `ar/saudi-nitaqat-calculator/`
 - 采购单和工资单 `ar/arabic-purchase-order-payslip-pdf/`
+- 沙特工资单与社保 `ar/saudi-payroll-gosi-payslip-pdf/`
+- 将 PDF 或扫描件做成可填写的模板 `ar/arabic-custom-pdf-form-builder/`
 
-考勤和请假指南直接呈现静态 HTML，打开时无需加载 JavaScript。样本在阿语工作台中打开。简体中文从工作台页眉选择。
+9 个指南页均为静态 HTML，无 JavaScript 或内联样式。本地预览时，从首页页脚进入阿语工作台指南，再点击「إنشاء نموذج PDF قابل للتعبئة بالعربية」打开自定义模板指南。该指南通过同一挂载下的 `?lang=ar` 打开阿语首页。简体中文从工作台页眉选择。
 
-`SITE_URL` 填公开的 HTTPS 源，只包含协议和主机。`VITE_BASE` 填 `dist/` 的 URL 挂载路径，默认是 `/`。分别在 `/`、`/arabiform/` 和 `/tools/arabiform/` 构建并运行严格发布检查，每次构建和检查使用同一组配置。v4.2.0 要求三种挂载下各路由的冷入口 JavaScript 不超过 15,000 原始字节和 6,000 gzip 字节。工作台、PDF、CJK 嵌入字体、HarfBuzz 和 QR 模块在操作需要时从本地加载。[静态路由与发布校验](docs/subsystems/commercial-and-seo.md#static-routes-and-metadata)
+`SITE_URL` 填公开的 HTTPS 源，只包含协议和主机。`VITE_BASE` 填 `dist/` 的 URL 挂载路径，默认是 `/`。分别在 `/`、`/arabiform/` 和 `/tools/arabiform/` 构建并运行严格发布检查，每次构建和检查使用同一组配置。三种挂载的工作台冷入口 JavaScript 均限于 6,500 原始字节和 2,600 gzip 字节。工作台、PDF、CJK 嵌入字体、HarfBuzz 和 QR 模块在操作需要时从本地加载。[静态路由与发布校验](docs/subsystems/commercial-and-seo.md#static-routes-and-metadata)
 
 | 公开地址 | `SITE_URL` | `VITE_BASE` |
 | --- | --- | --- |

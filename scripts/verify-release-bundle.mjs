@@ -8,7 +8,7 @@ import { normalizeBasePath } from '../src/core/ux/base-path.mjs'
 const project = fileURLToPath(new URL('../', import.meta.url))
 const dist = join(project, 'dist')
 const base = normalizeBasePath(process.env.VITE_BASE)
-const mountedPath = (path) => base === '/' || path === '/' ? base + path.slice(1) : base + path.slice(1) + '/'
+const mountedPath = (path) => base + path.slice(1) + (base !== '/' && !path.endsWith('/') ? '/' : '')
 const localHost = 'arabiform.example'
 const arabicRoute = '/ar/pdf-mail-merge'
 const landingDemos = new Map([
@@ -23,9 +23,11 @@ const nitaqatRoute = '/ar/saudi-nitaqat-calculator'
 const procurementPayrollRoute = '/ar/arabic-purchase-order-payslip-pdf'
 const certificateRoute = '/ar/arabic-appreciation-certificate-pdf'
 const saudiPayrollRoute = '/ar/saudi-payroll-gosi-payslip-pdf'
+const customPdfRoute = '/ar/arabic-custom-pdf-form-builder/'
 const certificateLink = base + '?lang=ar&template=ar-certificate-appreciation'
 const certificateLinks = [certificateLink, certificateLink + '&tab=batch']
 const saudiPayrollLink = base + '?lang=ar&template=ar-payslip'
+const customPdfLink = base + '?lang=ar'
 const gosiReference = 'https://beta.gosi.gov.sa/en/news/0026062025'
 const standaloneTools = new Map([
   [tafqeetRoute, ['src/web/tafqeet-entry.ts', 'src/core/tafqeet/engine.ts', 'data-tafqeet-engine', 'Tafqeet']],
@@ -47,7 +49,7 @@ const menaDemos = new Map([
   [hijriRoute, ['delivery-note']],
   [procurementPayrollRoute, ['purchase-order', 'salary-payslip']],
 ])
-const arabicSelfAlternates = new Set([certificateRoute, saudiPayrollRoute])
+const arabicSelfAlternates = new Set([certificateRoute, saudiPayrollRoute, customPdfRoute])
 const landingRoutes = new Set([...landingDemos.keys(), ...menaDemos.keys(), ...standaloneTools.keys(), ...arabicSelfAlternates])
 const entryFreeLandings = new Set([...landingRoutes].filter(route => !standaloneTools.has(route)))
 const languagePairs = [
@@ -287,7 +289,8 @@ function checkInternalLinks(html, path) {
   for (const href of links) {
     requireCheck(href?.startsWith('#') || known.has(href?.split('#', 1)[0]) ||
       (path === certificateRoute && certificateLinks.includes(href)) ||
-      (path === saudiPayrollRoute && [saudiPayrollLink, gosiReference].includes(href)), path + ' has an unexpected internal link: ' + href)
+      (path === saudiPayrollRoute && [saudiPayrollLink, gosiReference].includes(href)) ||
+      (path === customPdfRoute && href === customPdfLink), path + ' has an unexpected internal link: ' + href)
   }
   if (path === certificateRoute) requireCheck(certificateLinks.every(launch => links.filter(href => href === launch).length === 1),
     path + ' needs one local link each to its single and batch templates')
@@ -295,6 +298,8 @@ function checkInternalLinks(html, path) {
     requireCheck(links.filter(href => href === saudiPayrollLink).length === 1, path + ' needs one local link to its payslip template')
     requireCheck(links.filter(href => href === gosiReference).length === 1, path + ' needs one link to the official GOSI announcement')
   }
+  if (path === customPdfRoute) requireCheck(links.filter(href => href === customPdfLink).length === 1,
+    path + ' needs one local link to the Arabic workbench')
   if (landingDemos.has(path)) {
     const launch = mountedPath(landingDemos.get(path)) + '#bidi-preflight-demo'
     requireCheck(links.filter(href => href === launch).length === 1, path + ' needs one link to its workbench demo')
@@ -358,12 +363,12 @@ function verifyRelease() {
     requireCheck(!strict || !source.toLowerCase().includes(localHost), 'dist/' + path + ' contains the ' + localHost + ' placeholder')
     return source
   }
-  const pages = routes.map(route => (route === '/' ? '' : route.slice(1) + '/') + 'index.html')
+  const pages = routes.map(route => route.slice(1) + (route.endsWith('/') ? '' : '/') + 'index.html')
   const actual = readdirSync(dist, { recursive: true, encoding: 'utf8' })
     .filter(path => /\.html$/i.test(path)).map(path => path.split(sep).join('/'))
   const expected = base === '/' ? pages : [...pages, '404.html']
   requireCheck(actual.length === expected.length && expected.every(path => actual.includes(path)),
-    'dist must contain exactly the seventeen ArabiForm HTML routes and the applicable fallback')
+    `dist must contain exactly ${routes.length} ArabiForm HTML routes and the applicable fallback`)
   const policy = checkHeaders()
   if (base !== '/') {
     requireCheck(read('.nojekyll') === '', 'dist/.nojekyll must be present for Pages')
@@ -411,7 +416,7 @@ function verifyRelease() {
   requireCheck(/<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/.test(sitemap) &&
     sitemap.includes('</urlset>') && [...sitemap.matchAll(/<url>/g)].length === routes.length &&
     urls.length === routes.length && routes.every(route => urls.includes(site.origin + mountedPath(route))),
-  'sitemap.xml must list the seventeen canonical URLs')
+  `sitemap.xml must list the ${routes.length} canonical URLs`)
   const robots = read('robots.txt').replaceAll('\r\n', '\n')
   requireCheck(robots === `User-agent: *\nAllow: ${base}\nSitemap: ${site.origin}${base}sitemap.xml\n`,
     'robots.txt must allow the build mount and point to the canonical sitemap')
@@ -420,7 +425,7 @@ function verifyRelease() {
     if (standaloneTools.has(route)) requireCheck(raw <= 12_000, route + ' standalone entry JS exceeds 12000 raw bytes: ' + raw)
     else requireCheck(raw <= 6_500 && gzip <= 2_600, route + ' entry JS exceeds its budget: ' + raw + ' raw / ' + gzip + ' gzip bytes')
   }
-  console.log('Verified seventeen routes, sitemap, response headers, notices and CI for ' + site.origin + (strict ? ' (strict origin)' : ''))
+  console.log(`Verified ${routes.length} routes, sitemap, response headers, notices and CI for ` + site.origin + (strict ? ' (strict origin)' : ''))
   const entryFree = sizes.filter(({ gzip }) => gzip === 0).map(({ route }) => mountedPath(route))
   if (entryFree.length) console.log('Entry-free landing shells: ' + entryFree.join(', '))
   for (const { route, raw, gzip } of sizes) {

@@ -5,11 +5,11 @@ const calculators = ['/ar/saudi-end-of-service-calculator-pdf', '/ar/hijri-grego
 const saudiPayrollRoute = '/ar/saudi-payroll-gosi-payslip-pdf';
 const entryFreeLandings = ['/arabic-pdf-bidi-preflight', '/ar/arabic-pdf-bidi-preflight', '/ar/arabic-receipt-voucher-pdf',
   '/ar/arabic-tax-invoice-quote-pdf', '/ar/arabic-hr-attendance-leave-pdf', '/ar/arabic-purchase-order-payslip-pdf',
-  '/ar/arabic-appreciation-certificate-pdf', saudiPayrollRoute];
+  '/ar/arabic-appreciation-certificate-pdf', saudiPayrollRoute, '/ar/arabic-custom-pdf-form-builder/'];
 const routes = ['/', '/arabic-pdf-form-filler', '/ar/pdf-mail-merge', '/preserve-leading-zeros-pdf', '/privacy-and-proof',
   '/ar/tafqeet-numbers-to-arabic-words', ...calculators, ...entryFreeLandings];
 
-test('seventeen direct prerendered routes serve distinct metadata and production headers', async ({ page, request }) => {
+test('eighteen direct prerendered routes serve distinct metadata and production headers', async ({ page, request }) => {
   const files = await readdir('dist', { recursive: true });
   expect(files.filter(path => path.endsWith('.html'))).toHaveLength(routes.length);
   const titles = new Set<string>();

@@ -6,7 +6,9 @@
 
 [Open Auto-Fill PDF Forms (GitHub Pages)](https://otiapois.github.io/arabiform/) · [Arabic RTL (`?lang=ar`)](https://otiapois.github.io/arabiform/?lang=ar) · [Simplified Chinese (`?lang=zh`)](https://otiapois.github.io/arabiform/?lang=zh) · [Full Advanced Workbench (`?mode=advanced`)](https://otiapois.github.io/arabiform/?mode=advanced) · [SmartBio Tools Mirror](https://www.smartbiocreator.top/tools/arabiform/)
 
-**New in v4.4.1.** Hardens security, correctness, and PDF fidelity across 15 deep code review fixes (`AF-R1-01`–`AF-R1-15`) plus simultaneous PDF/sheet batch-race protection (`+0 B` cold JS at `5,989 B / 2,436 B` gz): exact `BigInt` EOSB deductions & invoice rounding parity, zero fabricated rows in header-only custom templates, exact-first batch column matching with 3-state blank clearing, quoted `.tsv` parsing, 1:1 offline tabular Hijri preview/PDF parity, on-demand CJK fallback for custom PDFs, real scanned-PDF `<canvas>` + keyboard box inspector, flattened custom merged PDFs (`0` orphan `/Widget`s), and explicit `.xls` → `.xlsx`/`.csv` guidance. [R1 Verification Report](docs/reports/R1-FIX-AF-verification.md)
+**New in v4.5.0.** The local build adds an Arabic guide for choosing a PDF or scan, placing editable fields by hand, and filling them from CSV or Excel (`.xlsx`). The browser processes the files on your device. [Static build](#static-build) · [Changelog](CHANGELOG.md)
+
+**v4.4.1.** Hardens security, correctness, and PDF fidelity across 15 deep code review fixes (`AF-R1-01`–`AF-R1-15`) plus simultaneous PDF/sheet batch-race protection (`+0 B` cold JS at `5,989 B / 2,436 B` gz): exact `BigInt` EOSB deductions & invoice rounding parity, zero fabricated rows in header-only custom templates, exact-first batch column matching with 3-state blank clearing, quoted `.tsv` parsing, 1:1 offline tabular Hijri preview/PDF parity, on-demand CJK fallback for custom PDFs, real scanned-PDF `<canvas>` + keyboard box inspector, flattened custom merged PDFs (`0` orphan `/Widget`s), and explicit `.xls` → `.xlsx`/`.csv` guidance. [R1 Verification Report](docs/reports/R1-FIX-AF-verification.md)
 
 **In v4.4.0.** Estimate Saudi GOSI locally under the prior-scheme model (`45,000 SAR` wage cap, honest applicability disclaimer), run exact-halala WPS payroll preflight (Saudi IBAN Mod-97 & 10-digit ID/Iqama checks with `0` raw IBAN/ID written into exported PDFs) for single or batch payslips, and save/import/export reusable custom templates locally in your browser (`17` routes, `8/8` script-free `0 B` JS static guides, `+0 B` cold entry JS at `5,989 B / 2,436 B` gz, **101,139** fixed-seed fuzz cases). [Saudi Payroll & GOSI Guide](https://otiapois.github.io/arabiform/ar/saudi-payroll-gosi-payslip-pdf/) · [Feature details](docs/subsystems/commercial-pdf.md#saudi-payroll-checks)
 
@@ -24,7 +26,7 @@
 <details>
 <summary>Full technical capability catalog (browser workbench & offline CLI)</summary>
 
-Open `/?mode=advanced` (or the **Advanced settings** drawer on `/`) for the full power workbench in English, Arabic RTL, or Simplified Chinese: create reusable AcroForm templates from scratch or over flat/scanned PDFs (`Design fields`), assemble multi-template per-person print packets with bilingual TOCs, generate itemized statements, compare template versions or batch exports for selective reprinting, extract saved AcroForm values to CSV/XLSX, verify delivered PDFs or QR receipts against SHA-256 custody manifests, consolidate cross-batch custody ledgers, and generate copy-paste POSIX/PowerShell CLI recipes. See [Static build](#static-build) for all 17 route paths (including 8 script-free `0 B` JS static guides).
+Open `/?mode=advanced` (or the **Advanced settings** drawer on `/`) for the full power workbench in English, Arabic RTL, or Simplified Chinese: create reusable AcroForm templates from scratch or over flat/scanned PDFs (`Design fields`), assemble multi-template per-person print packets with bilingual TOCs, generate itemized statements, compare template versions or batch exports for selective reprinting, extract saved AcroForm values to CSV/XLSX, verify delivered PDFs or QR receipts against SHA-256 custody manifests, consolidate cross-batch custody ledgers, and generate copy-paste POSIX/PowerShell CLI recipes. The local build includes 18 routes and 9 script-free guides. [Static build](#static-build)
 
 </details>
 
@@ -399,7 +401,7 @@ For Windows development, keep the checkout, worktrees, dependencies, and Python 
 
 ## Static build
 
-`npm run build` writes sixteen static routes to `dist/` along with local assets, a sitemap, `robots.txt`, Cloudflare Pages `_headers` and `_redirects`, and license notices. Cloudflare Pages and local production preview redirect `/ar` and `/ar/` to `/ar/pdf-mail-merge`.
+`npm run build` writes 18 static routes to `dist/` along with local assets, a sitemap, `robots.txt`, Cloudflare Pages `_headers` and `_redirects`, and license notices. Cloudflare Pages and local production preview redirect `/ar` and `/ar/` to `/ar/pdf-mail-merge`.
 
 - `/`
 - `/arabic-pdf-form-filler`
@@ -409,7 +411,7 @@ For Windows development, keep the checkout, worktrees, dependencies, and Python 
 - `/preserve-leading-zeros-pdf`
 - `/privacy-and-proof`
 
-Use these eight Arabic feature page paths relative to the mount.
+These Arabic feature page paths are relative to the mount.
 
 - Tafqeet amount converter `ar/tafqeet-numbers-to-arabic-words/`
 - Cash receipt and payment voucher `ar/arabic-receipt-voucher-pdf/`
@@ -420,8 +422,10 @@ Use these eight Arabic feature page paths relative to the mount.
 - Saudi Nitaqat ratio estimator `ar/saudi-nitaqat-calculator/`
 - Purchase order and salary payslip `ar/arabic-purchase-order-payslip-pdf/`
 - Appreciation and completion certificates `ar/arabic-appreciation-certificate-pdf/`
+- Saudi payroll and GOSI guide `ar/saudi-payroll-gosi-payslip-pdf/`
+- Create a fillable PDF from a template or scan `ar/arabic-custom-pdf-form-builder/`
 
-The Arabic HR guide is static HTML with no entry JavaScript. The samples open in the Arabic workbench. Simplified Chinese is a workbench language selected in the header.
+The nine informational guides use static HTML with no JavaScript or inline styles. To reach the custom PDF guide in the local preview, follow the Arabic workbench link in the home footer, then choose «إنشاء نموذج PDF قابل للتعبئة بالعربية». The guide opens the Arabic home at `?lang=ar` within the same mount. Simplified Chinese is a workbench language selected in the header.
 
 Set `SITE_URL` to the public HTTPS origin (scheme and host only) and `VITE_BASE` to the path where `dist/` will be served. The default base is `/`. Run a separate build and strict release check for `/`, `/arabiform/` and `/tools/arabiform/`, with the same origin and base for each build and verification pair. The gate rejects mismatched metadata or an `https://arabiform.example` fallback. Workbenches have a cold-entry limit of 6,500 raw bytes and 2,600 gzip bytes at all three mounts. The workbench, PDF, CJK embedding font, HarfBuzz and QR code load locally when an action needs them. Each page has its own canonical. Both landing pairs link back to each other as `en` and `ar`, with English as `x-default`. [Commercial and SEO contract](docs/subsystems/commercial-and-seo.md)
 
@@ -449,7 +453,9 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 
 [افتح تعبئة وإنشاء نماذج PDF (العربية)](https://otiapois.github.io/arabiform/?lang=ar) · [واجهة الأدوات الكاملة (`?mode=advanced`)](https://otiapois.github.io/arabiform/?mode=advanced&lang=ar) · [مرآة SmartBio](https://www.smartbiocreator.top/tools/arabiform/?lang=ar)
 
-**الجديد في v4.4.1.** حزمة تقوية للأمان والدقّة والخصوصية تغلق 15 ملاحظة مراجعة عميقة (`AF-R1-01`–`AF-R1-15`) مع حماية تزامن رفع PDF والجدول دون زيادة في الحجم (`5,989 B / 2,436 B` gz): تطابق خصومات نهاية الخدمة وتقريب الفواتير بـ `BigInt` بين المعاينة وPDF، وصفر صفوف وهمية في القوالب المخصّصة، ومطابقة أعمدة دقيقة أولًا مع مسح الخلايا الفارغة، وتحليل `.tsv` المقتبسة، وتطابق التاريخ الهجري المحلي 1:1، وخط CJK احتياطي عند الحاجة للقوالب المخصّصة، ومعاينة `<canvas>` حقيقية للملفات الممسوحة ضوئيًا مع محرّر بلوحة المفاتيح، ودمج AcroForm مسطّح بصفر `/Widget` يتيمة. [تقرير تحقق R1](docs/reports/R1-FIX-AF-verification.md)
+**الجديد في v4.5.0.** يتضمّن البناء المحلي دليلًا عربيًا لاختيار ملف PDF أو مستند ممسوح ضوئيًا، وإضافة حقول قابلة للتعبئة يدويًا، وتعبئتها من جدول CSV أو Excel بصيغة `.xlsx`. يعالج المتصفح الملفات على جهازك. [بناء الموقع](#بناء-الموقع-ونشره) · [سجل التغييرات](CHANGELOG.md#ملخص-بالعربية)
+
+**في v4.4.1.** حزمة تقوية للأمان والدقّة والخصوصية تغلق 15 ملاحظة مراجعة عميقة (`AF-R1-01`–`AF-R1-15`) مع حماية تزامن رفع PDF والجدول دون زيادة في الحجم (`5,989 B / 2,436 B` gz): تطابق خصومات نهاية الخدمة وتقريب الفواتير بـ `BigInt` بين المعاينة وPDF، وصفر صفوف وهمية في القوالب المخصّصة، ومطابقة أعمدة دقيقة أولًا مع مسح الخلايا الفارغة، وتحليل `.tsv` المقتبسة، وتطابق التاريخ الهجري المحلي 1:1، وخط CJK احتياطي عند الحاجة للقوالب المخصّصة، ومعاينة `<canvas>` حقيقية للملفات الممسوحة ضوئيًا مع محرّر بلوحة المفاتيح، ودمج AcroForm مسطّح بصفر `/Widget` يتيمة. [تقرير تحقق R1](docs/reports/R1-FIX-AF-verification.md)
 
 **في v4.4.0.** تقدير اشتراك التأمينات (GOSI) وفق نموذج مستقل للنظام السابق (سقف 45,000 ريال)، وفحص بيانات حماية الأجور (WPS: فحص IBAN `Mod-97` وصيغة الهوية/الإقامة دون كتابتها في ملف PDF المُصدَّر) لكشف فردي أو دفعة، وحفظ/استيراد/تصدير القوالب المخصصة محليًا في متصفحك (17 مسارًا، 8 أدلة ثابتة بـ `0 B` JavaScript، `+0 B` زيادة، و**101,139** عينة fuzz). [دليل كشف الراتب والتأمينات](https://otiapois.github.io/arabiform/ar/saudi-payroll-gosi-payslip-pdf/)
 
@@ -467,7 +473,7 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 <details>
 <summary>فهرس القدرات التقنية الكاملة (واجهة المتصفح `/?mode=advanced` وسطر الأوامر CLI)</summary>
 
-افتح `/?mode=advanced` للوصول الكامل إلى إنشاء قوالب AcroForm من الصفر أو فوق ملفات PDF المسطّحة والممسوحة ضوئيًا، وتجميع حزم المستندات لكل شخص مع فهرس ثنائي اللغة، وإصدار الكشوف المفصّلة، ومقارنة الدفعات لإعادة الطباعة الانتقائية، واستخراج قيم الحقول إلى CSV/XLSX، والتحقّق من بصمات SHA-256 ورموز QR، ودمج سجلات الحيازة، وبناء أوامر سطر الأوامر الجاهزة للنسخ (POSIX وPowerShell). راجع [قسم بناء الموقع](#بناء-الموقع-ونشره) لقائمة المسارات الـ 17 الكاملة (منها 8 أدلة ثابتة بـ `0 B` JavaScript).
+افتح `/?mode=advanced` للوصول الكامل إلى إنشاء قوالب AcroForm من الصفر أو فوق ملفات PDF المسطّحة والممسوحة ضوئيًا، وتجميع حزم المستندات لكل شخص مع فهرس ثنائي اللغة، وإصدار الكشوف المفصّلة، ومقارنة الدفعات لإعادة الطباعة الانتقائية، واستخراج قيم الحقول إلى CSV/XLSX، والتحقّق من بصمات SHA-256 ورموز QR، ودمج سجلات الحيازة، وبناء أوامر سطر الأوامر الجاهزة للنسخ (POSIX وPowerShell). يتضمّن البناء المحلي 18 مسارًا، منها 9 أدلة ثابتة خالية من JavaScript. [بناء الموقع](#بناء-الموقع-ونشره)
 
 </details>
 
@@ -824,7 +830,7 @@ npm run arabiform-cli -- --mode studio --template certificate-bilingual --out-di
 
 ### بناء الموقع ونشره
 
-تُحفَظ صفحات الموقع الثابتة الخمس عشرة وأصولها وخريطة الموقع وتراخيص الحزم في `dist/`. لكل صفحة رابط أساسي خاص بها. تربط صفحتا تعبئة النماذج وصفحتا فحص النص والطباعة بين النسختين العربية والإنجليزية في كل زوج، وتُستخدَم الإنجليزية للإحالة `x-default`. مسارات الأدوات والأدلّة العربية التالية نسبةً إلى مسار نشر الموقع. [قائمة المسارات الكاملة](docs/subsystems/commercial-and-seo.md#static-routes-and-metadata)
+يُخرج البناء 18 صفحة ثابتة مع أصولها وخريطة الموقع وتراخيص الحزم في `dist/`. لكل صفحة رابط أساسي خاص بها. تربط صفحتا تعبئة النماذج وصفحتا فحص النص والطباعة بين النسختين العربية والإنجليزية في كل زوج، وتُستخدَم الإنجليزية للإحالة `x-default`. مسارات الأدوات والأدلّة العربية التالية نسبةً إلى مسار نشر الموقع. [قائمة المسارات الكاملة](docs/subsystems/commercial-and-seo.md#static-routes-and-metadata)
 
 - التفقيط `ar/tafqeet-numbers-to-arabic-words/`
 - سند القبض والصرف `ar/arabic-receipt-voucher-pdf/`
@@ -834,8 +840,11 @@ npm run arabiform-cli -- --mode studio --template certificate-bilingual --out-di
 - تحويل التاريخ الهجري والميلادي `ar/hijri-gregorian-date-converter-pdf/`
 - تقدير نسبة التوطين في نطاقات `ar/saudi-nitaqat-calculator/`
 - أمر الشراء وكشف الراتب `ar/arabic-purchase-order-payslip-pdf/`
+- شهادات الشكر والتقدير `ar/arabic-appreciation-certificate-pdf/`
+- كشف الراتب السعودي والتأمينات `ar/saudi-payroll-gosi-payslip-pdf/`
+- إنشاء نموذج PDF قابل للتعبئة `ar/arabic-custom-pdf-form-builder/`
 
-يظهر دليل الحضور والإجازات مباشرةً في HTML دون تحميل JavaScript عند فتحه. تفتح روابطه العينات في واجهة العمل العربية، ويمكن اختيار الصينية المبسّطة من واجهة العمل.
+تظهر الأدلة التسعة مباشرةً في HTML دون JavaScript أو تنسيقات مضمّنة. للوصول إلى دليل القوالب المخصّصة في المعاينة المحلية، افتح رابط واجهة العمل العربية في أسفل الصفحة الرئيسية، ثم اختر «إنشاء نموذج PDF قابل للتعبئة بالعربية». يفتح الدليل الصفحة الرئيسية بالعربية عبر `?lang=ar` ضمن مسار النشر نفسه. ويمكن اختيار الصينية المبسّطة من واجهة العمل.
 
 اضبط `SITE_URL` على عنوان HTTPS للموقع (البروتوكول واسم المضيف فقط)، و`VITE_BASE` على المسار الذي ستنشر فيه محتويات `dist/`. المسار الافتراضي هو `/`. ابنِ الموقع وشغّل فحص الإصدار الصارم لكلٍّ من `/` و`/arabiform/` و`/tools/arabiform/` باستخدام العنوان والمسار نفسيهما في كل بناء وفحص.
 
@@ -849,4 +858,4 @@ npm run build && npm run verify:release -- --strict-origin "$SITE_URL"
 
 في مستودع `otiapois/arabiform`، اختر **GitHub Actions** ضمن **Settings → Pages → Source**. يبني سير العمل الموقع ويفحصه عند الدفع إلى `main` أو التشغيل اليدوي من `main`، ثم ينشر `dist/` عبر بيئة `github-pages`. مسار واجهة العمل العربية هو `/arabiform/ar/pdf-mail-merge/`. [إعداد GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
 
-أبقِ `VITE_BASE` مضبوطًا عند تشغيل `npm run preview` لعرض النسخة المبنية على مسارها. تتضمّن صفحات المسار الفرعي سياسة أمان المحتوى في HTML. تطبّق Cloudflare Pages والمعاينة المحلية ترويسات HTTP الإضافية من `_headers`. يمكنك ضبط ترويسات مكافئة على أي استضافة أخرى تدعمها. يشترط إصدار v4.2.0 ألا يتجاوز حجم JavaScript الأوّلي 15,000 بايت قبل الضغط و6,000 بايت بعد ضغط gzip في مسارات النشر الثلاثة. تُحمَّل واجهة العمل وشفرات PDF وHarfBuzz ورموز QR وخط تضمين الصينية محليًا عند الحاجة إليها. [أوامر بناء الإصدار في PowerShell وPOSIX](docs/launch/cloudflare-pages-7day-launch.md#strict-origin-build) · [عقد الإعدادات التجارية وتهيئة محركات البحث](docs/subsystems/commercial-and-seo.md)
+أبقِ `VITE_BASE` مضبوطًا عند تشغيل `npm run preview` لعرض النسخة المبنية على مسارها. تتضمّن صفحات المسار الفرعي سياسة أمان المحتوى في HTML. تطبّق Cloudflare Pages والمعاينة المحلية ترويسات HTTP الإضافية من `_headers`. يمكنك ضبط ترويسات مكافئة على أي استضافة أخرى تدعمها. الحدّ الأقصى لحجم JavaScript الأوّلي لواجهة العمل هو 6,500 بايت قبل الضغط و2,600 بايت بعد ضغط gzip في مسارات النشر الثلاثة. تُحمَّل واجهة العمل وشفرات PDF وHarfBuzz ورموز QR وخط تضمين الصينية محليًا عند الحاجة إليها. [أوامر بناء الإصدار في PowerShell وPOSIX](docs/launch/cloudflare-pages-7day-launch.md#strict-origin-build) · [عقد الإعدادات التجارية وتهيئة محركات البحث](docs/subsystems/commercial-and-seo.md)

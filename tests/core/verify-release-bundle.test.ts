@@ -40,7 +40,7 @@ function withBundle(site: string | undefined, check: (dist: string, verify: (arg
       'src/web/pages/SaudiEosbLandingShell.tsx', 'src/web/pages/HijriDateLandingShell.tsx',
       'src/web/pages/NitaqatLandingShell.tsx', 'src/web/pages/ProcurementPayslipLandingShell.tsx',
       'src/web/pages/AppreciationCertificateLandingShell.tsx', 'src/web/pages/LandingFaqList.tsx',
-      'src/web/pages/SaudiPayrollLandingShell.tsx',
+      'src/web/pages/SaudiPayrollLandingShell.tsx', 'src/web/pages/CustomPdfLandingShell.tsx',
       'src/core/templates/mena-starter-ids.ts',
       'src/core/saudi-payroll/gosi-wps.ts', 'src/core/validation/iban.ts',
       'src/core/commercial/decimal.ts', 'src/core/statement/data.ts', 'src/core/tafqeet/engine.ts',
@@ -115,7 +115,7 @@ it('accepts the default local build and rejects an extra HTML page', () => {
     writeFileSync(join(dist, 'extra.html'), '<title>Extra</title>');
     const extra = verify();
     expect(extra.status).toBe(1);
-    expect(extra.stderr).toContain('exactly the seventeen');
+    expect(extra.stderr).toContain('exactly 18');
   });
 }, 30_000);
 
@@ -276,7 +276,7 @@ it('rejects broken reciprocal metadata, unconfined landing assets, and missing g
   });
 }, 30_000);
 
-it.each(['/arabiform/', '/tools/arabiform/'])('verifies seventeen indexable routes and confined assets under %s', (base) => {
+it.each(['/arabiform/', '/tools/arabiform/'])('verifies eighteen indexable routes and confined assets under %s', (base) => {
   const origin = 'https://release-check.invalid';
   withBundle(origin, (dist, verify) => {
     const valid = verify(['--strict-origin', origin]);
@@ -291,6 +291,29 @@ it.each(['/arabiform/', '/tools/arabiform/'])('verifies seventeen indexable rout
     const fallback = join(dist, '404.html');
     writeFileSync(fallback, readFileSync(fallback, 'utf8').replace('content="noindex"', 'content="index"'));
     expect(verify(['--strict-origin', origin]).stderr).toContain('stay out of the index');
+  }, base);
+}, 30_000);
+
+it('requires the Arabic custom PDF guide to be static, reachable, and linked to the mounted workbench', () => {
+  const base = '/tools/arabiform/';
+  const origin = 'https://release-check.invalid';
+  const route = 'ar/arabic-custom-pdf-form-builder/';
+  withBundle(origin, (dist, verify) => {
+    const page = join(dist, route, 'index.html');
+    const html = readFileSync(page, 'utf8');
+    const checkMutation = (contents: string, message: string) => {
+      writeFileSync(page, contents);
+      expect(verify(['--strict-origin', origin]).stderr).toContain(message);
+    };
+    checkMutation(html.replace(`${base}?lang=ar`, '/?lang=ar'), 'has an unexpected internal link');
+    checkMutation(html.replace('?lang=ar', ''), 'needs one local link to the Arabic workbench');
+    checkMutation(html.replace('hreflang="ar"', 'hreflang="en"'), 'has unexpected hreflang alternates');
+    checkMutation(html.replace('</head>', '<script type="application/ld+json">{}</script></head>'), 'zero script elements');
+    checkMutation(html.replace('<h1 ', '<h1 style="margin:0" '), 'must use only the local stylesheet');
+    writeFileSync(page, html);
+    const mailMerge = join(dist, 'ar/pdf-mail-merge/index.html');
+    writeFileSync(mailMerge, readFileSync(mailMerge, 'utf8').replace(`href="${base}${route}"`, `href="${base}"`));
+    expect(verify(['--strict-origin', origin]).stderr).toContain(`/${route} must be reachable`);
   }, base);
 }, 30_000);
 

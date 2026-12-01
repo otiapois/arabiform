@@ -5,7 +5,7 @@ Record the release commit and the preview and production origins when they are a
 ## Before deployment
 
 - [ ] Use Node 24 and Python 3.13. Run typecheck, unit tests, fixture byte checks, the 4× PyMuPDF sweep for all ten MENA starters, and at least 89,000 seeded fuzz cases with zero discards and zero crashes on the release commit. Run the full desktop and mobile Microsoft Edge suite, including selected downloads, keyboard navigation, live language changes, companion calculators and demos, and the A11 summary, samples, and CLI recipe controls. [Local verification commands](../../README.md#run-and-verify-locally)
-- [ ] Build with the intended public HTTPS origin and mount, and run the strict-origin check below. It verifies exactly fifteen static routes, unique titles and descriptions, self-canonicals, the two reciprocal `hreflang` pairs, JSON-LD, sitemap and robots metadata, Arabic root `lang="ar" dir="rtl"`, and zero named forms. Record cold entry JavaScript at `/`, `/arabiform/`, and `/tools/arabiform/`. In v4.2.0 each route must stay at or below 15,000 raw bytes and 6,000 gzip bytes. Standalone calculator shells also have a 12,000-byte raw limit. Verify six entry-free routes and check that idle routes request zero PDF, CJK embedding font, HarfBuzz, QR or worker JavaScript. [Release contract](../subsystems/commercial-and-seo.md#static-routes-and-metadata)
+- [ ] Build with the intended public HTTPS origin and mount, and run the strict-origin check below. It verifies eighteen static routes, unique titles and descriptions, self-canonicals, language alternates, structured data, sitemap and robots metadata, Arabic root `lang="ar" dir="rtl"`, and zero named forms. Record workbench cold entry JavaScript at `/`, `/arabiform/`, and `/tools/arabiform/`. Workbench entries must stay at or below 6,500 raw bytes and 2,600 gzip bytes. Standalone calculator entries have a 12,000-byte raw limit. Verify nine guides with zero script tags and inline styles, and check that idle routes request zero PDF, CJK embedding font, HarfBuzz, QR or worker JavaScript. [Release contract](../subsystems/commercial-and-seo.md#static-routes-and-metadata)
 - [ ] Check the `/*` rule in `dist/_headers` for `Content-Security-Policy` with `connect-src 'none'`, `worker-src 'self'` and `form-action 'none'`, plus `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`. Confirm local font assets, the PDF.js worker, the batch worker, synthetic assets and license notices are in the build. [Cloudflare Pages headers](https://developers.cloudflare.com/pages/configuration/headers/)
 
 ## Strict-origin build
@@ -48,13 +48,15 @@ Keep the site as static Pages assets. `_headers` applies to static responses, so
 
 ## Hosted acceptance
 
-1. Fetch all fifteen routes by their direct URLs on the preview and again on the production origin after an authorized release. Follow any redirect and check that the final `200` response has the correct page title and expected CSP. Check the final path and canonical separately. Pages can serve the root page for a missing route, so status alone is insufficient. Check the headers on worker scripts as well. [Cloudflare Pages route matching](https://developers.cloudflare.com/pages/configuration/serving-pages/)
+1. Fetch all eighteen routes by their direct URLs on the preview and again on the production origin after an authorized release. Follow any redirect and check that the final `200` response has the correct page title and expected CSP. Check the final path and canonical separately. Pages can serve the root page for a missing route, so status alone is insufficient. Check the headers on worker scripts as well. [Cloudflare Pages route matching](https://developers.cloudflare.com/pages/configuration/serving-pages/)
 
    ```sh
    site='https://forms.example.org' # Use the deployed URL with any mount and trim its final slash.
    for route in / /arabic-pdf-form-filler /ar/pdf-mail-merge /arabic-pdf-bidi-preflight /ar/arabic-pdf-bidi-preflight /preserve-leading-zeros-pdf /privacy-and-proof \
      /ar/tafqeet-numbers-to-arabic-words /ar/arabic-receipt-voucher-pdf /ar/arabic-tax-invoice-quote-pdf /ar/arabic-hr-attendance-leave-pdf \
-     /ar/saudi-end-of-service-calculator-pdf /ar/hijri-gregorian-date-converter-pdf
+     /ar/saudi-end-of-service-calculator-pdf /ar/hijri-gregorian-date-converter-pdf \
+     /ar/saudi-nitaqat-calculator /ar/arabic-purchase-order-payslip-pdf /ar/arabic-appreciation-certificate-pdf \
+     /ar/saudi-payroll-gosi-payslip-pdf /ar/arabic-custom-pdf-form-builder/
    do
      curl -fsSL -D - -o /dev/null -w 'Final URL: %{url_effective}\n' "$site$route" || exit 1
    done
@@ -87,4 +89,4 @@ Start when an approved URL is available. The suggested target is three completed
 | 6 | Ask prior testers whether they have a specific upcoming batch and what they currently do to prepare it. Record concrete requests, a repeat attempt if observed, and any differences between intended and actual use. |
 | 7 | Review attempted and completed sessions, workflow coverage, repeat intent, and open blockers. Continue a small trial once the hosted and correctness checks pass and the session target is met. Extend testing when evidence is thin. Pause on a reproducible privacy leak, wrong PDF value or incorrect print output until verified fixed. |
 
-Use counts from observed sessions and descriptions of the tested configurations in any public updates. Keep validation outside the runtime and use the fifteen approved A11 routes during the trial.
+Use counts from observed sessions and descriptions of the tested configurations in any public updates. Keep validation outside the runtime and use the approved routes during the trial. [Route list](../subsystems/commercial-and-seo.md#static-routes-and-metadata)

@@ -4,7 +4,7 @@ Stage A2 introduced the typed commercial configuration, bilingual preflight page
 
 ## Static routes and metadata
 
-The build emits seventeen indexable HTML routes with distinct titles and descriptions and self-canonical URLs. The eight informational landings carry FAQ and software metadata as Microdata and contain zero script tags. The workbench and calculator routes keep their localized JSON-LD. Arabic pages set `lang="ar" dir="rtl"`. The sitemap lists the seventeen canonical URLs and `robots.txt` points to that sitemap. Simplified Chinese is available through the workbench language control. Further indexable routes require separate approval, and programmatic SEO requires live indexing and click evidence.
+The build emits eighteen indexable HTML routes with distinct titles and descriptions and self-canonical URLs. The nine informational landings carry FAQ and software metadata as Microdata with zero script tags and zero inline styles. The workbench and calculator routes keep their localized JSON-LD. Arabic pages set `lang="ar" dir="rtl"`. The sitemap lists the eighteen canonical URLs and `robots.txt` points to that sitemap. Simplified Chinese is available through the workbench language control. Further indexable routes require separate approval, and programmatic SEO requires live indexing and click evidence.
 
 | Route | Language | Reciprocal alternate group |
 | --- | --- | --- |
@@ -25,12 +25,15 @@ The build emits seventeen indexable HTML routes with distinct titles and descrip
 | `/ar/arabic-purchase-order-payslip-pdf` | Arabic | — |
 | `/ar/arabic-appreciation-certificate-pdf/` | Arabic | Self `ar` |
 | `/ar/saudi-payroll-gosi-payslip-pdf/` | Arabic | Self `ar` |
+| `/ar/arabic-custom-pdf-form-builder/` | Arabic | Self `ar` |
 
 Each page in a pair emits the same three `rel="alternate"` links with `hreflang="en"`, `hreflang="ar"` and `hreflang="x-default"`. Each language link uses the matching page's canonical URL. `x-default` uses the English page of that pair.
 
 Set `SITE_URL` to the HTTPS origin and `VITE_BASE` to the mount. `npm run build` emits local assets and pre-rendered metadata. `npm run verify:release -- --strict-origin` verifies the configured origin and paths, including the canonical, alternates and sitemap. Exercise `/`, `/arabiform/` and `/tools/arabiform/` as separate builds. For example, with `SITE_URL=https://otiapois.github.io` and `VITE_BASE=/arabiform/`, the Arabic preflight canonical is `https://otiapois.github.io/arabiform/ar/arabic-pdf-bidi-preflight/`.
 
-For v4.4.0 the workbench cold entry budget is **6,500 raw bytes** and **2,600 gzip bytes** at each mount. Standalone calculators retain their 12,000-byte raw limit. The verifier counts the startup scripts and their static imports once per route. Eight informational landings have zero JavaScript bytes and zero inline styles. A workbench action starts deferred interactive code with the server-rendered controls still mounted. Idle routes defer PDF, CJK embedding font, HarfBuzz, QR and worker JavaScript. Local display fonts continue to load from bundled CSS. A Chinese commercial PDF requests its embedding font through a local JavaScript module under the existing CSP. [Commercial PDF engine](commercial-pdf.md)
+The workbench cold entry budget is **6,500 raw bytes** and **2,600 gzip bytes** at each mount. Standalone calculators retain their 12,000-byte raw limit. The verifier counts the startup scripts and their static imports once per route. A workbench action starts deferred interactive code with the server-rendered controls still mounted. Idle routes defer PDF, CJK embedding font, HarfBuzz, QR and worker JavaScript. Local display fonts continue to load from bundled CSS. A Chinese commercial PDF requests its embedding font through a local JavaScript module under the existing CSP. [Commercial PDF engine](commercial-pdf.md)
+
+The Arabic custom PDF guide explains how to add fields to a flat or scanned source and fill them from CSV or XLSX. For scans, the user places and names editable fields over the original image. The workflow uses no OCR and keeps the selected files on the device. From the home footer, open the Arabic workbench guide at `/ar/pdf-mail-merge` and follow its custom PDF link. The new guide opens the mounted home with `?lang=ar`. Its canonical and self `ar` alternate use the trailing slash at all three mounts.
 
 Each preflight landing page links to the existing localized workbench with `#bidi-preflight-demo`. The workbench opens its pre-export check and loads the mixed Arabic-English synthetic stress sample. The English link targets the mount root and the Arabic link targets its `ar/pdf-mail-merge` route. The Tafqeet, voucher, invoice, and HR guides use the same mount for their Arabic workbench links. Each carries its own Arabic `SoftwareApplication` data with claims limited to the local feature. [Demo links](web-preview-seo.md#mena-starter-gallery-and-arabic-landing-pages) · [Hosted demo and build paths](../../README.md#static-build)
 
