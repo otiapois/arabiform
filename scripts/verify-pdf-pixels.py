@@ -1475,8 +1475,9 @@ def check_m35_ledger(spec, directory):
 def check_commercial_pdf(spec, directory):
     pdf = directory / spec["pdf"]
     assert hashlib.sha256(pdf.read_bytes()).hexdigest() == spec["sha256"], spec["pdf"]
+    language = spec.get("language", "zh" if spec["chinese"] else "en")
     proof = {"id": spec["id"], "variant": spec["variant"], "sha256": spec["sha256"], "glyphs": 0,
-             "clippedPixels": 0, "missingGlyphs": 0, "imageStamps": 0, "templateLanguage": "zh" if spec["chinese"] else "en"}
+             "clippedPixels": 0, "missingGlyphs": 0, "imageStamps": 0, "templateLanguage": language}
     with fitz.open(pdf) as document:
         assert len(document) == len(spec["layout"]["pages"]) == 1, spec["pdf"]
         page = document[0]
@@ -1486,13 +1487,16 @@ def check_commercial_pdf(spec, directory):
         actual = " ".join(page.get_text().split())
         for text in spec["expectedText"]:
             assert text in actual, (spec["pdf"], text, actual)
-        assert not re.search(r"[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff\ufb50-\ufdff\ufe70-\ufeff]", actual), spec["pdf"]
+        if language != "ar":
+            assert not re.search(r"[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff\ufb50-\ufdff\ufe70-\ufeff]", actual), spec["pdf"]
         if not spec["chinese"]:
             assert not re.search(r"[\u3400-\u9fff]", actual), spec["pdf"]
         assert not any(placeholder in actual for placeholder in ("N/A", "____", "undefined", "—", "\u25a1", "\ufffd")), spec["pdf"]
         if spec["variant"] == "minimal":
             assert not re.search(r"(?<![\d.,])0\.00(?![\d.])", actual), spec["pdf"]
             assert all(field not in actual for field in ("Tax ID", "统一社会信用代码", "Housing allowance", "住房津贴", "Tax rate", "税率")), spec["pdf"]
+            if spec.get("appreciation"):
+                assert not any(value in actual for value in ("00123", "12.5", "Certificate number", "رقم الشهادة", "证书编号")), spec["pdf"]
         assert bool(page.search_for(spec["expectedText"][0])), spec["pdf"]
         proof["subjectTopPt"] = min(box.y0 for box in page.search_for(spec["expectedText"][0]))
 
@@ -1510,10 +1514,12 @@ def check_commercial_pdf(spec, directory):
         assert all(not re.search(rb"(?:^|\s)W\*?(?=\s|$)", document.xref_stream(xref)) for xref in page.get_contents()), spec["pdf"]
 
         for span in page.get_texttrace():
+            if span["type"] != 0:
+                continue
             for code, glyph, _, bbox in span["chars"]:
                 if code > 0 and chr(code).isspace():
                     continue
-                assert code > 0 and code != 0xfffd and glyph > 0, (spec["pdf"], code, glyph)
+                assert glyph > 0 and (language == "ar" or (code > 0 and code != 0xfffd)), (spec["pdf"], code, glyph)
                 assert printable.contains(fitz.Rect(bbox)), (spec["pdf"], "ink outside safe area", bbox)
                 proof["glyphs"] += 1
         assert proof["glyphs"], spec["pdf"]
@@ -1526,8 +1532,11 @@ def check_commercial_pdf(spec, directory):
         stamp_boxes = [element["bounds"] for element in spec["layout"]["pages"][0]["elements"] if element["kind"] == "stamp"]
         assert len(stamp_boxes) == int(spec["slot"] or "image" in spec), spec["pdf"]
         if spec["slot"]:
-            assert any(any(char.isdigit() and char != "0" for char in (path.get("dashes") or "").split("]")[0])
-                       for path in page.get_drawings()), (spec["pdf"], "blank slot lacks a dashed frame")
+            frames = [path["rect"] for path in page.get_drawings()
+                      if any(char.isdigit() and char != "0" for char in (path.get("dashes") or "").split("]")[0])]
+            assert frames, (spec["pdf"], "blank slot lacks a dashed frame")
+            assert all(printable.contains(frame) for frame in frames), spec["pdf"]
+            proof["stampTopPt"] = min(frame.y0 for frame in frames)
         if "image" in spec:
             image = spec["image"]
             box = fitz.Rect(images[0]["bbox"])
@@ -1586,11 +1595,15 @@ def main():
     commercial_proofs = [check_commercial_pdf(spec, path.parent) for spec in manifest.get("commercialProofs", [])]
     if commercial_proofs:
         templates = {proof["id"] for proof in commercial_proofs}
-        assert len(templates) == 8 and len(commercial_proofs) == 32
+        certificates = {"ar-certificate-appreciation", "en-certificate", "zh-appreciation"}
+        assert certificates <= templates and len(templates) == 11 and len(commercial_proofs) == 44
         for template in templates:
             layouts = {proof["variant"]: proof for proof in commercial_proofs if proof["id"] == template}
             assert set(layouts) == {"minimal", "full-hidden", "full-slot", "full-image"}, template
-            assert layouts["minimal"]["subjectTopPt"] < layouts["full-hidden"]["subjectTopPt"], (template, "empty fields did not compact")
+            if template in certificates:
+                assert layouts["minimal"]["stampTopPt"] < layouts["full-slot"]["stampTopPt"], (template, "empty fields did not compact")
+            else:
+                assert layouts["minimal"]["subjectTopPt"] < layouts["full-hidden"]["subjectTopPt"], (template, "empty fields did not compact")
     nitaqat = manifest.get("nitaqatSummaryProof")
     nitaqat_summary = check_mena_original_text(path.parent / nitaqat["before"], nitaqat["labels"]) if nitaqat else None
     m20 = check_m20_proof(manifest["m20Proof"], path.parent) if "m20Proof" in manifest else None
@@ -1663,8 +1676,8 @@ def main():
               f"{sum(item['widgetsWithInk'] for item in mena_starter_proofs)} ink-bearing widgets, {grid_note}"
               "identical preview, editable and printed pages and 0 clipped or outside-change pixels at 4x.")
     if commercial_proofs:
-        print(f"P2 commercial: {len(commercial_proofs)} A4 PDFs across 8 English and Chinese templates, "
-              f"{sum(proof['glyphs'] for proof in commercial_proofs)} checked glyphs and 8 user-image stamps, "
+        print(f"P2/P2.5 commercial: {len(commercial_proofs)} A4 PDFs across 11 Arabic, English and Chinese templates, "
+              f"{sum(proof['glyphs'] for proof in commercial_proofs)} checked glyphs and 11 user-image stamps, "
               "exact text, compact optional fields, 0 clipping and 0 missing glyphs at 4x.")
     if m24_proofs:
         sheets = [sheet for proof in m24_proofs for sheet in proof["sheets"]]

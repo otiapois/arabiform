@@ -1,9 +1,11 @@
+import { gregorianToHijri } from '../../core/calculators/hijri-converter';
 import type { StampMode } from '../../core/commercial/index';
-import type { SimpleUiStrings } from './simple-i18n';
+import { SIMPLE_STRINGS, type SimpleUiStrings } from './simple-i18n';
 import {
   computeTemplateSummary,
   formatHijriPreview,
   formatMoney,
+  isAppreciationCertificate,
   isNonEmpty,
   parseDecimal,
   previewArabicTafqeet,
@@ -90,6 +92,53 @@ export function SimpleDocPreview({
   const docLang = template.docLang;
   const isAr = docLang === 'ar';
   const isZh = docLang === 'zh';
+  if (isAppreciationCertificate(template.id)) {
+    const documentLocale = isZh ? 'zh-CN' : docLang;
+    const fields = SIMPLE_STRINGS[documentLocale].fields;
+    const date = values.date?.trim();
+    let hijri = '';
+    if (isAr && date) {
+      try {
+        hijri = gregorianToHijri(date).hijriArabic;
+      } catch {
+        // The ISO date can still be incomplete while it is being edited.
+      }
+    }
+    const details = [
+      { label: fields.date, value: date },
+      { label: fields.certificateHours, value: values.hours?.trim() },
+      { label: fields.certificateSerial, value: values.docNo?.trim() },
+    ].filter(detail => detail.value);
+    const issuer = values.companyName?.trim();
+    const recipient = values.clientOrEmployee?.trim();
+    const reason = values.description?.trim();
+    return (
+      <div
+        className={`p2-doc p2-doc-${docLang}`}
+        dir={isAr ? 'rtl' : 'ltr'}
+        lang={documentLocale}
+        data-testid="p2-a4-preview"
+      >
+        {issuer ? <div className="p2-dh"><div className="p2-dh-org"><b>{issuer}</b></div></div> : null}
+        <div className="p2-dtitle"><b>{template.title[documentLocale]}</b></div>
+        {recipient ? <p className="p2-dprose"><bdi>{recipient}</bdi></p> : null}
+        {reason ? <p className="p2-dprose">{reason}</p> : null}
+        {details.length ? (
+          <div className="p2-dinfo">
+            {details.map(({ label, value }) => (
+              <div className="p2-dinfo-cell" key={label}>
+                <span className="p2-il">{label}</span>
+                <span className="p2-iv"><bdi dir="ltr">{value}</bdi></span>
+              </div>
+            ))}
+            {hijri ? <div className="p2-dh-hijri">{hijri}</div> : null}
+          </div>
+        ) : null}
+        <StampFooter docLang={docLang} signerRight={values.signerRight} stamp={stamp} strings={strings} />
+      </div>
+    );
+  }
+
   const summary = computeTemplateSummary(template, values);
   const currency = summary.currency;
   const companyName = values.companyName?.trim() ?? '';
@@ -100,7 +149,7 @@ export function SimpleDocPreview({
   const showHeader = Boolean(companyName || taxId || docNo || dateStr || hijriStr);
 
   // Build title strictly in the document's own language (AF-04 zero cross-language leakage!)
-  const docTitleMap: Record<SimpleTemplateSpec['id'], { primary: string; secondary?: string }> = {
+  const docTitleMap: Record<typeof template.id, { primary: string; secondary?: string }> = {
     'eosb-settlement': { primary: 'مخالصة نهاية خدمة', secondary: 'FINAL SETTLEMENT VOUCHER' },
     'salary-payslip': { primary: 'كشف راتب شهري', secondary: 'SALARY PAYSLIP' },
     'receipt-voucher': { primary: 'سند قبض', secondary: 'CASH RECEIPT VOUCHER' },

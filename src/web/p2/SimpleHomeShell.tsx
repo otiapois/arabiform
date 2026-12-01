@@ -15,6 +15,7 @@ import {
   computeTemplateSummary,
   findBuiltinTemplate,
   formatMoney,
+  isAppreciationCertificate,
   previewArabicTafqeet,
   previewChineseRmb,
   previewEnglishWords,
@@ -22,6 +23,7 @@ import {
   type ActiveTemplateId,
   type CustomUserTemplate,
   type SimpleFieldSpec,
+  type SimpleTemplateSpec,
 } from './simple-templates';
 import { generateSampleStampDataUrl, processStampImage, type ProcessedStamp } from './stamp-helpers';
 import { SimpleDocPreview } from './SimpleDocPreview';
@@ -36,6 +38,7 @@ export interface SimpleHomeReadyApi {
 export interface SimpleHomeShellProps {
   readonly initialLocale?: SimpleLocale;
   readonly initialTab?: 'single' | 'batch';
+  readonly initialTemplate?: SimpleTemplateSpec;
   readonly base?: string;
   readonly onReady?: (api: SimpleHomeReadyApi) => void;
 }
@@ -91,6 +94,7 @@ function syncBrowserLocale(locale: SimpleLocale, pageTitle: string) {
 export function SimpleHomeShell({
   initialLocale = 'en',
   initialTab = 'single',
+  initialTemplate,
   base = '/',
   onReady,
 }: SimpleHomeShellProps) {
@@ -106,9 +110,9 @@ export function SimpleHomeShell({
   const strings = SIMPLE_STRINGS[locale];
 
   const [activeTab, setActiveTab] = useState<'single' | 'batch'>(initialTab);
-  const [docLang, setDocLang] = useState<DocLanguage>(() => defaultDocLangForLocale(initialLocale));
+  const [docLang, setDocLang] = useState<DocLanguage>(() => initialTemplate?.docLang ?? defaultDocLangForLocale(initialLocale));
   const [activeTemplateId, setActiveTemplateId] = useState<ActiveTemplateId>(() =>
-    defaultTemplateForDocLang(defaultDocLangForLocale(initialLocale)),
+    initialTemplate?.id ?? defaultTemplateForDocLang(defaultDocLangForLocale(initialLocale)),
   );
   const [customTemplates, setCustomTemplates] = useState<CustomUserTemplate[]>([]);
 
@@ -1230,7 +1234,12 @@ export function SimpleHomeShell({
           hidden={activeTab !== 'batch'}
           data-testid="p2-panel-batch"
         >
-          <SimpleBatchTab locale={locale} strings={strings} onStatus={setStatusMessage} />
+          <SimpleBatchTab
+            locale={locale}
+            strings={strings}
+            onStatus={setStatusMessage}
+            certificate={activeBuiltin && isAppreciationCertificate(activeBuiltin.id) ? activeBuiltin : undefined}
+          />
         </section>
 
         {/* Plain-Language Advanced Settings Disclosure (button[aria-expanded] + region, ZERO <details> in <main>, ZERO scope-checklist.txt!) */}

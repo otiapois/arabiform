@@ -12,6 +12,7 @@ export const test = base.extend<{ traffic: Traffic }>({
     const requests: string[] = [];
     const outside: string[] = [];
     const errors: string[] = [];
+    const hydrationWarnings: string[] = [];
     const websockets: string[] = [];
     const workers: string[] = [];
 
@@ -26,6 +27,7 @@ export const test = base.extend<{ traffic: Traffic }>({
     });
     context.on('console', message => {
       if (message.type() === 'error' || /setting up fake worker/i.test(message.text())) errors.push(message.text());
+      if (message.type() === 'warning' && /hydrat/i.test(message.text())) hydrationWarnings.push(message.text());
     });
     context.on('weberror', event => errors.push(event.error().message));
     page.on('websocket', socket => websockets.push(socket.url()));
@@ -37,12 +39,13 @@ export const test = base.extend<{ traffic: Traffic }>({
     const layout = await page.evaluate(() => ({
       innerWidth: window.innerWidth, documentWidth: document.documentElement.scrollWidth, bodyWidth: document.body.scrollWidth,
     }));
-    const evidence = { edge: browser.version(), viewport, layout, requests, workers, websockets, outside, errors };
+    const evidence = { edge: browser.version(), viewport, layout, requests, workers, websockets, outside, errors, hydrationWarnings };
     await mkdir(testInfo.outputDir, { recursive: true });
     await writeFile(testInfo.outputPath('runtime.json'), JSON.stringify(evidence, null, 2));
     expect(outside, 'outbound HTTP/S requests').toEqual([]);
     expect(websockets, 'WebSocket connections').toEqual([]);
     expect(errors, 'browser errors, HTTP errors or PDF worker fallback').toEqual([]);
+    expect(hydrationWarnings, 'React hydration warnings').toEqual([]);
     expect(requests.length, 'the monitor observed genuine local traffic').toBeGreaterThan(0);
     expect(layout.innerWidth, 'final browser viewport').toBe(viewport.width);
     expect(Math.max(layout.documentWidth, layout.bodyWidth), 'final horizontal page extent').toBeLessThanOrEqual(viewport.width);

@@ -159,6 +159,9 @@ export interface SimpleUiStrings {
   batchRowsUnit: string;
   batchBadPdf: string;
   batchBadSheet: string;
+  batchCertificateRoster: string;
+  batchCertificateColumns: string;
+  batchCertificateLimit: string;
   // Advanced settings
   advHeading: string;
   advNote: string;
@@ -342,6 +345,9 @@ const en: SimpleUiStrings = {
   batchRowsUnit: 'rows',
   batchBadPdf: 'Choose a valid .pdf template.',
   batchBadSheet: 'Choose an Excel (.xlsx/.xls), CSV, or TSV file.',
+  batchCertificateRoster: 'Add an Excel (.xlsx) or CSV roster to fill this certificate. A separate PDF is optional.',
+  batchCertificateColumns: 'Include one column each for Recipient, Issuer, Reason, and Date (YYYY-MM-DD). Optional columns are Hours, Serial, and Signatory title.',
+  batchCertificateLimit: 'Download up to 100 ready certificates per batch. Split the roster and try again.',
   advHeading: 'Advanced settings',
   advNote: 'All optional — you don’t need any of these to download your PDF.',
   advOpenFullBtn: 'Open full advanced workbench',
@@ -379,6 +385,12 @@ const en: SimpleUiStrings = {
   footerLinkPrivacy: 'Privacy & proof',
   footerAdvancedLink: 'Full advanced workbench',
   fields: {
+    certificateRecipient: 'Recipient name',
+    certificateIssuer: 'Issuer or organization',
+    certificateReason: 'Reason or course name',
+    certificateHours: 'Training hours',
+    certificateSerial: 'Certificate number',
+    certificateSignatory: 'Signatory title',
     companyName: 'Company name',
     taxId: 'Tax ID / CR',
     docNo: 'Document number',
@@ -574,6 +586,9 @@ const ar: SimpleUiStrings = {
   batchRowsUnit: 'صفوف',
   batchBadPdf: 'اختر ملف PDF صالحًا.',
   batchBadSheet: 'اختر ملف Excel (.xlsx/.xls) أو CSV أو TSV.',
+  batchCertificateRoster: 'أضف جدول Excel (.xlsx) أو CSV لتعبئة هذه الشهادة. يمكنك أيضًا اختيار قالب PDF آخر.',
+  batchCertificateColumns: 'أضف عمودًا لكل من اسم المستلم والجهة المانحة وسبب التقدير أو اسم الدورة وتاريخ الإصدار. الساعات ورقم الشهادة وصفة الموقّع اختيارية.',
+  batchCertificateLimit: 'يمكن تنزيل 100 شهادة جاهزة كحد أقصى لكل دفعة. قسّم الجدول ثم أعد المحاولة.',
   advHeading: 'إعدادات متقدمة',
   advNote: 'كلها خيارات إضافية — لا تحتاج فتحها لتنزيل ملف PDF.',
   advOpenFullBtn: 'فتح مساحة العمل المتقدمة الكاملة',
@@ -611,6 +626,12 @@ const ar: SimpleUiStrings = {
   footerLinkPrivacy: 'الخصوصية والتحقق المحلي',
   footerAdvancedLink: 'مساحة العمل المتقدمة الكاملة',
   fields: {
+    certificateRecipient: 'اسم المستلم',
+    certificateIssuer: 'الجهة المانحة',
+    certificateReason: 'سبب التقدير أو اسم الدورة',
+    certificateHours: 'ساعات التدريب',
+    certificateSerial: 'رقم الشهادة',
+    certificateSignatory: 'صفة الموقّع',
     companyName: 'اسم المنشأة',
     taxId: 'الرقم الضريبي / السجل التجاري (CR)',
     docNo: 'رقم المستند',
@@ -806,6 +827,9 @@ const zh: SimpleUiStrings = {
   batchRowsUnit: '行',
   batchBadPdf: '请选择有效的 .pdf 模板文件。',
   batchBadSheet: '请选择 Excel (.xlsx/.xls)、CSV 或 TSV 表格文件。',
+  batchCertificateRoster: '上传 Excel (.xlsx) 或 CSV 名单即可填写这份证书，也可另选 PDF 模板。',
+  batchCertificateColumns: '请为获证人、颁发单位、表彰事由或课程名称及颁发日期各设一列。学时、证书编号和签发人职务可留空。',
+  batchCertificateLimit: '每批最多下载 100 份已通过核对的证书。请拆分名单后重试。',
   advHeading: '高级设置',
   advNote: '都是可选项，不打开也不影响下载 PDF。',
   advOpenFullBtn: '打开完整高级工作台',
@@ -843,6 +867,12 @@ const zh: SimpleUiStrings = {
   footerLinkPrivacy: '隐私与零上传验证',
   footerAdvancedLink: '打开完整高级工作台',
   fields: {
+    certificateRecipient: '获证人姓名',
+    certificateIssuer: '颁发单位',
+    certificateReason: '表彰事由或课程名称',
+    certificateHours: '培训学时',
+    certificateSerial: '证书编号',
+    certificateSignatory: '签发人职务',
     companyName: '公司名称',
     taxId: '统一社会信用代码 / 税号',
     docNo: '单据编号',

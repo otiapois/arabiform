@@ -1,6 +1,8 @@
 import { useState, type ChangeEvent, type DragEvent } from 'react';
 import type { P2PdfRequest } from '../../core/commercial/index';
-import { fmt, type SimpleLocale, type SimpleUiStrings } from './simple-i18n';
+import type { RosterRow } from '../../core/roster/index';
+import { fmt, SIMPLE_STRINGS, type SimpleLocale, type SimpleUiStrings } from './simple-i18n';
+import { buildP2RequestForBuiltin, type SimpleTemplateSpec } from './simple-templates';
 
 interface BatchRowItem {
   readonly rowNumber: number;
@@ -16,6 +18,72 @@ interface BatchSession {
   readonly rows: readonly BatchRowItem[];
   readonly readyCount: number;
   readonly skippedCount: number;
+  readonly certificateId?: string;
+}
+
+interface BatchSheet {
+  readonly name: string;
+  readonly headers: readonly string[];
+  readonly rows: readonly RosterRow[];
+}
+
+const certificateColumnAliases: Record<string, readonly string[]> = {
+  clientOrEmployee: ['Recipient', 'Name', '获证人'],
+  companyName: ['Issuer', 'Organization'],
+  description: ['Reason', 'Course'],
+  date: ['Issue date', 'تاريخ الإصدار', '颁发日期'],
+  hours: ['Hours'],
+  docNo: ['Serial', 'Serial number'],
+  signerRight: ['Signatory title'],
+};
+
+async function buildCertificateBatch(template: SimpleTemplateSpec, sheet: BatchSheet): Promise<BatchSession> {
+  const { planCommercialDocument } = await import('../../core/commercial/plan');
+  const columns = new Map<string, string>();
+  for (const field of template.fields) {
+    const names = [
+      field.key, ...(certificateColumnAliases[field.key] ?? []),
+      ...Object.values(SIMPLE_STRINGS).map(copy => copy.fields[field.labelKey] ?? field.key),
+    ].map(normalizeCol);
+    const matches = sheet.headers.filter(header => names.includes(normalizeCol(header)));
+    if (matches.length > 1 || (field.required && matches.length !== 1)) {
+      throw new Error('certificate-columns');
+    }
+    if (matches[0]) columns.set(field.key, matches[0]);
+  }
+  const mappedHeaders = new Set(columns.values());
+  const rows = sheet.rows.map(({ values, warnings, sourceRowNumber }, index): BatchRowItem => {
+    const fields = Object.fromEntries(Array.from(columns, ([key, header]) => [key, values[header] ?? '']));
+    const row = {
+      rowNumber: sourceRowNumber ?? index + 2,
+      name: fields.clientOrEmployee?.trim() || '—',
+      detail: fields.docNo?.trim() || fields.description?.trim() || '',
+    };
+    const request = buildP2RequestForBuiltin(template, fields, { mode: 'blank-slot' });
+    if (request.kind === 'commercial' && !warnings.some(warning => mappedHeaders.has(warning.column))) {
+      try {
+        planCommercialDocument(request.templateId, request.input);
+        return { ...row, ready: true, request };
+      } catch {
+        // A row with invalid certificate fields remains visible for correction in the source roster.
+      }
+    }
+    return { ...row, ready: false };
+  });
+  const readyCount = rows.filter(row => row.ready).length;
+  return { source: 'uploaded', title: sheet.name, rows, readyCount, skippedCount: rows.length - readyCount };
+}
+
+function buildCertificateSample(template: SimpleTemplateSpec, locale: SimpleLocale): BatchSession {
+  const names = { ar: ['مُحَمَّد سَالِم', 'مَرْيَم عَادِل'], en: ['Alex Morgan', 'Jordan Rivera'], zh: ['王小明', '李明'] }[template.docLang];
+  const rows = names.map((name, index): BatchRowItem => {
+    const docNo = String(index + 1).padStart(5, '0');
+    return {
+      rowNumber: index + 2, name, detail: docNo, ready: true,
+      request: buildP2RequestForBuiltin(template, { ...template.defaults, clientOrEmployee: name, docNo }, { mode: 'blank-slot' }),
+    };
+  });
+  return { source: 'sample', title: template.title[locale], rows, readyCount: rows.length, skippedCount: 0 };
 }
 
 function buildSampleBatch(locale: SimpleLocale): BatchSession {
@@ -127,24 +195,27 @@ export function SimpleBatchTab({
   locale,
   strings,
   onStatus,
+  certificate,
 }: {
   locale: SimpleLocale;
   strings: SimpleUiStrings;
   onStatus: (message: string) => void;
+  certificate?: SimpleTemplateSpec;
 }) {
   const [pdfFile, setPdfFile] = useState<{ name: string; bytes: Uint8Array; fieldNames: string[] } | null>(null);
-  const [sheetFile, setSheetFile] = useState<{ name: string; headers: string[]; rows: Record<string, string>[] } | null>(null);
+  const [sheetFile, setSheetFile] = useState<BatchSheet | null>(null);
   const [pdfDragOver, setPdfDragOver] = useState(false);
   const [sheetDragOver, setSheetDragOver] = useState(false);
   const [error, setError] = useState('');
   const [runningStep, setRunningStep] = useState<number>(0); // 0 idle, 1..4 running, 5 done
-  const [session, setSession] = useState<BatchSession | null>(null);
+  const [storedSession, setSession] = useState<BatchSession | null>(null);
+  const session = storedSession?.certificateId === certificate?.id ? storedSession : null;
   const [exportFormat, setExportFormat] = useState<'zip' | 'merged'>('zip');
   const [downloading, setDownloading] = useState(false);
 
   function buildUploadedSession(
     pdf: { name: string; bytes: Uint8Array; fieldNames: string[] },
-    sheet: { name: string; headers: string[]; rows: Record<string, string>[] },
+    sheet: BatchSheet,
   ): BatchSession {
     const primaryHeader = sheet.headers[0] ?? '';
     const secondaryHeader = sheet.headers[1] ?? '';
@@ -164,7 +235,7 @@ export function SimpleBatchTab({
       });
     }
 
-    const rows: BatchRowItem[] = sheet.rows.map((row, idx) => {
+    const rows: BatchRowItem[] = sheet.rows.map(({ values: row }, idx) => {
       const values: Record<string, string> = {};
       let nonEmptyCount = 0;
       for (const [fieldName, header] of fieldMap.entries()) {
@@ -212,7 +283,7 @@ export function SimpleBatchTab({
     window.setTimeout(() => setRunningStep(4), 54);
     window.setTimeout(() => {
       setRunningStep(5);
-      setSession(nextSession);
+      setSession({ ...nextSession, certificateId: certificate?.id });
     }, 75);
   }
 
@@ -246,7 +317,7 @@ export function SimpleBatchTab({
     try {
       const buf = await file.arrayBuffer();
       let headers: string[] = [];
-      let rows: Record<string, string>[] = [];
+      let rows: RosterRow[] = [];
       if (/\.tsv$/i.test(file.name)) {
         const text = new TextDecoder('utf-8').decode(buf);
         const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
@@ -256,7 +327,7 @@ export function SimpleBatchTab({
             const cells = line.split('\t');
             const obj: Record<string, string> = {};
             headers.forEach((h, i) => { obj[h] = (cells[i] ?? '').trim(); });
-            return obj;
+            return { values: obj, warnings: [] };
           });
         }
       } else {
@@ -265,7 +336,7 @@ export function SimpleBatchTab({
         const firstSheet = roster.sheets[0];
         if (firstSheet) {
           headers = firstSheet.headers;
-          rows = firstSheet.rows.map((r) => r.values);
+          rows = firstSheet.rows;
         }
       }
       if (!headers.length || !rows.length) {
@@ -276,9 +347,13 @@ export function SimpleBatchTab({
       setSheetFile(nextSheet);
       if (pdfFile) {
         runProgressAndSet(buildUploadedSession(pdfFile, nextSheet));
+      } else if (certificate) {
+        runProgressAndSet(await buildCertificateBatch(certificate, nextSheet));
       }
-    } catch {
-      setError(strings.batchBadSheet);
+    } catch (error) {
+      if (certificate && !pdfFile) setSession(null);
+      setError(error instanceof Error && error.message === 'certificate-columns'
+        ? strings.batchCertificateColumns : strings.batchBadSheet);
     }
   }
 
@@ -307,7 +382,7 @@ export function SimpleBatchTab({
   }
 
   function handleSampleBatch() {
-    const sample = buildSampleBatch(locale);
+    const sample = certificate ? buildCertificateSample(certificate, locale) : buildSampleBatch(locale);
     runProgressAndSet(sample);
   }
 
@@ -323,6 +398,10 @@ export function SimpleBatchTab({
     if (!session || downloading) return;
     const readyRequests = session.rows.flatMap((r) => (r.ready && r.request ? [r.request] : []));
     if (!readyRequests.length) return;
+    if (certificate && readyRequests.length > 100) {
+      setError(strings.batchCertificateLimit);
+      return;
+    }
     setDownloading(true);
     setError('');
     try {
@@ -364,6 +443,11 @@ export function SimpleBatchTab({
 
   return (
     <div className="p2-batch" data-testid="p2-batch-tab">
+      {certificate ? (
+        <p className="p2-batch-meta">
+          <strong>{certificate.title[locale]}</strong>{' '}{strings.batchCertificateRoster}
+        </p>
+      ) : null}
       <div className="p2-batch-uploads">
         <label
           htmlFor="pdf-upload"

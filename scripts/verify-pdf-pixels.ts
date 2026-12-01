@@ -47,6 +47,7 @@ import { lookupWorkbook } from '../tests/core/m30-lookup-proof';
 import { proveStatementPack } from '../tests/core/m33-statement-proof';
 import { proveCustodyLedger } from '../tests/core/m35-ledger-proof';
 import { commercialSample, commercialStampBytes, p2CommercialTemplates } from '../tests/core/p2-commercial-proof';
+import { certificateProofInput, p25Certificates } from '../tests/core/p25-certificate-proof';
 import { prepareHarfBuzzFont } from '../src/core/pdf/seal-harfbuzz';
 import { embeddedCustomProgram } from '../src/core/pdf/custom-font';
 import { cleanSafeBidiIssues } from '../src/core/prepress/bidi-preflight';
@@ -1769,6 +1770,38 @@ for (const [index, id] of p2CommercialTemplates.entries()) {
       sha256: createHash('sha256').update(result.bytes).digest('hex'),
       ...(chinese && { cjkFontSha256 }),
       ...(variant === 'full-image' && { image: { diameterMm, widthPx: 240, heightPx: 160 } }),
+    });
+  }
+}
+
+for (const id of Object.keys(p25Certificates) as Array<keyof typeof p25Certificates>) {
+  const { language, title, recipient, issuer, reason, signatory } = p25Certificates[id];
+  const chinese = language === 'zh';
+  const arabic = language === 'ar';
+  for (const variant of ['minimal', 'full-hidden', 'full-slot', 'full-image'] as const) {
+    const full = variant !== 'minimal';
+    const input = certificateProofInput(id, full);
+    const stamp = variant === 'full-hidden' ? { mode: 'hidden' as const }
+      : variant === 'full-slot' ? { mode: 'blank-slot' as const }
+        : variant === 'full-image' ? { mode: 'image' as const, format: 'png' as const, bytes: commercialStampBytes(), diameterMm: 40 }
+          : undefined;
+    const result = await buildCommercialPdf(id, { ...input, ...(stamp && { stamp }) },
+      { ...(chinese && { cjkFont }), ...(arabic && { fonts: settings.fonts }) });
+    if (variant === 'full-image') assert(result.warnings.some(({ code }) => code === 'low-resolution'), id);
+    const pdf = `p25-${id}-${variant}.pdf`;
+    await writeFile(resolve(root, pdf), result.bytes);
+    commercialProofs.push({
+      id, variant, pdf, language, chinese, financial: false, appreciation: true,
+      expectedText: [
+        recipient, title, issuer, reason, '2024-03-11',
+        ...(arabic ? ['١ رمضان ١٤٤٥ هـ'] : []),
+        ...(full ? ['00123', '12.5', signatory] : []),
+      ],
+      slot: variant === 'minimal' || variant === 'full-slot',
+      layout: result.layout,
+      sha256: createHash('sha256').update(result.bytes).digest('hex'),
+      ...(chinese && { cjkFontSha256 }),
+      ...(variant === 'full-image' && { image: { diameterMm: 40, widthPx: 240, heightPx: 160 } }),
     });
   }
 }
