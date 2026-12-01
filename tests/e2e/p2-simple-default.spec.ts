@@ -614,6 +614,22 @@ test('Wave R1-FIX-AF: cold EN footer link, real scanned PDF canvas & keyboard bo
   });
   await expect(page.getByTestId('p2-batch-error')).toContainText(/\.xls/i);
 
+  // BUG-R1-BATCH-RACE: Simultaneous back-to-back PDF + CSV upload pairs cleanly without cancelling ingestPdf
+  const pdfDoc = await PDFDocument.create();
+  const pdfPage = pdfDoc.addPage([595.28, 841.89]);
+  const pdfForm = pdfDoc.getForm();
+  pdfForm.createTextField('ID').addToPage(pdfPage, { x: 48, y: 740, width: 200, height: 22 });
+  pdfForm.createTextField('Name').addToPage(pdfPage, { x: 48, y: 700, width: 200, height: 22 });
+  const batchPdfBuf = Buffer.from(await pdfDoc.save());
+  const batchTsvBuf = Buffer.from('Paid\tID\tName\n500.00\t00123\tAlice\n', 'utf8');
+  await Promise.all([
+    page.getByTestId('pdf-upload').setInputFiles({ name: 'pair.pdf', mimeType: 'application/pdf', buffer: batchPdfBuf }),
+    page.getByTestId('roster-upload').setInputFiles({ name: 'pair.tsv', mimeType: 'text/tab-separated-values', buffer: batchTsvBuf }),
+  ]);
+  await expect(page.getByTestId('p2-batch-result')).toBeVisible();
+  await expect(page.getByTestId('p2-batch-map-ID')).toHaveValue('ID');
+  await expect(page.getByTestId('p2-batch-download-btn')).toBeEnabled();
+
   // AF-R1-08: Arabic payslip preview Hijri matches gregorianToHijri exactly
   await page.goto(`${base}?lang=ar&template=ar-payslip`, { waitUntil: 'networkidle' });
   await expect(page.getByTestId('p2-a4-preview')).toContainText('١٩ جمادى الآخرة ١٤٤٨ هـ');

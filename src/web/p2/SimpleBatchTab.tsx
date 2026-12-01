@@ -251,6 +251,8 @@ export function SimpleBatchTab({
 }) {
   const [pdfFile, setPdfFile] = useState<UploadedPdfInfo | null>(null);
   const [sheetFile, setSheetFile] = useState<UploadedSheetInfo | null>(null);
+  const pdfFileRef = useRef<UploadedPdfInfo | null>(null);
+  const sheetFileRef = useRef<UploadedSheetInfo | null>(null);
   const [mappingPlan, setMappingPlan] = useState<FieldMappingPlan | null>(null);
   const [activeMapping, setActiveMapping] = useState<Record<string, string>>({});
   const [mappingConfirmed, setMappingConfirmed] = useState(true);
@@ -262,10 +264,14 @@ export function SimpleBatchTab({
   const payrollRoster = pdfFile ? undefined : payroll;
   const builtinId = certificate?.id ?? payroll?.id;
   const session = storedSession?.builtinId === builtinId ? storedSession : null;
-  const batchRevision = useRef(0);
+  const pdfRevRef = useRef(0);
+  const sheetRevRef = useRef(0);
+  const sessionRevRef = useRef(0);
   const activeDownloadId = useRef(0);
   const [exportFormat, setExportFormat] = useState<'zip' | 'merged'>('zip');
   const [downloading, setDownloading] = useState(false);
+
+  const currentBatchSnap = () => `${pdfRevRef.current}:${sheetRevRef.current}:${sessionRevRef.current}`;
 
   function buildUploadedSession(
     pdf: UploadedPdfInfo,
@@ -283,33 +289,32 @@ export function SimpleBatchTab({
     };
   }
 
-  function runProgressAndSet(nextSession: BatchSession, expectedRevision?: number) {
-    const revision = expectedRevision ?? ++batchRevision.current;
-    if (revision !== batchRevision.current) return;
+  function runProgressAndSet(nextSession: BatchSession) {
+    const revision = ++sessionRevRef.current;
     setError('');
     setSession(null);
     setRunningStep(1);
     [2, 3, 4].forEach((step, index) => window.setTimeout(() => {
-      if (batchRevision.current === revision) setRunningStep(step);
+      if (sessionRevRef.current === revision) setRunningStep(step);
     }, (index + 1) * 18));
     window.setTimeout(() => {
-      if (batchRevision.current !== revision) return;
+      if (sessionRevRef.current !== revision) return;
       setRunningStep(5);
       setSession({ ...nextSession, builtinId });
     }, 75);
   }
 
-  function activateUploadedPair(pdf: UploadedPdfInfo, sheet: UploadedSheetInfo, revision: number) {
+  function activateUploadedPair(pdf: UploadedPdfInfo, sheet: UploadedSheetInfo) {
     const plan = planUploadedMapping(pdf.fields, sheet.headers);
     setMappingPlan(plan);
     setActiveMapping({ ...plan.mapping });
     setMappingConfirmed(!plan.needsConfirmation);
-    runProgressAndSet(buildUploadedSession(pdf, sheet, plan.mapping), revision);
+    runProgressAndSet(buildUploadedSession(pdf, sheet, plan.mapping));
   }
 
   function handleMappingFieldChange(fieldName: string, header: string) {
     if (!pdfFile || !sheetFile) return;
-    batchRevision.current++;
+    sessionRevRef.current++;
     setDownloading(false);
     const nextMapping = { ...activeMapping };
     if (header) nextMapping[fieldName] = header;
@@ -323,7 +328,7 @@ export function SimpleBatchTab({
   }
 
   async function ingestPdf(file: File) {
-    const revision = ++batchRevision.current;
+    const pdfRev = ++pdfRevRef.current;
     setDownloading(false);
     setError('');
     if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') {
@@ -332,22 +337,23 @@ export function SimpleBatchTab({
     }
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      if (revision !== batchRevision.current) return;
+      if (pdfRev !== pdfRevRef.current) return;
       const { inspectCustomTemplate } = await import('../../core/commercial/index');
       const inspected = await inspectCustomTemplate(bytes);
-      if (revision !== batchRevision.current) return;
+      if (pdfRev !== pdfRevRef.current) return;
       if (inspected.kind !== 'editable' || inspected.metadata.fields.length === 0) {
         setRunningStep(0);
         setError(strings.batchBadPdf);
         return;
       }
       const nextPdf: UploadedPdfInfo = { name: file.name, bytes, fields: inspected.metadata.fields };
+      pdfFileRef.current = nextPdf;
       setPdfFile(nextPdf);
-      if (sheetFile) {
-        activateUploadedPair(nextPdf, sheetFile, revision);
+      if (sheetFileRef.current) {
+        activateUploadedPair(nextPdf, sheetFileRef.current);
       }
     } catch {
-      if (revision === batchRevision.current) {
+      if (pdfRev === pdfRevRef.current) {
         setRunningStep(0);
         setError(strings.batchBadPdf);
       }
@@ -355,7 +361,7 @@ export function SimpleBatchTab({
   }
 
   async function ingestSheet(file: File) {
-    const revision = ++batchRevision.current;
+    const sheetRev = ++sheetRevRef.current;
     setDownloading(false);
     setSession(null);
     setRunningStep(0);
@@ -372,13 +378,14 @@ export function SimpleBatchTab({
     }
     try {
       const buf = await file.arrayBuffer();
-      if (revision !== batchRevision.current) return;
+      if (sheetRev !== sheetRevRef.current) return;
       const { readRoster } = await import('../../core/roster/index');
-      const roster = await readRoster(buf, file.name, payrollRoster ? {
-        identifierColumns: payrollColumns(['employeeId', 'payrollNationalId', 'payrollIban', 'docNo'], payrollRoster),
-        decimalColumns: payrollColumns(['baseSalary', 'housing', 'transport', 'gosi', 'deductions', 'payrollNetPay'], payrollRoster),
+      const usePayrollRoster = pdfFileRef.current ? undefined : payroll;
+      const roster = await readRoster(buf, file.name, usePayrollRoster ? {
+        identifierColumns: payrollColumns(['employeeId', 'payrollNationalId', 'payrollIban', 'docNo'], usePayrollRoster),
+        decimalColumns: payrollColumns(['baseSalary', 'housing', 'transport', 'gosi', 'deductions', 'payrollNetPay'], usePayrollRoster),
       } : undefined);
-      if (revision !== batchRevision.current) return;
+      if (sheetRev !== sheetRevRef.current) return;
       const firstSheet = roster.sheets[0];
       const headers: string[] = firstSheet ? firstSheet.headers : [];
       const rows: RosterRow[] = firstSheet ? firstSheet.rows : [];
@@ -387,18 +394,19 @@ export function SimpleBatchTab({
         return;
       }
       const nextSheet: UploadedSheetInfo = { name: file.name, headers, rows };
+      sheetFileRef.current = nextSheet;
       setSheetFile(nextSheet);
-      if (pdfFile) {
-        activateUploadedPair(pdfFile, nextSheet, revision);
+      if (pdfFileRef.current) {
+        activateUploadedPair(pdfFileRef.current, nextSheet);
       } else if (certificate) {
         const nextSession = await buildCertificateBatch(certificate, nextSheet);
-        if (revision === batchRevision.current) runProgressAndSet(nextSession, revision);
-      } else if (payrollRoster) {
-        const nextSession = await buildPayrollBatch(payrollRoster, nextSheet);
-        if (revision === batchRevision.current) runProgressAndSet(nextSession, revision);
+        if (sheetRev === sheetRevRef.current && !pdfFileRef.current) runProgressAndSet(nextSession);
+      } else if (usePayrollRoster) {
+        const nextSession = await buildPayrollBatch(usePayrollRoster, nextSheet);
+        if (sheetRev === sheetRevRef.current && !pdfFileRef.current) runProgressAndSet(nextSession);
       }
     } catch (cause) {
-      if (revision !== batchRevision.current) return;
+      if (sheetRev !== sheetRevRef.current) return;
       const message = cause instanceof Error ? cause.message : '';
       setError(message === 'certificate-columns' ? strings.batchCertificateColumns
         : message === 'payroll-columns' ? strings.payrollBatchColumns : strings.batchBadSheet);
@@ -430,16 +438,20 @@ export function SimpleBatchTab({
   }
 
   function handleSampleBatch() {
-    const revision = ++batchRevision.current;
     setDownloading(false);
     setMappingPlan(null);
     setMappingConfirmed(true);
     const sample = certificate ? buildCertificateSample(certificate, locale) : buildSampleBatch(locale, payrollRoster);
-    runProgressAndSet(sample, revision);
+    runProgressAndSet(sample);
   }
 
   function handleRestart() {
-    batchRevision.current++;
+    pdfRevRef.current++;
+    sheetRevRef.current++;
+    sessionRevRef.current++;
+    activeDownloadId.current++;
+    pdfFileRef.current = null;
+    sheetFileRef.current = null;
     setDownloading(false);
     setPdfFile(null);
     setSheetFile(null);
@@ -463,28 +475,28 @@ export function SimpleBatchTab({
       setError(payrollRoster ? strings.payrollBatchLimit : strings.batchCertificateLimit);
       return;
     }
-    const revision = batchRevision.current;
+    const snap = currentBatchSnap();
     const downloadId = ++activeDownloadId.current;
     setDownloading(true);
     setError('');
     try {
       const commercial = await import('../commercial');
-      if (revision !== batchRevision.current) return;
+      if (currentBatchSnap() !== snap || activeDownloadId.current !== downloadId) return;
       if (exportFormat === 'zip') {
         const zipName = locale === 'zh-CN' ? 'arabiform-batch-zh.zip' : locale === 'ar' ? 'arabiform-batch-ar.zip' : 'arabiform-batch.zip';
         const artifact = await commercial.createP2ZipDownload(readyRequests, zipName);
-        if (revision !== batchRevision.current) return;
+        if (currentBatchSnap() !== snap || activeDownloadId.current !== downloadId) return;
         commercial.saveP2Download(artifact);
         onStatus(fmt(strings.batchDownloadedToast, { filename: artifact.filename }));
       } else {
         const mergedName = locale === 'zh-CN' ? 'arabiform-merged-zh.pdf' : locale === 'ar' ? 'arabiform-merged-ar.pdf' : 'arabiform-merged.pdf';
         const artifact = await commercial.createP2MergedDownload(readyRequests, mergedName);
-        if (revision !== batchRevision.current) return;
+        if (currentBatchSnap() !== snap || activeDownloadId.current !== downloadId) return;
         commercial.saveP2Download(artifact);
         onStatus(fmt(strings.batchDownloadedToast, { filename: artifact.filename }));
       }
     } catch (cause) {
-      if (revision === batchRevision.current) {
+      if (currentBatchSnap() === snap && activeDownloadId.current === downloadId) {
         setError((payrollRoster && payrollErrorMessage(locale, cause)) || strings.downloadError);
       }
     } finally {

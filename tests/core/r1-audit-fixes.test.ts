@@ -288,10 +288,12 @@ describe('Wave R1-FIX-AF: Codex deep audit closure (AF-R1-01..AF-R1-15)', () => 
     }
   }, 20_000);
 
-  it('AF-R1-09: SimpleBatchTab guards ingestSheet and handleDownload with monotonic batchRevision checks', async () => {
+  it('AF-R1-09 + BUG-R1-BATCH-RACE: SimpleBatchTab isolates pdfRevRef and sheetRevRef so simultaneous PDF+sheet uploads pair cleanly while stale ops/downloads are discarded', async () => {
     const source = await readFile(new URL('../../src/web/p2/SimpleBatchTab.tsx', import.meta.url), 'utf8');
-    expect(source).toMatch(/async function ingestSheet[\s\S]*?const revision = \+\+batchRevision\.current;/);
-    expect(source).toMatch(/async function handleDownload[\s\S]*?if \(revision !== batchRevision\.current\) return;\s*commercial\.saveP2Download/);
+    expect(source).toMatch(/async function ingestPdf[\s\S]*?const pdfRev = \+\+pdfRevRef\.current;/);
+    expect(source).toMatch(/async function ingestSheet[\s\S]*?const sheetRev = \+\+sheetRevRef\.current;/);
+    expect(source).toMatch(/function handleRestart[\s\S]*?pdfRevRef\.current\+\+;[\s\S]*?sheetRevRef\.current\+\+;[\s\S]*?sessionRevRef\.current\+\+;[\s\S]*?activeDownloadId\.current\+\+;/);
+    expect(source).toMatch(/async function handleDownload[\s\S]*?if \(currentBatchSnap\(\) !== snap \|\| activeDownloadId\.current !== downloadId\) return;\s*commercial\.saveP2Download/);
   });
 
   it('AF-R1-10: every single built-in template untouched default generates a valid PDF with zero missing-glyph errors', async () => {
