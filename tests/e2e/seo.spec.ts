@@ -2,13 +2,14 @@ import { readdir } from 'node:fs/promises';
 import { expect, noOverflow, test } from './browser';
 
 const calculators = ['/ar/saudi-end-of-service-calculator-pdf', '/ar/hijri-gregorian-date-converter-pdf', '/ar/saudi-nitaqat-calculator'];
+const saudiPayrollRoute = '/ar/saudi-payroll-gosi-payslip-pdf';
 const entryFreeLandings = ['/arabic-pdf-bidi-preflight', '/ar/arabic-pdf-bidi-preflight', '/ar/arabic-receipt-voucher-pdf',
   '/ar/arabic-tax-invoice-quote-pdf', '/ar/arabic-hr-attendance-leave-pdf', '/ar/arabic-purchase-order-payslip-pdf',
-  '/ar/arabic-appreciation-certificate-pdf'];
+  '/ar/arabic-appreciation-certificate-pdf', saudiPayrollRoute];
 const routes = ['/', '/arabic-pdf-form-filler', '/ar/pdf-mail-merge', '/preserve-leading-zeros-pdf', '/privacy-and-proof',
   '/ar/tafqeet-numbers-to-arabic-words', ...calculators, ...entryFreeLandings];
 
-test('sixteen direct prerendered routes serve distinct metadata and production headers', async ({ page, request }) => {
+test('seventeen direct prerendered routes serve distinct metadata and production headers', async ({ page, request }) => {
   const files = await readdir('dist', { recursive: true });
   expect(files.filter(path => path.endsWith('.html'))).toHaveLength(routes.length);
   const titles = new Set<string>();
@@ -56,6 +57,16 @@ test('sixteen direct prerendered routes serve distinct metadata and production h
     expect(meta.direction).toBe(route.startsWith('/ar/') ? 'rtl' : 'ltr');
     expect(meta.namedForms).toBe(0);
     await expect(page.locator('form[name]')).toHaveCount(0);
+    if (route === saudiPayrollRoute) {
+      await expect(page.locator('link[rel=alternate]')).toHaveCount(1);
+      await expect(page.locator('link[rel=alternate][hreflang=ar]')).toHaveAttribute('href', meta.canonical);
+      await expect(page.locator('style, [style], link[rel~=preload], link[rel~=modulepreload]')).toHaveCount(0);
+      await expect(page.getByRole('link', { name: 'افتح قالب كشف الراتب' })).toHaveAttribute('href', '/?lang=ar&template=ar-payslip');
+      await expect(page.getByRole('link', { name: /إعلان التأمينات الاجتماعية/ })).toHaveAttribute('href', 'https://beta.gosi.gov.sa/en/news/0026062025');
+      await expect(page.getByText(/تختلف النسب الرسمية بحسب فئة المشترك/)).toBeVisible();
+      await expect(page.getByText(/غير معتمد من التأمينات الاجتماعية أو منصة مُدد، ولا يرسل ملفًا/)).toBeVisible();
+      await expect((await request.get(saudiPayrollRoute + '/')).status()).toBe(200);
+    }
     if (calculators.includes(route)) {
       expect(await page.locator('html').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
     } else if (route.endsWith('/arabic-pdf-bidi-preflight')) {

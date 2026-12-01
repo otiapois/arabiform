@@ -22,8 +22,11 @@ const hijriRoute = '/ar/hijri-gregorian-date-converter-pdf'
 const nitaqatRoute = '/ar/saudi-nitaqat-calculator'
 const procurementPayrollRoute = '/ar/arabic-purchase-order-payslip-pdf'
 const certificateRoute = '/ar/arabic-appreciation-certificate-pdf'
+const saudiPayrollRoute = '/ar/saudi-payroll-gosi-payslip-pdf'
 const certificateLink = base + '?lang=ar&template=ar-certificate-appreciation'
 const certificateLinks = [certificateLink, certificateLink + '&tab=batch']
+const saudiPayrollLink = base + '?lang=ar&template=ar-payslip'
+const gosiReference = 'https://beta.gosi.gov.sa/en/news/0026062025'
 const standaloneTools = new Map([
   [tafqeetRoute, ['src/web/tafqeet-entry.ts', 'src/core/tafqeet/engine.ts', 'data-tafqeet-engine', 'Tafqeet']],
   [eosbRoute, ['src/web/calculator-entry.ts', 'src/core/calculators/saudi-eosb.ts', 'data-calculator-engine', 'Saudi EOSB']],
@@ -44,7 +47,8 @@ const menaDemos = new Map([
   [hijriRoute, ['delivery-note']],
   [procurementPayrollRoute, ['purchase-order', 'salary-payslip']],
 ])
-const landingRoutes = new Set([...landingDemos.keys(), ...menaDemos.keys(), ...standaloneTools.keys(), certificateRoute])
+const arabicSelfAlternates = new Set([certificateRoute, saudiPayrollRoute])
+const landingRoutes = new Set([...landingDemos.keys(), ...menaDemos.keys(), ...standaloneTools.keys(), ...arabicSelfAlternates])
 const entryFreeLandings = new Set([...landingRoutes].filter(route => !standaloneTools.has(route)))
 const languagePairs = [
   { en: '/arabic-pdf-form-filler', ar: arabicRoute },
@@ -79,7 +83,7 @@ function checkRoute(html, route, site, titles, descriptions) {
   requireCheck(canonical.length === 1 && canonical[0].get('href') === site.origin + mountedPath(route), route + ' has an unexpected canonical')
   const pair = languagePairs.find(({ en, ar }) => route === en || route === ar)
   const alternates = tags(html, 'link').filter(tag => tag.get('rel')?.toLowerCase() === 'alternate')
-  const expected = pair ? Object.entries({ ...pair, 'x-default': pair.en }) : route === certificateRoute ? [['ar', route]] : []
+  const expected = pair ? Object.entries({ ...pair, 'x-default': pair.en }) : arabicSelfAlternates.has(route) ? [['ar', route]] : []
   requireCheck(alternates.length === expected.length && expected.every(([lang, path]) => alternates.some(tag =>
     tag.get('hreflang') === lang && tag.get('href') === site.origin + mountedPath(path))), route + ' has unexpected hreflang alternates')
   titles.add(title[0])
@@ -167,6 +171,9 @@ function entrySize(html, route, manifest, chunksByFile, sourcesByFile) {
   const tool = standaloneTools.get(route)
   if (entryFreeLandings.has(route)) {
     requireCheck(!preloads.length, route + ' has script preloads without an entry')
+    requireCheck(!links.some(tag => tag.get('rel')?.toLowerCase().split(/\s+/).includes('preload')),
+      route + ' must be entry-free with zero preloads')
+    requireCheck(!tags(html, '[\\w:-]+').some(tag => tag.has('style')), route + ' must use only the local stylesheet')
     requireCheck(!scriptTags.length, route + ' must be entry-free with zero script elements')
     return { raw: 0, gzip: 0 }
   }
@@ -279,10 +286,15 @@ function checkInternalLinks(html, path) {
   const links = tags(html, 'a').map(tag => tag.get('href')?.replaceAll('&amp;', '&'))
   for (const href of links) {
     requireCheck(href?.startsWith('#') || known.has(href?.split('#', 1)[0]) ||
-      (path === certificateRoute && certificateLinks.includes(href)), path + ' has an unexpected internal link: ' + href)
+      (path === certificateRoute && certificateLinks.includes(href)) ||
+      (path === saudiPayrollRoute && [saudiPayrollLink, gosiReference].includes(href)), path + ' has an unexpected internal link: ' + href)
   }
   if (path === certificateRoute) requireCheck(certificateLinks.every(launch => links.filter(href => href === launch).length === 1),
     path + ' needs one local link each to its single and batch templates')
+  if (path === saudiPayrollRoute) {
+    requireCheck(links.filter(href => href === saudiPayrollLink).length === 1, path + ' needs one local link to its payslip template')
+    requireCheck(links.filter(href => href === gosiReference).length === 1, path + ' needs one link to the official GOSI announcement')
+  }
   if (landingDemos.has(path)) {
     const launch = mountedPath(landingDemos.get(path)) + '#bidi-preflight-demo'
     requireCheck(links.filter(href => href === launch).length === 1, path + ' needs one link to its workbench demo')
@@ -351,7 +363,7 @@ function verifyRelease() {
     .filter(path => /\.html$/i.test(path)).map(path => path.split(sep).join('/'))
   const expected = base === '/' ? pages : [...pages, '404.html']
   requireCheck(actual.length === expected.length && expected.every(path => actual.includes(path)),
-    'dist must contain exactly the sixteen ArabiForm HTML routes and the applicable fallback')
+    'dist must contain exactly the seventeen ArabiForm HTML routes and the applicable fallback')
   const policy = checkHeaders()
   if (base !== '/') {
     requireCheck(read('.nojekyll') === '', 'dist/.nojekyll must be present for Pages')
@@ -408,7 +420,7 @@ function verifyRelease() {
     if (standaloneTools.has(route)) requireCheck(raw <= 12_000, route + ' standalone entry JS exceeds 12000 raw bytes: ' + raw)
     else requireCheck(raw <= 6_500 && gzip <= 2_600, route + ' entry JS exceeds its budget: ' + raw + ' raw / ' + gzip + ' gzip bytes')
   }
-  console.log('Verified sixteen routes, sitemap, response headers, notices and CI for ' + site.origin + (strict ? ' (strict origin)' : ''))
+  console.log('Verified seventeen routes, sitemap, response headers, notices and CI for ' + site.origin + (strict ? ' (strict origin)' : ''))
   const entryFree = sizes.filter(({ gzip }) => gzip === 0).map(({ route }) => mountedPath(route))
   if (entryFree.length) console.log('Entry-free landing shells: ' + entryFree.join(', '))
   for (const { route, raw, gzip } of sizes) {
