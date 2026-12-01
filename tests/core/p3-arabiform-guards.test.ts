@@ -114,8 +114,8 @@ describe('P3 ArabiForm release invariants', () => {
     // The default blank stamp slot flattens the voucher. Read the widget streams painted on page 1.
     const resources = pdf.getPage(0).node.Resources()?.lookup(PDFName.of('XObject'), PDFDict);
     const drawnText = [...pageOperators(pdf).matchAll(/\/([^\s]+) Do/gu)].flatMap(([, name]) => {
-      const widget = resources?.lookup(PDFName.of(name!), PDFRawStream);
-      if (!widget) throw new Error(`Missing PDF appearance ${name}`);
+      const widget = resources?.lookup(PDFName.of(name!));
+      if (!(widget instanceof PDFRawStream)) throw new Error(`Missing PDF appearance ${name}`);
       return [...pdfOperators(widget).matchAll(/\/ActualText <([0-9a-f]+)>/giu)].map(([, hex]) => PDFHexString.of(hex!).decodeText());
     });
     expect(drawnText).toContain('00007');

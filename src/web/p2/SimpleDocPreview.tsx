@@ -1,4 +1,4 @@
-import { gregorianToHijri } from '../../core/calculators/hijri-converter';
+import { lazy, Suspense } from 'react';
 import type { StampMode } from '../../core/commercial/index';
 import { SIMPLE_STRINGS, type SimpleUiStrings } from './simple-i18n';
 import {
@@ -15,6 +15,20 @@ import {
   type SimpleTemplateSpec,
 } from './simple-templates';
 import type { ProcessedStamp } from './stamp-helpers';
+
+const CertificateHijriDate = lazy(async () => {
+  const { gregorianToHijri } = await import('../../core/calculators/hijri-converter');
+  return {
+    default: ({ date }: { date: string }) => {
+      try {
+        return <div className="p2-dh-hijri">{gregorianToHijri(date).hijriArabic}</div>;
+      } catch {
+        // The date field can be temporarily invalid during editing.
+        return null;
+      }
+    },
+  };
+});
 
 export interface PreviewStampConfig {
   readonly mode: StampMode;
@@ -96,14 +110,6 @@ export function SimpleDocPreview({
     const documentLocale = isZh ? 'zh-CN' : docLang;
     const fields = SIMPLE_STRINGS[documentLocale].fields;
     const date = values.date?.trim();
-    let hijri = '';
-    if (isAr && date) {
-      try {
-        hijri = gregorianToHijri(date).hijriArabic;
-      } catch {
-        // The ISO date can still be incomplete while it is being edited.
-      }
-    }
     const details = [
       { label: fields.date, value: date },
       { label: fields.certificateHours, value: values.hours?.trim() },
@@ -131,7 +137,7 @@ export function SimpleDocPreview({
                 <span className="p2-iv"><bdi dir="ltr">{value}</bdi></span>
               </div>
             ))}
-            {hijri ? <div className="p2-dh-hijri">{hijri}</div> : null}
+            {isAr && date ? <Suspense fallback={null}><CertificateHijriDate date={date} /></Suspense> : null}
           </div>
         ) : null}
         <StampFooter docLang={docLang} signerRight={values.signerRight} stamp={stamp} strings={strings} />

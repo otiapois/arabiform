@@ -514,7 +514,8 @@ describe('seeded P2.5 certificates, compaction, and template deep links', () => 
           for (const font of compositeFonts) {
             const face = font.lookup(key('DescendantFonts'), PDFArray).lookup(0, PDFDict);
             const descriptor = face.lookup(key('FontDescriptor'), PDFDict);
-            const embedded = descriptor.lookupMaybe(key('FontFile2'), PDFRawStream) ?? descriptor.lookup(key('FontFile3'), PDFRawStream);
+            const embedded = descriptor.lookup(key('FontFile2')) ?? descriptor.lookup(key('FontFile3'));
+            if (!(embedded instanceof PDFRawStream)) throw new Error('Missing embedded font program');
             expect(embedded.getContentsSize()).toBeGreaterThan(0);
           }
 
