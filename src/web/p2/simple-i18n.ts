@@ -57,6 +57,8 @@ export interface SimpleUiStrings {
   requiredBadge: string;
   requiredError: string;
   requiredBanner: string;
+  invalidNumberError: string;
+  invalidSummaryBanner: string;
   optNote: string;
   layer2Title: string;
   layer2Count: string;
@@ -104,6 +106,8 @@ export interface SimpleUiStrings {
   stampMultiplyDesc: string;
   stampLegal: string;
   stampBadType: string;
+  stampProcessing: string;
+  stampImageRequired: string;
   stampSlotLabelAr: string;
   stampSlotSubAr: string;
   stampSlotLabelEn: string;
@@ -133,6 +137,15 @@ export interface SimpleUiStrings {
   customToolStamp: string;
   customPlaced: string;
   customClearBoxes: string;
+  customAddBoxBtn: string;
+  customBoxLabel: string;
+  customBoxX: string;
+  customBoxY: string;
+  customBoxW: string;
+  customBoxH: string;
+  customBoxDelete: string;
+  customPdfLoading: string;
+  customPdfError: string;
   customFieldPlaceholder: string;
   customTemplateNameLabel: string;
   customTemplateDefaultName: string;
@@ -182,6 +195,15 @@ export interface SimpleUiStrings {
   batchRowsUnit: string;
   batchBadPdf: string;
   batchBadSheet: string;
+  batchLegacyXlsError: string;
+  batchMappingTitle: string;
+  batchMappingConfirm: string;
+  batchMappingConfirmed: string;
+  batchMappingNeedsConfirm: string;
+  batchMappingUnmappedOpt: string;
+  batchUnmappedNotice: string;
+  batchCannotClear: string;
+  batchSheetWarning: string;
   batchCertificateRoster: string;
   batchCertificateColumns: string;
   batchCertificateLimit: string;
@@ -254,6 +276,8 @@ const en: SimpleUiStrings = {
   requiredBadge: 'Required',
   requiredError: 'Please fill in this required field.',
   requiredBanner: 'Please fill in the highlighted required fields before downloading.',
+  invalidNumberError: 'Enter a valid nonnegative number within the allowed range.',
+  invalidSummaryBanner: 'Fix the highlighted numeric fields; totals pause until values are valid.',
   optNote: 'Only fields marked “Required” are needed. Leave any other field blank and its whole row disappears from the document, with no empty lines or N/A.',
   layer2Title: 'Add real-document fields',
   layer2Count: '{n} optional fields',
@@ -299,6 +323,8 @@ const en: SimpleUiStrings = {
   stampMultiplyDesc: 'Multiply blend, like real stamp ink over the signature; the text stays readable.',
   stampLegal: 'This only places your own image on the page for printing. It is not a certified (CA) legal e-signature.',
   stampBadType: 'Please choose a PNG or JPG image.',
+  stampProcessing: 'Processing stamp image…',
+  stampImageRequired: 'Choose a valid stamp image, or switch to “Stamp by hand” or “Hide” before downloading.',
   stampSlotLabelAr: 'موضع الختم',
   stampSlotSubAr: 'Stamp',
   stampSlotLabelEn: 'Company stamp',
@@ -325,8 +351,17 @@ const en: SimpleUiStrings = {
   customToolAmt: 'Amount',
   customToolDate: 'Date',
   customToolStamp: 'Stamp area',
-  customPlaced: '{n} boxes placed · click a box to remove it',
+  customPlaced: '{n} boxes placed · select a box to edit or remove',
   customClearBoxes: 'Clear all',
+  customAddBoxBtn: 'Add field box',
+  customBoxLabel: 'Field label',
+  customBoxX: 'X (%)',
+  customBoxY: 'Y (%)',
+  customBoxW: 'Width (%)',
+  customBoxH: 'Height (%)',
+  customBoxDelete: 'Remove box',
+  customPdfLoading: 'Rendering page 1 of your PDF…',
+  customPdfError: 'Could not render page preview, but you can still place field boxes.',
   customFieldPlaceholder: 'Field {n}',
   customTemplateNameLabel: 'Template name',
   customTemplateDefaultName: 'My template',
@@ -349,7 +384,7 @@ const en: SimpleUiStrings = {
   batchPdfTitle: 'PDF template',
   batchPdfHint: 'Fillable PDF form (.pdf)',
   batchSheetTitle: 'Spreadsheet roster',
-  batchSheetHint: 'Excel (.xlsx/.xls) · CSV · TSV — one PDF per row',
+  batchSheetHint: 'Excel (.xlsx) · CSV · TSV — one PDF per row',
   batchSampleBtn: 'Try a sample batch',
   batchStep1: 'Read template fields',
   batchStep2: 'Match spreadsheet columns',
@@ -374,7 +409,16 @@ const en: SimpleUiStrings = {
   batchDownloadedToast: 'Downloaded {filename}',
   batchRowsUnit: 'rows',
   batchBadPdf: 'Choose a valid .pdf template.',
-  batchBadSheet: 'Choose an Excel (.xlsx/.xls), CSV, or TSV file.',
+  batchBadSheet: 'Choose an Excel (.xlsx), CSV, or TSV file.',
+  batchLegacyXlsError: 'Legacy .xls files are not supported. Save the spreadsheet as .xlsx or .csv and upload it again.',
+  batchMappingTitle: 'Column matching review',
+  batchMappingConfirm: 'Confirm column mapping',
+  batchMappingConfirmed: 'Column mapping confirmed',
+  batchMappingNeedsConfirm: 'Review the suggested column matches and click “Confirm column mapping” before downloading.',
+  batchMappingUnmappedOpt: '— Unmapped —',
+  batchUnmappedNotice: 'Unmapped fields keep any existing value in the PDF: {fields}',
+  batchCannotClear: 'Blank cell cannot clear a required, read-only, or non-text field',
+  batchSheetWarning: 'Spreadsheet cell warning — check formatting or leading zeros',
   batchCertificateRoster: 'Add an Excel (.xlsx) or CSV roster to fill this certificate. A separate PDF is optional.',
   batchCertificateColumns: 'Include one column each for Recipient, Issuer, Reason, and Date (YYYY-MM-DD). Optional columns are Hours, Serial, and Signatory title.',
   batchCertificateLimit: 'Download up to 100 ready certificates per batch. Split the roster and try again.',
@@ -507,6 +551,8 @@ const ar: SimpleUiStrings = {
   requiredBadge: 'مطلوب',
   requiredError: 'يرجى تعبئة هذا الحقل المطلوب.',
   requiredBanner: 'يرجى تعبئة الحقول المطلوبة المميّزة بالأحمر قبل التنزيل.',
+  invalidNumberError: 'أدخل رقمًا صالحًا غير سالب ضمن النطاق المدعوم.',
+  invalidSummaryBanner: 'راجع القيم الرقمية المميّزة بالأحمر؛ يتوقّف الحساب حتى تصحيحها.',
   optNote: 'الحقول المعلَّمة «مطلوب» فقط إلزامية. اترك أي حقل آخر فارغًا فيختفي سطره كاملًا من المستند، دون أسطر فارغة أو علامة N/A.',
   layer2Title: 'إضافة حقول المستند الرسمية',
   layer2Count: '{n} حقول اختيارية',
@@ -552,6 +598,8 @@ const ar: SimpleUiStrings = {
   stampMultiplyDesc: 'دمج بنمط مضاعفة كأن حبر الختم فوق التوقيع، ويبقى النص مقروءًا.',
   stampLegal: 'نضع صورتك فقط في الصفحة للطباعة، وليست توقيعًا إلكترونيًا معتمدًا قانونيًا (CA).',
   stampBadType: 'اختر صورة بصيغة PNG أو JPG.',
+  stampProcessing: 'جاري تجهيز صورة الختم…',
+  stampImageRequired: 'ارفع صورة ختم صالحة أو اختر «ختم يدوي» أو «إخفاء» قبل التنزيل.',
   stampSlotLabelAr: 'موضع الختم',
   stampSlotSubAr: 'ختم المنشأة',
   stampSlotLabelEn: 'Company stamp',
@@ -578,8 +626,17 @@ const ar: SimpleUiStrings = {
   customToolAmt: 'مبلغ',
   customToolDate: 'تاريخ',
   customToolStamp: 'موضع الختم',
-  customPlaced: 'الخانات الموضوعة: {n} · انقر على خانة لحذفها',
+  customPlaced: 'الخانات الموضوعة: {n} · انقر على خانة لتعديلها أو حذفها',
   customClearBoxes: 'مسح الكل',
+  customAddBoxBtn: 'إضافة خانة',
+  customBoxLabel: 'اسم الخانة',
+  customBoxX: 'س (%)',
+  customBoxY: 'ص (%)',
+  customBoxW: 'العرض (%)',
+  customBoxH: 'الارتفاع (%)',
+  customBoxDelete: 'حذف الخانة',
+  customPdfLoading: 'جاري عرض الصفحة الأولى من PDF…',
+  customPdfError: 'تعذّر عرض معاينة الصفحة، لكن يمكنك الاستمرار في وضع الخانات.',
   customFieldPlaceholder: 'حقل {n}',
   customTemplateNameLabel: 'اسم القالب',
   customTemplateDefaultName: 'قالبي المخصص',
@@ -602,7 +659,7 @@ const ar: SimpleUiStrings = {
   batchPdfTitle: 'قالب PDF',
   batchPdfHint: 'نموذج PDF قابل للتعبئة (.pdf)',
   batchSheetTitle: 'جدول الأسماء والبيانات',
-  batchSheetHint: 'Excel (.xlsx/.xls) · CSV · TSV — ملف PDF لكل صف',
+  batchSheetHint: 'Excel (.xlsx) · CSV · TSV — ملف PDF لكل صف',
   batchSampleBtn: 'جرّب دفعة نموذجية',
   batchStep1: 'قراءة حقول القالب',
   batchStep2: 'مطابقة أعمدة الجدول',
@@ -627,7 +684,16 @@ const ar: SimpleUiStrings = {
   batchDownloadedToast: 'تم تنزيل {filename}',
   batchRowsUnit: 'صفوف',
   batchBadPdf: 'اختر ملف PDF صالحًا.',
-  batchBadSheet: 'اختر ملف Excel (.xlsx/.xls) أو CSV أو TSV.',
+  batchBadSheet: 'اختر ملف Excel (.xlsx) أو CSV أو TSV.',
+  batchLegacyXlsError: 'ملفات .xls القديمة غير مدعومة. احفظ الجدول بصيغة .xlsx أو .csv ثم أعد رفعه.',
+  batchMappingTitle: 'مطابقة أعمدة الجدول بحقول القالب',
+  batchMappingConfirm: 'تأكيد المطابقة',
+  batchMappingConfirmed: 'تم تأكيد مطابقة الأعمدة',
+  batchMappingNeedsConfirm: 'راجع المطابقة المقترحة ثم اضغط «تأكيد المطابقة» قبل التنزيل.',
+  batchMappingUnmappedOpt: '— غير مربوط —',
+  batchUnmappedNotice: 'حقول غير مربوطة ستحتفظ بقيمها الحالية في القالب: {fields}',
+  batchCannotClear: 'لا يمكن مسح قيمة حقل غير نصي أو مطلوب عندما تكون الخلية فارغة',
+  batchSheetWarning: 'تحذير في خلية الجدول — راجع التنسيق والأصفار البادئة',
   batchCertificateRoster: 'أضف جدول Excel (.xlsx) أو CSV لتعبئة هذه الشهادة. يمكنك أيضًا اختيار قالب PDF آخر.',
   batchCertificateColumns: 'أضف عمودًا لكل من اسم المستلم والجهة المانحة وسبب التقدير أو اسم الدورة وتاريخ الإصدار. الساعات ورقم الشهادة وصفة الموقّع اختيارية.',
   batchCertificateLimit: 'يمكن تنزيل 100 شهادة جاهزة كحد أقصى لكل دفعة. قسّم الجدول ثم أعد المحاولة.',
@@ -760,6 +826,8 @@ const zh: SimpleUiStrings = {
   requiredBadge: '必填',
   requiredError: '请填写此必填项。',
   requiredBanner: '请先补全标红的必填项，再下载 PDF。',
+  invalidNumberError: '请输入有效的非负数字，并确保在允许范围内。',
+  invalidSummaryBanner: '请先修正标红的数字字段，修正后会自动更新合计。',
   optNote: '只有标「必填」的要填。其余都是选填：留空就整行从单据上消失，不会出现空行或 N/A。',
   layer2Title: '补充真实单据字段',
   layer2Count: '{n} 项选填',
@@ -805,6 +873,8 @@ const zh: SimpleUiStrings = {
   stampMultiplyDesc: '正片叠底效果，像真实印泥压在签名上，底层文字仍看得清。',
   stampLegal: '只把你自备的图片排进版面用于打印，不是 CA 认证的法定电子签章。',
   stampBadType: '请选择 PNG 或 JPG 格式的图片。',
+  stampProcessing: '正在处理印章图片，请稍候…',
+  stampImageRequired: '请先选择有效的印章图片，或切换为「留空手盖」/「隐藏盖章栏」再下载。',
   stampSlotLabelAr: 'موضع الختم',
   stampSlotSubAr: '盖章处',
   stampSlotLabelEn: 'Company stamp',
@@ -831,8 +901,17 @@ const zh: SimpleUiStrings = {
   customToolAmt: '金额',
   customToolDate: '日期',
   customToolStamp: '盖章区',
-  customPlaced: '已放 {n} 个框 · 点框可删除',
+  customPlaced: '已放 {n} 个框 · 点击选框可调整或删除',
   customClearBoxes: '清空重放',
+  customAddBoxBtn: '添加字段框',
+  customBoxLabel: '字段名称',
+  customBoxX: '左距 (%)',
+  customBoxY: '上距 (%)',
+  customBoxW: '宽度 (%)',
+  customBoxH: '高度 (%)',
+  customBoxDelete: '删除此框',
+  customPdfLoading: '正在渲染 PDF 第 1 页…',
+  customPdfError: '页面预览加载失败，仍可继续放置字段框。',
   customFieldPlaceholder: '字段 {n}',
   customTemplateNameLabel: '模板名称',
   customTemplateDefaultName: '我的自定义模板',
@@ -855,7 +934,7 @@ const zh: SimpleUiStrings = {
   batchPdfTitle: 'PDF 模板',
   batchPdfHint: '带可填写框的 PDF 模板（.pdf）',
   batchSheetTitle: '名单表格',
-  batchSheetHint: 'Excel (.xlsx/.xls) · CSV · TSV，每行生成一份',
+  batchSheetHint: 'Excel (.xlsx) · CSV · TSV，每行生成一份',
   batchSampleBtn: '用示例批量体验',
   batchStep1: '读取模板字段',
   batchStep2: '自动对应表格列',
@@ -880,7 +959,16 @@ const zh: SimpleUiStrings = {
   batchDownloadedToast: '已保存 {filename}',
   batchRowsUnit: '行',
   batchBadPdf: '请选择有效的 .pdf 模板文件。',
-  batchBadSheet: '请选择 Excel (.xlsx/.xls)、CSV 或 TSV 表格文件。',
+  batchBadSheet: '请选择 Excel (.xlsx)、CSV 或 TSV 表格文件。',
+  batchLegacyXlsError: '暂不支持旧版 .xls 文件，请先另存为 .xlsx 或 .csv 格式后再上传。',
+  batchMappingTitle: '核对模板字段与表格列对应',
+  batchMappingConfirm: '确认对应关系',
+  batchMappingConfirmed: '已确认列对应关系',
+  batchMappingNeedsConfirm: '以下包含自动推测或待确认的字段对应，请核对后点击「确认对应关系」再下载。',
+  batchMappingUnmappedOpt: '— 暂不映射 —',
+  batchUnmappedNotice: '未映射的模板字段将保留原 PDF 中的默认内容：{fields}',
+  batchCannotClear: '空白单元格无法清空只读、必填或非文本字段',
+  batchSheetWarning: '表格单元格存在格式告警（如前导零或数值精度），请先修正',
   batchCertificateRoster: '上传 Excel (.xlsx) 或 CSV 名单即可填写这份证书，也可另选 PDF 模板。',
   batchCertificateColumns: '请为获证人、颁发单位、表彰事由或课程名称及颁发日期各设一列。学时、证书编号和签发人职务可留空。',
   batchCertificateLimit: '每批最多下载 100 份已通过核对的证书。请拆分名单后重试。',

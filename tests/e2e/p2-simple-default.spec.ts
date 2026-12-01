@@ -532,3 +532,102 @@ test('P2 computed WCAG contrast guard across /, ar, en, zh (desktop + mobile) an
     await page.screenshot({ path: join(polishDir, 'P25-S4-mobile-ar.png'), fullPage: false, animations: 'disabled' });
   }
 });
+
+test('Wave R1-FIX-AF: cold EN footer link, real scanned PDF canvas & keyboard box editor, .xls guard, zh-receipt default, Hijri sync, and exact $1.16 preview', async ({ page }, info) => {
+  // AF-R1-14: Cold English / first click on footer "Full advanced workbench" navigates immediately
+  await page.goto(base, { waitUntil: 'networkidle' });
+  await noOverflow(page);
+  await page.getByTestId('p2-footer-adv-link').click();
+  await expect(page).toHaveURL(/\?mode=advanced/);
+  await expect(page.locator('.workbench')).toBeVisible();
+
+  // AF-R1-07: Exact BigInt half-up rounding ($1.16) + qty=0 invalid banner
+  await page.goto(`${base}?lang=en`, { waitUntil: 'networkidle' });
+  await page.locator('#p2-field-unitPrice').fill('1.00');
+  await page.locator('#p2-field-quantity').fill('1.005');
+  await page.getByTestId('p2-layer2-toggle').click();
+  await page.locator('#p2-field-taxRatePct').fill('15');
+  await expect(page.getByTestId('p2-result-total')).toHaveText('$1.16');
+  await page.locator('#p2-field-quantity').fill('0');
+  await expect(page.getByTestId('p2-result-total')).toHaveText('—');
+  await expect(page.getByTestId('p2-summary-invalid')).toBeVisible();
+  await page.locator('#p2-field-quantity').fill('1');
+
+  // AF-R1-03: Selecting image stamp mode with no image refuses silent hidden fallback
+  await page.getByTestId('p2-stamp-mode-image').click();
+  let blockedDownloads = 0;
+  const onDl = () => { blockedDownloads += 1; };
+  page.on('download', onDl);
+  await page.getByTestId('p2-download-pdf').click();
+  await expect(page.getByTestId('p2-download-error')).toBeVisible();
+  expect(blockedDownloads).toBe(0);
+  page.off('download', onDl);
+  await page.getByTestId('p2-stamp-mode-hidden').click();
+
+  // AF-R1-12: Scanned PDF renders real <canvas> Page 1 + keyboard Add box + X/Y/W/H edit + Delete
+  await page.getByTestId('p2-open-custom').click();
+  await page.getByTestId('p2-custom-demo-scan').click();
+  const pdfCanvas = page.getByTestId('p2-custom-pdf-canvas');
+  await expect(pdfCanvas).toBeVisible();
+  await expect(pdfCanvas).toHaveAttribute('data-rendered', 'true', { timeout: 15_000 });
+  expect(await pdfCanvas.evaluate((el) => (el as HTMLCanvasElement).width > 100 && (el as HTMLCanvasElement).height > 100)).toBe(true);
+  await page.getByTestId('p2-box-add-btn').click();
+  await expect(page.getByTestId('p2-placed-count')).toContainText('1');
+  await expect(page.getByTestId('p2-box-inspector')).toBeVisible();
+  await page.getByTestId('p2-box-label-input').fill('Customer Ref');
+  await page.getByTestId('p2-box-x').fill('20');
+  await page.getByTestId('p2-box-w').fill('40');
+  await page.getByTestId('p2-box-add-btn').click();
+  await expect(page.getByTestId('p2-placed-count')).toContainText('2');
+  await page.getByTestId('p2-box-delete-btn').click();
+  await expect(page.getByTestId('p2-placed-count')).toContainText('1');
+  await page.getByTestId('p2-custom-close').click();
+
+  // AF-R1-02: Blank custom template (header-only) exports without fabricated quotation numbers
+  await page.getByTestId('p2-open-custom').click();
+  await page.getByTestId('p2-custom-path-b').click();
+  await page.getByTestId('p2-custom-template-name').fill('Audit Header');
+  const checks = page.locator('.p2-cx-secs input[type="checkbox"]');
+  await checks.nth(1).uncheck();
+  await checks.nth(2).uncheck();
+  await checks.nth(3).uncheck();
+  await page.getByTestId('p2-custom-blank-gen').click();
+  await expect(page.getByTestId('p2-custom-modal')).toBeHidden();
+  await page.locator('#p2-field-companyName').fill('Riyadh Ops Co');
+  const [blankDl] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByTestId('p2-download-pdf').click(),
+  ]);
+  const blankPath = info.outputPath('r1-blank-header.pdf');
+  await blankDl.saveAs(blankPath);
+  const blankText = extractPdfText(blankPath);
+  expect(blankText).toContain('Audit Header');
+  expect(blankText).toContain('Riyadh Ops Co');
+  expect(blankText).not.toMatch(/1000|2000|Client|Quotation|Net 15/i);
+
+  // AF-R1-15: Batch upload rejects legacy .xls cleanly
+  await page.getByTestId('p2-tab-batch').click();
+  await page.getByTestId('roster-upload').setInputFiles({
+    name: 'legacy.xls',
+    mimeType: 'application/vnd.ms-excel',
+    buffer: Buffer.from([0xd0, 0xcf, 0x11, 0xe0]),
+  });
+  await expect(page.getByTestId('p2-batch-error')).toContainText(/\.xls/i);
+
+  // AF-R1-08: Arabic payslip preview Hijri matches gregorianToHijri exactly
+  await page.goto(`${base}?lang=ar&template=ar-payslip`, { waitUntil: 'networkidle' });
+  await expect(page.getByTestId('p2-a4-preview')).toContainText('١٩ جمادى الآخرة ١٤٤٨ هـ');
+
+  // AF-R1-10: zh-receipt untouched default downloads cleanly with zero missing-glyph error
+  await page.goto(`${base}?lang=zh`, { waitUntil: 'networkidle' });
+  await page.getByTestId('p2-tpl-zh-receipt').click();
+  const [zhReceiptDl] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByTestId('p2-download-pdf').click(),
+  ]);
+  const zhReceiptPath = info.outputPath('r1-zh-receipt.pdf');
+  await zhReceiptDl.saveAs(zhReceiptPath);
+  const zhReceiptText = extractPdfText(zhReceiptPath);
+  expect(zhReceiptText).toContain('林晓梅');
+  expect(zhReceiptText).toContain('收款收据');
+});

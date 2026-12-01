@@ -6,9 +6,9 @@ export { COMMERCIAL_TEMPLATE_IDS, COMMERCIAL_TEMPLATES, type CommercialKind, typ
   type CommercialLineItem, type CommercialPayComponent, type CommercialPdfInput, type CommercialTemplateDefinition,
   type CommercialTemplateId } from './templates';
 export { planCommercialDocument, type CommercialDocumentPlan, type CommercialPlanField, type CommercialPlanRow } from './plan';
-export { buildCommercialPdf, type CommercialFontOptions, type CommercialLayout, type CommercialLayoutElement,
+export { buildBlankCustomPdf, buildCommercialPdf, type BlankCustomPdfInput, type CommercialFontOptions, type CommercialLayout, type CommercialLayoutElement,
   type CommercialPdfResult, type PdfDownload } from './render';
-export { createP2PdfDownload, createP2ZipDownload, buildMenaPdf, buildCustomPdf, inspectCustomTemplate, P2FillError,
+export { createP2PdfDownload, createP2ZipDownload, createP2MergedPdf, buildMenaPdf, buildCustomPdf, inspectCustomTemplate, P2FillError,
   P2_MENA_TEMPLATE_IDS, P2_TEMPLATES, type CustomPdfInput, type MenaPdfInput, type P2ControllerOptions,
   type P2MenaTemplateId, type P2PdfRequest, type P2ZipDownload, type PdfStampAnchor } from './controller';
 export { MENA_STARTER_IDS, type MenaStarterId } from '../templates/mena-starter-ids';

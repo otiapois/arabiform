@@ -6,11 +6,30 @@ import { appendPositionedText } from '../pdf/appearances';
 import { copyBundledFont } from '../pdf/bundled-fonts';
 import { createShaper, fitText, type FontBytes, type Placement } from '../pdf/shaping';
 import { cleanSafeBidiIssues } from '../prepress/bidi-tokens';
-import { embedStamp, stampLabelForTemplate, stampReservedDiameter, type StampBounds, type StampWarning } from '../stamp/embed-stamp';
+import { embedStamp, stampLabelForTemplate, stampReservedDiameter, type StampBounds, type StampInput, type StampWarning } from '../stamp/embed-stamp';
+import { makeFilenames } from '../roster/filenames';
+import { spellTafqeetAmount } from '../tafqeet/engine';
 import { appreciationLabels } from './certificate-templates';
-import { CommercialError } from './decimal';
+import { spellChineseCents } from './chinese-rmb';
+import { CommercialError, formatCommercialCents, parseCommercialCents } from './decimal';
+import { spellEnglishCents } from './english-words';
 import { planCommercialDocument } from './plan';
 import { commercialLabels, type CommercialPdfInput, type CommercialTemplateId } from './templates';
+
+export interface BlankCustomPdfInput {
+  readonly title: string;
+  readonly docLang: 'ar' | 'en' | 'zh';
+  readonly sections: {
+    readonly header: boolean;
+    readonly party: boolean;
+    readonly items: boolean;
+    readonly totals: boolean;
+    readonly stamp: boolean;
+  };
+  readonly fields: readonly { readonly key: string; readonly label: string; readonly required?: boolean; readonly kind?: 'text' | 'number' | 'date' }[];
+  readonly values: Readonly<Record<string, string>>;
+  readonly stamp?: StampInput;
+}
 
 export interface CommercialFontOptions {
   cjkFont?: Uint8Array;
@@ -124,7 +143,7 @@ function textBlock(text: string, key: string, face: Face, size: number, width: n
   return { key, face, lines, size, lineHeight, height: lines.length * lineHeight };
 }
 
-async function arabicCertificateText(doc: PDFDocument, page: PDFPage, options: CommercialFontOptions) {
+async function arabicCertificateText(doc: PDFDocument, page: PDFPage, options: CommercialFontOptions, alignOverride: 'center' | 'rtl' = 'center') {
   const fonts = options.fonts ?? await options.loadFonts?.();
   if (!fonts) throw new CommercialError('invalid-request', 'fonts');
   const { prepareSealHarfBuzz } = await import('../pdf/seal-harfbuzz');
@@ -136,11 +155,11 @@ async function arabicCertificateText(doc: PDFDocument, page: PDFPage, options: C
   const latin = { name: 'ArabiFormCertificateLatin', ref: await copyBundledFont(doc, fonts, 'latin', 'NotoSans-Regular') };
   for (const { name, ref } of [arabic, latin]) page.node.setFontDictionary(PDFName.of(name), ref);
 
-  function block(key: string, text: string, size: number, width: number): ArabicTextBlock {
+  function block(key: string, text: string, size: number, width: number, customAlign = alignOverride): ArabicTextBlock {
     const padding = size * 0.2;
     const placement = fitText(shaper, cleanSafeBidiIssues(text), true, {
       innerWidth: width - padding * 2, innerHeight: pageHeight - 2 * margin,
-      padding, min: size, max: size, alignOverride: 'center',
+      padding, min: size, max: size, alignOverride: customAlign,
     });
     if ('code' in placement) {
       const missing = placement.code === 'unsupported-glyph' || placement.code === 'missing-glyphs';
@@ -431,4 +450,177 @@ export async function buildCommercialPdf(templateId: CommercialTemplateId, input
   }
 
   return result();
+}
+
+export async function buildBlankCustomPdf(
+  input: BlankCustomPdfInput,
+  options: CommercialFontOptions = {},
+): Promise<CommercialPdfResult> {
+  const titleText = input.title?.trim();
+  if (!titleText) throw new CommercialError('required-field', 'title');
+  const language = input.docLang;
+  const leftToRightLanguage: LeftToRightLanguage = language === 'zh' ? 'zh' : 'en';
+  const doc = await PDFDocument.create({ updateMetadata: false });
+  doc.setTitle(titleText);
+  doc.setLanguage(language === 'zh' ? 'zh-CN' : language);
+  const layout: CommercialLayout = { pageWidth, pageHeight, pages: [] };
+  const warnings: StampWarning[] = [];
+  const page: PDFPage = doc.addPage([pageWidth, pageHeight]);
+  const arabic = language === 'ar' ? await arabicCertificateText(doc, page, options, 'rtl') : undefined;
+  const faces = arabic ? undefined : await commercialFaces(doc, leftToRightLanguage, options);
+  const elements: CommercialLayoutElement[] = [];
+  let top = pageHeight - margin;
+  layout.pages.push({ elements });
+
+  function block(key: string, text: string, size: number, width = contentWidth, strong = false, centerAr = false) {
+    return arabic
+      ? arabic.block(key, text, size, width, centerAr ? 'center' : 'rtl')
+      : textBlock(text, key, strong ? faces!.bold : faces!.regular, size, width, leftToRightLanguage);
+  }
+
+  function draw(item: TextBlock | ArabicTextBlock, atTop: number, x = margin, width = contentWidth,
+    align: 'left' | 'right' | 'center' = 'left', color = ink) {
+    if ('placement' in item) {
+      arabic!.draw(item, atTop, x, color, elements);
+      return;
+    }
+    const { font } = item.face;
+    const ascent = font.heightAtSize(item.size, { descender: false });
+    const inset = item.size * 0.2;
+    for (const [index, line] of item.lines.entries()) {
+      if (!line.text) continue;
+      const lineTop = atTop - index * item.lineHeight;
+      const y = lineTop - ascent - 1;
+      const origin = align === 'left' ? x + inset : align === 'right' ? x + width - inset - line.width : x + (width - line.width) / 2;
+      page.drawText(line.text, { x: origin, y, font, size: item.size, color });
+      elements.push({ key: item.key, kind: 'text', text: line.text,
+        bounds: { x: origin - inset, y: lineTop - item.lineHeight, width: line.width + 2 * inset, height: item.lineHeight } });
+    }
+  }
+
+  function rule(key: string, y: number, x = margin, width = contentWidth, thickness = 0.5, color = lineColor) {
+    page.drawLine({ start: { x, y }, end: { x: x + width, y }, thickness, color });
+    elements.push({ key, kind: 'rule', bounds: { x: x - thickness / 2, y: y - thickness / 2,
+      width: width + thickness, height: thickness } });
+  }
+
+  const labelOf = (fieldKey: string, fallback: string) =>
+    input.fields.find((f) => f.key === fieldKey)?.label || fallback;
+  const valOf = (fieldKey: string) => (input.values[fieldKey] ?? '').trim();
+
+  // Document title (always strictly user's template name)
+  const titleBlock = block('title', titleText, 24, contentWidth, true);
+  draw(titleBlock, top, margin, contentWidth, language === 'ar' ? 'right' : 'left', accent);
+  top -= titleBlock.height + 6;
+  rule('titleRule', top, margin, contentWidth, 1.25, accent);
+  top -= 14;
+
+  // Header section — ONLY rendered when selected AND non-empty
+  if (input.sections.header) {
+    const company = valOf('companyName');
+    if (company) {
+      const companyBlock = block('companyName', company, 15, contentWidth, true);
+      draw(companyBlock, top, margin, contentWidth, language === 'ar' ? 'right' : 'left', ink);
+      top -= companyBlock.height + 10;
+    }
+  }
+
+  // Party section — ONLY rendered when selected AND non-empty
+  if (input.sections.party) {
+    const party = valOf('clientOrEmployee');
+    if (party) {
+      const lbl = block('partyLabel', labelOf('clientOrEmployee', language === 'zh' ? '客户 / 员工' : language === 'ar' ? 'العميل / الموظف' : 'Customer'), 9, contentWidth, true);
+      const val = block('clientOrEmployee', party, 11, contentWidth);
+      draw(lbl, top, margin, contentWidth, language === 'ar' ? 'right' : 'left', muted);
+      draw(val, top - lbl.height, margin, contentWidth, language === 'ar' ? 'right' : 'left', ink);
+      top -= lbl.height + val.height + 12;
+    }
+  }
+
+  // Items section — ONLY rendered when selected AND non-empty
+  if (input.sections.items) {
+    const itemDesc = valOf('itemDescription');
+    if (itemDesc) {
+      const lbl = block('itemsLabel', labelOf('itemDescription', language === 'zh' ? '明细项目' : language === 'ar' ? 'البند' : 'Description'), 9, contentWidth, true);
+      const val = block('itemDescription', itemDesc, 11, contentWidth);
+      rule('itemTop', top);
+      top -= 6;
+      draw(lbl, top, margin, contentWidth, language === 'ar' ? 'right' : 'left', muted);
+      draw(val, top - lbl.height, margin, contentWidth, language === 'ar' ? 'right' : 'left', ink);
+      top -= lbl.height + val.height + 12;
+      rule('itemBottom', top + 4);
+    }
+  }
+
+  // Totals section — ONLY rendered when selected AND user entered a valid amount (ZERO fabricated numbers!)
+  if (input.sections.totals) {
+    const rawPrice = valOf('unitPrice');
+    if (rawPrice) {
+      const cents = parseCommercialCents(rawPrice, 'unitPrice');
+      const formatted = language === 'zh'
+        ? `¥${formatCommercialCents(cents)}`
+        : language === 'ar'
+          ? `${formatCommercialCents(cents)} SAR`
+          : `$${formatCommercialCents(cents)}`;
+      const words = language === 'zh'
+        ? spellChineseCents(cents)
+        : language === 'ar'
+          ? spellTafqeetAmount({ currency: 'SAR', minorUnits: cents }).text
+          : spellEnglishCents(cents, 'USD');
+      const totalLabelText = labelOf('unitPrice', language === 'zh' ? '金额合计' : language === 'ar' ? 'الإجمالي' : 'Total');
+      const wordsLabelText = language === 'zh' ? '人民币大写' : language === 'ar' ? 'المبلغ كتابةً' : 'Amount in words';
+      const totalLbl = block('totalLabel', totalLabelText, 10, contentWidth, true);
+      const totalVal = block('total', formatted, 15, contentWidth, true);
+      const wordsLbl = block('amountInWordsLabel', wordsLabelText, 9, contentWidth, true);
+      const wordsVal = block('amountInWords', words, 11, contentWidth);
+      draw(totalLbl, top, margin, contentWidth, language === 'ar' ? 'right' : 'left', muted);
+      draw(totalVal, top - totalLbl.height, margin, contentWidth, language === 'ar' ? 'right' : 'left', accent);
+      top -= totalLbl.height + totalVal.height + 8;
+      draw(wordsLbl, top, margin, contentWidth, language === 'ar' ? 'right' : 'left', muted);
+      draw(wordsVal, top - wordsLbl.height, margin, contentWidth, language === 'ar' ? 'right' : 'left', ink);
+      top -= wordsLbl.height + wordsVal.height + 14;
+    }
+  }
+
+  // Stamp & signatory — ONLY when stamp section enabled or stamp explicitly chosen
+  const signer = input.sections.stamp ? valOf('signerRight') : '';
+  const stampInput: StampInput = input.stamp ?? (input.sections.stamp ? { mode: 'blank-slot' } : { mode: 'hidden' });
+  const diameter = stampReservedDiameter(stampInput);
+  if (signer || diameter) {
+    top -= 10;
+    const halfWidth = (contentWidth - 22) / 2;
+    if (signer) {
+      const lbl = block('signerRightLabel', labelOf('signerRight', language === 'zh' ? '授权签字人' : language === 'ar' ? 'المفوّض بالتوقيع' : 'Authorized signatory'), 9, halfWidth, true);
+      const val = block('signerRight', signer, 11, halfWidth);
+      const x = language === 'ar' ? margin : right - halfWidth;
+      draw(lbl, top, x, halfWidth, language === 'ar' ? 'right' : 'left', muted);
+      draw(val, top - lbl.height, x, halfWidth, language === 'ar' ? 'right' : 'left', ink);
+      rule('signerRightRule', top - lbl.height - val.height - 7, x, halfWidth);
+    }
+    if (diameter) {
+      const stampX = language === 'ar' ? right - halfWidth / 2 : margin + halfWidth / 2;
+      const stampTplId = language === 'zh' ? 'zh-receipt' : language === 'ar' ? 'receipt-voucher' : 'en-receipt';
+      const embedded = await embedStamp(doc, page, stampInput, {
+        x: stampX,
+        y: Math.max(margin + diameter / 2, top - diameter / 2),
+        label: stampLabelForTemplate(stampTplId),
+        drawLabel: (label, lx, ly) => {
+          const w = diameter - 12;
+          const item = block('stampLabel', label, 8, w, false, true);
+          draw(item, ly + item.height / 2, lx - w / 2, w, 'center', muted);
+        },
+      });
+      if (embedded.mode !== 'hidden') elements.push({ key: 'stamp', kind: 'stamp', bounds: embedded.bounds });
+      if (embedded.mode === 'image' && embedded.warning) warnings.push(embedded.warning);
+    }
+  }
+
+  const [filename] = makeFilenames([{ title: titleText.replace(/\s+/gu, '-') }], '{{title}}.pdf');
+  return {
+    bytes: await doc.save(),
+    filename: filename!,
+    mimeType: 'application/pdf',
+    warnings,
+    layout,
+  };
 }

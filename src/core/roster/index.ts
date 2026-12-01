@@ -86,17 +86,18 @@ export async function readRoster(input: Uint8Array | ArrayBuffer, filename: stri
     return { sheets: options?.sheetName === undefined
       ? workbook.sheetNames.map((name) => workbook.readSheet(name)) : [workbook.readSheet(options.sheetName)] };
   }
-  if (!/\.csv$/i.test(filename)) throw new Error('unsupported-roster');
+  if (!/\.(?:csv|tsv)$/i.test(filename)) throw new Error('unsupported-roster');
+  const isTsv = /\.tsv$/i.test(filename);
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   const source = decodeCsv(bytes);
   // Papa ignores the first BOM and reports record offsets in that same string.
   const csv = source.replace(/^\uFEFF/, '');
-  const dialect = Papa.parse<string[]>(source, { preview: 1, skipEmptyLines: true }).meta;
+  const dialect = Papa.parse<string[]>(source, { preview: 1, skipEmptyLines: true, ...(isTsv ? { delimiter: '\t' } : {}) }).meta;
   const rows: RosterRow[] = [];
   let headers: string[] | undefined;
   let cursor = 0;
   let line = 1;
-  Papa.parse<string[]>(source, { delimiter: dialect.delimiter, newline: dialect.linebreak as '\r' | '\n' | '\r\n', dynamicTyping: false,
+  Papa.parse<string[]>(source, { delimiter: isTsv ? '\t' : dialect.delimiter, newline: dialect.linebreak as '\r' | '\n' | '\r\n', dynamicTyping: false,
     step({ data, errors, meta }) {
       if (errors.length) throw new Error('invalid-csv');
       const record = csv.slice(cursor, meta.cursor);
@@ -113,7 +114,7 @@ export async function readRoster(input: Uint8Array | ArrayBuffer, filename: stri
     },
   });
   if (!headers) throw new Error('invalid-roster-headers');
-  return { sheets: [{ name: 'CSV', headers, rows }] };
+  return { sheets: [{ name: isTsv ? 'TSV' : 'CSV', headers, rows }] };
 }
 
 export function autoMap(fieldNames: readonly string[], headers: readonly string[]): Record<string, string> {

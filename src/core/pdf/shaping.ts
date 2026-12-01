@@ -37,12 +37,13 @@ interface DirectionalRun { chunks: string[]; font: FontKey; level: number }
 
 export type TashkeelLayout = { font: FontKey; layout: ArabicRunLayout };
 
-export function createShaper(bytes: FontBytes, preferred: BundledFontKey | 'auto', custom?: Font, arabicLayout?: ArabicRunLayout, marked?: TashkeelLayout) {
+export function createShaper(bytes: FontBytes, preferred: BundledFontKey | 'auto', custom?: Font, arabicLayout?: ArabicRunLayout, marked?: TashkeelLayout, fallback?: Font) {
   let faces = custom ? undefined : faceCache.get(bytes);
   if (!custom && !faces) {
     faces = { arabic: fontkit.create(bytes.arabic), latin: fontkit.create(bytes.latin) };
     faceCache.set(bytes, faces);
   }
+  const extraFace = custom ?? fallback;
   const cache = new Map<string, Line | undefined>();
 
   function line(text: string, base?: Direction, filename = false): Line | undefined {
@@ -71,9 +72,19 @@ export function createShaper(bytes: FontBytes, preferred: BundledFontKey | 'auto
       const suggested = arabic.test(mirrored) || joinControl.test(mirrored) ? 'arabic' : 'latin';
       const compatible = arabic.test(mirrored) || joinControl.test(mirrored) || preferred === 'auto' ? suggested : preferred;
       const alternate = compatible === 'arabic' ? 'latin' : 'arabic';
-      const font = custom ? 'custom'
-        : faces![compatible].hasGlyphForCodePoint(codepoint) || joinControl.test(mirrored) ? compatible : alternate;
-      const face = font === 'custom' ? custom! : faces![font];
+      let font: FontKey;
+      if (custom) {
+        font = 'custom';
+      } else if (faces![compatible].hasGlyphForCodePoint(codepoint) || joinControl.test(mirrored)) {
+        font = compatible;
+      } else if (faces![alternate].hasGlyphForCodePoint(codepoint)) {
+        font = alternate;
+      } else if (fallback?.hasGlyphForCodePoint(codepoint)) {
+        font = 'custom';
+      } else {
+        font = alternate;
+      }
+      const face = font === 'custom' ? extraFace! : faces![font];
       if (!joinControl.test(mirrored) && !face.hasGlyphForCodePoint(codepoint)) {
         cache.set(key, undefined);
         return undefined;
@@ -103,7 +114,7 @@ export function createShaper(bytes: FontBytes, preferred: BundledFontKey | 'auto
     let pen = 0;
     for (const run of runs) {
       if (!run.chunks.length) continue;
-      const face = run.font === 'custom' ? custom! : faces![run.font];
+      const face = run.font === 'custom' ? extraFace! : faces![run.font];
       // fontkit 1.1.1 implements script/language/direction as extra layout arguments.
       const layout = face.layout as (text: string, features: [], script: string | null, language: null, direction: Direction) => GlyphRun;
       const logical = run.chunks.join('');

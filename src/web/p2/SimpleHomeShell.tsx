@@ -19,6 +19,7 @@ import {
   findBuiltinTemplate,
   formatMoney,
   isAppreciationCertificate,
+  parseDecimalUnitsBigInt,
   previewArabicTafqeet,
   previewChineseRmb,
   previewEnglishWords,
@@ -141,10 +142,16 @@ export function SimpleHomeShell({
   const [invalidKeys, setInvalidKeys] = useState<string[]>([]);
   const [validationBanner, setValidationBanner] = useState(false);
 
-  // Honest 3-mode stamp state
+  // Honest 3-mode stamp state (monotonic token prevents stale bytes or silent fallback)
   const [stampModeByTemplate, setStampModeByTemplate] = useState<Record<string, StampMode>>({});
   const [stampSourceUrl, setStampSourceUrl] = useState<string | null>(null);
-  const [stampProcessed, setStampProcessed] = useState<ProcessedStamp | null>(null);
+  const stampTokenRef = useRef(0);
+  const [stampState, setStampState] = useState<{
+    status: 'idle' | 'loading' | 'ready' | 'error';
+    token: number;
+    processed: ProcessedStamp | null;
+  }>({ status: 'idle', token: 0, processed: null });
+  const stampProcessed = stampState.status === 'ready' ? stampState.processed : null;
   const [stampRemoveBg, setStampRemoveBg] = useState(true);
   const [stampDiameterMm, setStampDiameterMm] = useState(38);
   const [stampMultiply, setStampMultiply] = useState(true);
@@ -187,6 +194,37 @@ export function SimpleHomeShell({
     });
     return () => { current = false; };
   }, [payrollSelected, payroll, strings.downloadError]);
+
+  const commercialPlanNeeded = Boolean(
+    activeBuiltin
+    && activeBuiltin.docLang !== 'ar'
+    && activeBuiltin.id !== 'zh-certificate'
+    && !isAppreciationCertificate(activeBuiltin.id),
+  );
+  const [commercialPlan, setCommercialPlan] = useState<typeof import('../../core/commercial/plan')>();
+  useEffect(() => {
+    if (!commercialPlanNeeded || commercialPlan) return;
+    let current = true;
+    void import('../../core/commercial/plan').then((runtime) => {
+      if (current) setCommercialPlan(runtime);
+    }, () => {
+      // Pure BigInt fallback in computeTemplateSummary matches planCommercialDocument.
+    });
+    return () => { current = false; };
+  }, [commercialPlanNeeded, commercialPlan]);
+
+  const hijriNeeded = docLang === 'ar' || activeBuiltin?.docLang === 'ar';
+  const [hijriModule, setHijriModule] = useState<typeof import('../../core/calculators/hijri-converter')>();
+  useEffect(() => {
+    if (!hijriNeeded || hijriModule) return;
+    let current = true;
+    void import('../../core/calculators/hijri-converter').then((runtime) => {
+      if (current) setHijriModule(runtime);
+    }, () => {
+      // Date preview omits Hijri rather than drifting with browser Intl.
+    });
+    return () => { current = false; };
+  }, [hijriNeeded, hijriModule]);
 
   const activeValues = useMemo(() => {
     if (activeCustom) return valuesByTemplate[activeCustom.id] ?? activeCustom.defaults;
@@ -251,25 +289,29 @@ export function SimpleHomeShell({
     else if (!allMenaOpen && el.open) el.close();
   }, [allMenaOpen]);
 
-  // Re-process uploaded stamp whenever source or removeWhiteBg changes
+  // Re-process uploaded stamp whenever source or removeWhiteBg changes (monotonic token invalidates stale results)
   useEffect(() => {
+    const token = ++stampTokenRef.current;
     if (!stampSourceUrl) {
-      setStampProcessed(null);
+      setStampState({ status: 'idle', token, processed: null });
       return;
     }
-    let cancelled = false;
+    setStampState({ status: 'loading', token, processed: null });
+    setStampError('');
     void processStampImage(stampSourceUrl, stampRemoveBg).then(
       (result) => {
-        if (!cancelled) {
-          setStampProcessed(result);
+        if (stampTokenRef.current === token) {
+          setStampState({ status: 'ready', token, processed: result });
           setStampError('');
         }
       },
       () => {
-        if (!cancelled) setStampError(strings.stampBadType);
+        if (stampTokenRef.current === token) {
+          setStampState({ status: 'error', token, processed: null });
+          setStampError(strings.stampBadType);
+        }
       },
     );
-    return () => { cancelled = true; };
   }, [stampSourceUrl, stampRemoveBg, strings.stampBadType]);
 
   function handleSelectLocale(next: SimpleLocale) {
@@ -336,7 +378,9 @@ export function SimpleHomeShell({
         [key]: value,
       },
     }));
-    if (invalidKeys.includes(key) && value.trim()) {
+    const requiredField = activeBuiltin?.fields.find((f) => f.key === key)?.required
+      ?? activeCustom?.fields.find((f) => f.key === key)?.required;
+    if (invalidKeys.includes(key) && (value.trim() || !requiredField)) {
       const next = invalidKeys.filter((k) => k !== key);
       setInvalidKeys(next);
       if (next.length === 0) setValidationBanner(false);
@@ -347,29 +391,55 @@ export function SimpleHomeShell({
   function handleSetStampMode(mode: StampMode) {
     setStampModeByTemplate((prev) => ({ ...prev, [activeTemplateId]: mode }));
     setStampError('');
+    setDownloadError('');
   }
 
   function handleStampFile(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    const token = ++stampTokenRef.current;
+    setStampState({ status: 'loading', token, processed: null });
+    setStampError('');
+    setDownloadError('');
     if (!/\.(png|jpe?g)$/i.test(file.name) && !/^image\/(png|jpeg)$/.test(file.type)) {
+      setStampState({ status: 'error', token, processed: null });
       setStampError(strings.stampBadType);
       return;
     }
     const reader = new FileReader();
     reader.onload = () => {
+      if (stampTokenRef.current !== token) return;
       if (typeof reader.result === 'string') {
         setStampSourceUrl(reader.result);
         handleSetStampMode('image');
+      } else {
+        setStampState({ status: 'error', token, processed: null });
+        setStampError(strings.stampBadType);
       }
+    };
+    reader.onerror = () => {
+      if (stampTokenRef.current !== token) return;
+      setStampState({ status: 'error', token, processed: null });
+      setStampError(strings.stampBadType);
     };
     reader.readAsDataURL(file);
   }
 
   function handleSampleStamp(lowRes: boolean) {
+    const token = ++stampTokenRef.current;
+    setStampState({ status: 'loading', token, processed: null });
+    setStampError('');
+    setDownloadError('');
     const url = generateSampleStampDataUrl(docLang, lowRes);
     setStampSourceUrl(url);
     handleSetStampMode('image');
+  }
+
+  function handleToggleStampRemoveBg(checked: boolean) {
+    const token = ++stampTokenRef.current;
+    setStampRemoveBg(checked);
+    setStampState({ status: stampSourceUrl ? 'loading' : 'idle', token, processed: null });
+    setDownloadError('');
   }
 
   function openAdvancedWorkbench(hash = '') {
@@ -389,7 +459,12 @@ export function SimpleHomeShell({
     const missing: string[] = [];
     if (activeCustom) {
       for (const f of activeCustom.fields) {
-        if (f.required && !(activeValues[f.key] ?? '').trim()) missing.push(f.key);
+        const val = (activeValues[f.key] ?? '').trim();
+        if (f.required && !val) {
+          missing.push(f.key);
+        } else if (val && f.kind === 'number' && parseDecimalUnitsBigInt(val, 2, activeCustom.docLang === 'ar') === null) {
+          missing.push(f.key);
+        }
       }
     } else if (activeBuiltin) {
       for (const f of activeBuiltin.fields) {
@@ -398,19 +473,25 @@ export function SimpleHomeShell({
         if (!val) {
           missing.push(f.key);
         } else if (f.kind === 'number') {
-          const parsed = Number(val.replace(/,/g, ''));
-          if (!Number.isFinite(parsed) || parsed <= 0) missing.push(f.key);
+          const parsed = parseDecimalUnitsBigInt(val, 2, activeBuiltin.docLang === 'ar');
+          if (parsed === null || parsed <= 0n) missing.push(f.key);
         }
+      }
+      if (summary?.invalidField && !missing.includes(summary.invalidField)) {
+        missing.push(summary.invalidField);
       }
     }
     return missing;
   }
 
   function buildStampInput(): StampInput {
-    if (stampMode === 'image' && stampProcessed) {
+    if (stampMode === 'image') {
+      if (stampState.status !== 'ready' || !stampState.processed || stampState.token !== stampTokenRef.current) {
+        throw new Error('stamp-not-ready');
+      }
       return {
         mode: 'image',
-        bytes: stampProcessed.pngBytes,
+        bytes: stampState.processed.pngBytes,
         format: 'png',
         diameterMm: stampDiameterMm,
         multiply: stampMultiply,
@@ -423,14 +504,29 @@ export function SimpleHomeShell({
   async function handleDownloadPdf() {
     if (downloading) return;
     setDownloadError('');
+    if (stampMode === 'image') {
+      if (stampState.status === 'loading' || stampState.token !== stampTokenRef.current) {
+        setDownloadError(strings.stampProcessing);
+        return;
+      }
+      if (stampState.status !== 'ready' || !stampState.processed) {
+        setDownloadError(stampError || strings.stampImageRequired);
+        return;
+      }
+    }
     const missing = validateRequiredFields();
     if (missing.length > 0) {
       setInvalidKeys(missing);
       setValidationBanner(true);
+      if (activeBuiltin && missing.some((k) => activeBuiltin.fields.some((f) => f.key === k && f.layer === 2))) {
+        setLayer2Open(true);
+      }
       const firstId = `p2-field-${missing[0]}`;
-      const el = document.getElementById(firstId);
-      el?.focus();
-      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      window.setTimeout(() => {
+        const el = document.getElementById(firstId);
+        el?.focus();
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 0);
       return;
     }
 
@@ -443,18 +539,23 @@ export function SimpleHomeShell({
       let request: P2PdfRequest;
       if (activeCustom) {
         if (activeCustom.kind === 'blank') {
-          const fallbackId = activeCustom.docLang === 'zh' ? 'zh-quotation' : activeCustom.docLang === 'ar' ? 'quotation' : 'en-quotation';
-          const fallbackTpl = findBuiltinTemplate(fallbackId)!;
-          request = buildP2RequestForBuiltin(fallbackTpl, {
-            ...fallbackTpl.defaults,
-            companyName: activeValues.companyName || activeCustom.name,
-            clientOrEmployee: activeValues.clientOrEmployee || activeCustom.defaults.clientOrEmployee || 'Client',
-            itemDescription: activeValues.itemDescription || activeCustom.name,
-            unitPrice: activeValues.unitPrice || '1000.00',
-            date: activeValues.date || '',
-            docNo: activeValues.docNo || '',
-            notes: activeValues.notes || '',
-          }, stampInput);
+          request = {
+            kind: 'blank',
+            input: {
+              title: activeCustom.name,
+              docLang: activeCustom.docLang,
+              sections: activeCustom.blankSections ?? {
+                header: true,
+                party: false,
+                items: false,
+                totals: false,
+                stamp: false,
+              },
+              fields: activeCustom.fields,
+              values: activeValues,
+              stamp: stampInput,
+            },
+          };
         } else {
           const filteredValues: Record<string, string> = {};
           for (const f of activeCustom.fields) {
@@ -531,8 +632,15 @@ export function SimpleHomeShell({
     : [];
 
   const summary = useMemo(
-    () => (activeBuiltin ? computeTemplateSummary(activeBuiltin, activeValues, payroll?.prepareSalaryPayslip) : null),
-    [activeBuiltin, activeValues, payroll],
+    () => (activeBuiltin
+      ? computeTemplateSummary(
+          activeBuiltin,
+          activeValues,
+          payroll?.prepareSalaryPayslip,
+          commercialPlan?.planCommercialDocument,
+        )
+      : null),
+    [activeBuiltin, activeValues, payroll, commercialPlan],
   );
 
   const previewStamp = useMemo(() => ({
@@ -612,7 +720,11 @@ export function SimpleHomeShell({
         )}
         {isInvalid ? (
           <p id={errId} className="p2-field-err" role="alert">
-            {strings.requiredError}
+            {summary?.invalidField === field.key && summary.invalidCode
+              ? (payrollErrorMessage(locale, { code: summary.invalidCode }) ?? strings.invalidNumberError)
+              : value.trim()
+                ? strings.invalidNumberError
+                : strings.requiredError}
           </p>
         ) : null}
       </div>
@@ -632,7 +744,7 @@ export function SimpleHomeShell({
   const advancedDesignerHref = `${base}?mode=advanced${advancedUrlParam ? `&lang=${advancedUrlParam}` : ''}#mode=design`;
 
   const amountWordsBlock = useMemo(() => {
-    if (!activeBuiltin || !summary || !activeBuiltin.hasMoneyTotal) return null;
+    if (!activeBuiltin || !summary || !activeBuiltin.hasMoneyTotal || summary.invalidField) return null;
     if (activeBuiltin.docLang === 'ar') {
       return {
         label: strings.amountInWordsAr,
@@ -643,13 +755,13 @@ export function SimpleHomeShell({
     if (activeBuiltin.docLang === 'zh') {
       return {
         label: strings.amountInWordsZh,
-        text: previewChineseRmb(summary.total),
+        text: summary.amountInWords ?? previewChineseRmb(summary.total),
         dir: 'ltr' as const,
       };
     }
     return {
       label: strings.amountInWordsEn,
-      text: previewEnglishWords(summary.total, summary.currency),
+      text: summary.amountInWords ?? previewEnglishWords(summary.total, summary.currency),
       dir: 'ltr' as const,
     };
   }, [activeBuiltin, summary, strings]);
@@ -1019,17 +1131,25 @@ export function SimpleHomeShell({
                     ) : null}
                   </div>
                   <strong className="p2-result-total" dir="ltr" data-testid="p2-result-total">
-                    {activeBuiltin.docLang === 'zh'
-                      ? `¥${formatMoney(summary.total)}`
-                      : summary.currency === 'USD'
-                        ? `$${formatMoney(summary.total)}`
-                        : summary.currency === 'GBP'
-                          ? `£${formatMoney(summary.total)}`
-                          : summary.currency === 'EUR'
-                            ? `€${formatMoney(summary.total)}`
-                            : `${formatMoney(summary.total)} ${summary.currency}`}
+                    {summary.invalidField
+                      ? '—'
+                      : activeBuiltin.docLang === 'zh'
+                        ? `¥${formatMoney(summary.total)}`
+                        : summary.currency === 'USD'
+                          ? `$${formatMoney(summary.total)}`
+                          : summary.currency === 'GBP'
+                            ? `£${formatMoney(summary.total)}`
+                            : summary.currency === 'EUR'
+                              ? `€${formatMoney(summary.total)}`
+                              : `${formatMoney(summary.total)} ${summary.currency}`}
                   </strong>
                 </div>
+
+                {summary.invalidField ? (
+                  <p className="p2-result-notice" role="alert" data-testid="p2-summary-invalid">
+                    {(summary.invalidCode && payrollErrorMessage(locale, { code: summary.invalidCode })) || strings.invalidSummaryBanner}
+                  </p>
+                ) : null}
 
                 {amountWordsBlock ? (
                   <p className="p2-result-words">
@@ -1136,15 +1256,21 @@ export function SimpleHomeShell({
 
                   <div
                     className={`p2-stamp-status ${
-                      !stampProcessed ? 'is-empty' : stampProcessed.lowResolution ? 'is-warn' : 'is-ok'
+                      stampState.status === 'loading' || !stampProcessed
+                        ? 'is-empty'
+                        : stampProcessed.lowResolution
+                          ? 'is-warn'
+                          : 'is-ok'
                     }`}
                     data-testid="p2-stamp-status"
                   >
-                    {!stampProcessed
-                      ? strings.stampStatusNone
-                      : stampProcessed.lowResolution
-                        ? fmt(strings.stampStatusLow, { w: stampProcessed.widthPx })
-                        : fmt(strings.stampStatusOk, { w: stampProcessed.widthPx })}
+                    {stampState.status === 'loading'
+                      ? strings.stampProcessing
+                      : !stampProcessed
+                        ? strings.stampStatusNone
+                        : stampProcessed.lowResolution
+                          ? fmt(strings.stampStatusLow, { w: stampProcessed.widthPx })
+                          : fmt(strings.stampStatusOk, { w: stampProcessed.widthPx })}
                   </div>
 
                   <div className="p2-stamp-opts">
@@ -1152,7 +1278,7 @@ export function SimpleHomeShell({
                       <input
                         type="checkbox"
                         checked={stampRemoveBg}
-                        onChange={(e) => setStampRemoveBg(e.target.checked)}
+                        onChange={(e) => handleToggleStampRemoveBg(e.target.checked)}
                         data-testid="p2-stamp-remove-bg"
                       />
                       <span>
@@ -1254,6 +1380,7 @@ export function SimpleHomeShell({
                 customDirection={activeCustom?.direction}
                 values={activeValues}
                 suppliedSummary={summary}
+                hijriConverter={hijriModule?.gregorianToHijri}
                 stamp={previewStamp}
                 strings={strings}
               />
@@ -1310,6 +1437,7 @@ export function SimpleHomeShell({
                   type="button"
                   className="p2-btn-secondary"
                   onClick={() => openAdvancedWorkbench()}
+                  data-testid="p2-adv-card-rules"
                 >
                   {strings.advCardRulesBtn}
                 </button>
@@ -1322,6 +1450,7 @@ export function SimpleHomeShell({
                   type="button"
                   className="p2-btn-secondary"
                   onClick={() => openAdvancedWorkbench()}
+                  data-testid="p2-adv-card-lookup"
                 >
                   {strings.advCardLookupBtn}
                 </button>
@@ -1334,6 +1463,7 @@ export function SimpleHomeShell({
                   type="button"
                   className="p2-btn-secondary"
                   onClick={() => openAdvancedWorkbench()}
+                  data-testid="p2-adv-card-preset"
                 >
                   {strings.advCardPresetBtn}
                 </button>
@@ -1346,6 +1476,7 @@ export function SimpleHomeShell({
                   type="button"
                   className="p2-btn-secondary"
                   onClick={() => openAdvancedWorkbench()}
+                  data-testid="p2-adv-card-cli"
                 >
                   {strings.advCardCliBtn}
                 </button>
@@ -1395,7 +1526,12 @@ export function SimpleHomeShell({
             </a>
             <a href={mountedHref(base, '/preserve-leading-zeros-pdf')}>{strings.footerLinkLeadingZeros}</a>
             <a href={mountedHref(base, '/privacy-and-proof')}>{strings.footerLinkPrivacy}</a>
-            <button type="button" className="p2-footer-adv-link" onClick={() => openAdvancedWorkbench()}>
+            <button
+              type="button"
+              className="p2-footer-adv-link"
+              onClick={() => openAdvancedWorkbench()}
+              data-testid="p2-footer-adv-link"
+            >
               {strings.footerAdvancedLink}
             </button>
           </nav>

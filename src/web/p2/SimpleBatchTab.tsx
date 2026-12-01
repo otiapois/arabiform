@@ -2,16 +2,16 @@ import { useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import type { P2PdfRequest } from '../../core/commercial/index';
 import type { RosterRow } from '../../core/roster/index';
 import { fmt, payrollErrorMessage, payrollNotices, SIMPLE_STRINGS, type SimpleLocale, type SimpleUiStrings } from './simple-i18n';
+import {
+  buildUploadedBatchResult,
+  normalizeBatchColumn,
+  planUploadedMapping,
+  type BatchRowItem,
+  type FieldMappingPlan,
+  type UploadedPdfInfo,
+  type UploadedSheetInfo,
+} from './simple-batch-helpers';
 import { buildP2RequestForBuiltin, type SimpleTemplateSpec } from './simple-templates';
-
-interface BatchRowItem {
-  readonly rowNumber: number;
-  readonly name: string;
-  readonly detail: string;
-  readonly ready: boolean;
-  readonly request?: P2PdfRequest;
-  readonly payrollIssue?: { code: string } | 'sheet-cell';
-}
 
 interface BatchSession {
   readonly source: 'sample' | 'uploaded';
@@ -20,12 +20,7 @@ interface BatchSession {
   readonly readyCount: number;
   readonly skippedCount: number;
   readonly builtinId?: string;
-}
-
-interface BatchSheet {
-  readonly name: string;
-  readonly headers: readonly string[];
-  readonly rows: readonly RosterRow[];
+  readonly unmappedFieldsWithValue?: readonly string[];
 }
 
 const certificateColumnAliases: Record<string, readonly string[]> = {
@@ -63,13 +58,13 @@ function payrollColumns(keys: readonly (keyof typeof payrollColumnAliases)[], te
   return new Set(keys.flatMap((key) => columnAliases(key, payrollColumnAliases[key], template.fields.find(field => field.key === key)?.labelKey)));
 }
 
-async function buildPayrollBatch(template: SimpleTemplateSpec, sheet: BatchSheet): Promise<BatchSession> {
+async function buildPayrollBatch(template: SimpleTemplateSpec, sheet: UploadedSheetInfo): Promise<BatchSession> {
   const { prepareSalaryPayslip } = await import('../../core/saudi-payroll/gosi-wps');
   const columns = new Map<string, string>();
   for (const [key, aliases] of Object.entries(payrollColumnAliases)) {
     const field = template.fields.find(field => field.key === key);
-    const names = columnAliases(key, aliases, field?.labelKey).map(normalizeCol);
-    const matches = sheet.headers.filter(header => names.includes(normalizeCol(header)));
+    const names = columnAliases(key, aliases, field?.labelKey).map(normalizeBatchColumn);
+    const matches = sheet.headers.filter(header => names.includes(normalizeBatchColumn(header)));
     if (matches.length > 1 || (field?.required && matches.length !== 1)) throw new Error('payroll-columns');
     if (matches[0]) columns.set(key, matches[0]);
   }
@@ -78,7 +73,7 @@ async function buildPayrollBatch(template: SimpleTemplateSpec, sheet: BatchSheet
   const rows = sheet.rows.map(({ values, warnings, sourceRowNumber }, index): BatchRowItem => {
     const fields = Object.fromEntries(Array.from(columns, ([key, header]) => [key, values[header] ?? '']));
     const row = { rowNumber: sourceRowNumber ?? index + 2, name: fields.employeeName?.trim() || '—', detail: fields.docNo || fields.employeeId || '' };
-    if (warnings.some(warning => mappedHeaders.has(warning.column))) return { ...row, ready: false, payrollIssue: 'sheet-cell' };
+    if (warnings.some(warning => mappedHeaders.has(warning.column))) return { ...row, ready: false, issue: 'sheet-cell' };
     const request = buildP2RequestForBuiltin(template, fields, { mode: 'hidden' });
     if (request.kind !== 'mena') throw new Error('invalid-payroll-template');
     if (validateWps) request.input.saudiPayroll = { ...request.input.saudiPayroll, validateWps };
@@ -87,19 +82,19 @@ async function buildPayrollBatch(template: SimpleTemplateSpec, sheet: BatchSheet
       return { ...row, detail: `${netPay} ${request.input.values.Currency}${row.detail ? ` · ${row.detail}` : ''}`, ready: true, request };
     } catch (error) {
       if (!(error instanceof Error) || !('code' in error) || typeof error.code !== 'string') throw error;
-      return { ...row, ready: false, payrollIssue: { code: error.code } };
+      return { ...row, ready: false, issue: { code: error.code } };
     }
   });
   const readyCount = rows.filter(row => row.ready).length;
   return { source: 'uploaded', title: sheet.name, rows, readyCount, skippedCount: rows.length - readyCount };
 }
 
-async function buildCertificateBatch(template: SimpleTemplateSpec, sheet: BatchSheet): Promise<BatchSession> {
+async function buildCertificateBatch(template: SimpleTemplateSpec, sheet: UploadedSheetInfo): Promise<BatchSession> {
   const { planCommercialDocument } = await import('../../core/commercial/plan');
   const columns = new Map<string, string>();
   for (const field of template.fields) {
-    const names = columnAliases(field.key, certificateColumnAliases[field.key] ?? [], field.labelKey).map(normalizeCol);
-    const matches = sheet.headers.filter(header => names.includes(normalizeCol(header)));
+    const names = columnAliases(field.key, certificateColumnAliases[field.key] ?? [], field.labelKey).map(normalizeBatchColumn);
+    const matches = sheet.headers.filter(header => names.includes(normalizeBatchColumn(header)));
     if (matches.length > 1 || (field.required && matches.length !== 1)) {
       throw new Error('certificate-columns');
     }
@@ -122,7 +117,7 @@ async function buildCertificateBatch(template: SimpleTemplateSpec, sheet: BatchS
         // A row with invalid certificate fields remains visible for correction in the source roster.
       }
     }
-    return { ...row, ready: false };
+    return { ...row, ready: false, issue: warnings.some(warning => mappedHeaders.has(warning.column)) ? 'sheet-cell' : 'missing-required' };
   });
   const readyCount = rows.filter(row => row.ready).length;
   return { source: 'uploaded', title: sheet.name, rows, readyCount, skippedCount: rows.length - readyCount };
@@ -241,10 +236,6 @@ function buildSampleBatch(locale: SimpleLocale, payroll?: SimpleTemplateSpec): B
   return { source: 'sample', title: 'Sample Invoice Batch', rows, readyCount: 4, skippedCount: 1 };
 }
 
-function normalizeCol(s: string): string {
-  return s.toLowerCase().replace(/[^a-z0-9\u0600-\u06ff\u4e00-\u9fff]/g, '');
-}
-
 export function SimpleBatchTab({
   locale,
   strings,
@@ -258,8 +249,11 @@ export function SimpleBatchTab({
   certificate?: SimpleTemplateSpec;
   payroll?: SimpleTemplateSpec;
 }) {
-  const [pdfFile, setPdfFile] = useState<{ name: string; bytes: Uint8Array; fieldNames: string[] } | null>(null);
-  const [sheetFile, setSheetFile] = useState<BatchSheet | null>(null);
+  const [pdfFile, setPdfFile] = useState<UploadedPdfInfo | null>(null);
+  const [sheetFile, setSheetFile] = useState<UploadedSheetInfo | null>(null);
+  const [mappingPlan, setMappingPlan] = useState<FieldMappingPlan | null>(null);
+  const [activeMapping, setActiveMapping] = useState<Record<string, string>>({});
+  const [mappingConfirmed, setMappingConfirmed] = useState(true);
   const [pdfDragOver, setPdfDragOver] = useState(false);
   const [sheetDragOver, setSheetDragOver] = useState(false);
   const [error, setError] = useState('');
@@ -269,71 +263,29 @@ export function SimpleBatchTab({
   const builtinId = certificate?.id ?? payroll?.id;
   const session = storedSession?.builtinId === builtinId ? storedSession : null;
   const batchRevision = useRef(0);
+  const activeDownloadId = useRef(0);
   const [exportFormat, setExportFormat] = useState<'zip' | 'merged'>('zip');
   const [downloading, setDownloading] = useState(false);
 
   function buildUploadedSession(
-    pdf: { name: string; bytes: Uint8Array; fieldNames: string[] },
-    sheet: BatchSheet,
+    pdf: UploadedPdfInfo,
+    sheet: UploadedSheetInfo,
+    mapping: Readonly<Record<string, string>>,
   ): BatchSession {
-    const primaryHeader = sheet.headers[0] ?? '';
-    const secondaryHeader = sheet.headers[1] ?? '';
-    const fieldMap = new Map<string, string>();
-    for (const fieldName of pdf.fieldNames) {
-      const nf = normalizeCol(fieldName);
-      const matched = sheet.headers.find((h) => {
-        const nh = normalizeCol(h);
-        return nh === nf || nh.includes(nf) || nf.includes(nh);
-      });
-      if (matched) fieldMap.set(fieldName, matched);
-    }
-    // Positional fallback if no header matched by name
-    if (fieldMap.size === 0) {
-      pdf.fieldNames.forEach((fieldName, idx) => {
-        if (sheet.headers[idx]) fieldMap.set(fieldName, sheet.headers[idx]!);
-      });
-    }
-
-    const rows: BatchRowItem[] = sheet.rows.map(({ values: row }, idx) => {
-      const values: Record<string, string> = {};
-      let nonEmptyCount = 0;
-      for (const [fieldName, header] of fieldMap.entries()) {
-        const val = (row[header] ?? '').trim();
-        if (val) {
-          values[fieldName] = val;
-          nonEmptyCount++;
-        }
-      }
-      const primaryVal = (row[primaryHeader] ?? '').trim();
-      const ready = Boolean(primaryVal) && nonEmptyCount > 0;
-      const fieldsUnit = locale === 'zh-CN' ? '个字段' : locale === 'ar' ? 'حقول' : 'fields';
-      return {
-        rowNumber: idx + 2,
-        name: primaryVal || '—',
-        detail: (secondaryHeader ? row[secondaryHeader]?.trim() : '') || `${nonEmptyCount} ${fieldsUnit}`,
-        ready,
-        request: ready ? {
-          kind: 'custom',
-          input: {
-            bytes: pdf.bytes,
-            values,
-            filename: `${pdf.name.replace(/\.pdf$/i, '')}-${String(idx + 1).padStart(3, '0')}.pdf`,
-          },
-        } : undefined,
-      };
-    });
-    const readyCount = rows.filter((r) => r.ready).length;
+    const built = buildUploadedBatchResult(pdf, sheet, mapping, locale);
     return {
       source: 'uploaded',
       title: `${pdf.name} + ${sheet.name}`,
-      rows,
-      readyCount,
-      skippedCount: rows.length - readyCount,
+      rows: built.rows,
+      readyCount: built.readyCount,
+      skippedCount: built.skippedCount,
+      unmappedFieldsWithValue: built.unmappedFieldsWithValue,
     };
   }
 
-  function runProgressAndSet(nextSession: BatchSession) {
-    const revision = ++batchRevision.current;
+  function runProgressAndSet(nextSession: BatchSession, expectedRevision?: number) {
+    const revision = expectedRevision ?? ++batchRevision.current;
+    if (revision !== batchRevision.current) return;
     setError('');
     setSession(null);
     setRunningStep(1);
@@ -347,23 +299,52 @@ export function SimpleBatchTab({
     }, 75);
   }
 
+  function activateUploadedPair(pdf: UploadedPdfInfo, sheet: UploadedSheetInfo, revision: number) {
+    const plan = planUploadedMapping(pdf.fields, sheet.headers);
+    setMappingPlan(plan);
+    setActiveMapping({ ...plan.mapping });
+    setMappingConfirmed(!plan.needsConfirmation);
+    runProgressAndSet(buildUploadedSession(pdf, sheet, plan.mapping), revision);
+  }
+
+  function handleMappingFieldChange(fieldName: string, header: string) {
+    if (!pdfFile || !sheetFile) return;
+    batchRevision.current++;
+    setDownloading(false);
+    const nextMapping = { ...activeMapping };
+    if (header) nextMapping[fieldName] = header;
+    else delete nextMapping[fieldName];
+    setActiveMapping(nextMapping);
+    const hasMapped = Object.values(nextMapping).some(Boolean);
+    setMappingConfirmed(hasMapped);
+    const nextSession = buildUploadedSession(pdfFile, sheetFile, nextMapping);
+    setSession({ ...nextSession, builtinId });
+    setRunningStep(5);
+  }
+
   async function ingestPdf(file: File) {
+    const revision = ++batchRevision.current;
+    setDownloading(false);
     setError('');
     if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') {
       setError(strings.batchBadPdf);
       return;
     }
-    const revision = ++batchRevision.current;
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
+      if (revision !== batchRevision.current) return;
       const { inspectCustomTemplate } = await import('../../core/commercial/index');
       const inspected = await inspectCustomTemplate(bytes);
       if (revision !== batchRevision.current) return;
-      const fieldNames = inspected.kind === 'editable' ? inspected.metadata.fields.map((f) => f.name) : [];
-      const nextPdf = { name: file.name, bytes, fieldNames };
+      if (inspected.kind !== 'editable' || inspected.metadata.fields.length === 0) {
+        setRunningStep(0);
+        setError(strings.batchBadPdf);
+        return;
+      }
+      const nextPdf: UploadedPdfInfo = { name: file.name, bytes, fields: inspected.metadata.fields };
       setPdfFile(nextPdf);
       if (sheetFile) {
-        runProgressAndSet(buildUploadedSession(nextPdf, sheetFile));
+        activateUploadedPair(nextPdf, sheetFile, revision);
       }
     } catch {
       if (revision === batchRevision.current) {
@@ -374,64 +355,51 @@ export function SimpleBatchTab({
   }
 
   async function ingestSheet(file: File) {
-    const revision = (certificate && !pdfFile) || payrollRoster ? ++batchRevision.current : undefined;
-    if (revision !== undefined) {
-      setSession(null);
-      setRunningStep(0);
-    }
+    const revision = ++batchRevision.current;
+    setDownloading(false);
+    setSession(null);
+    setRunningStep(0);
+    setMappingPlan(null);
+    setMappingConfirmed(true);
     setError('');
-    if (!/\.(xlsx|xls|csv|tsv)$/i.test(file.name)) {
+    if (/\.xls$/i.test(file.name)) {
+      setError(strings.batchLegacyXlsError);
+      return;
+    }
+    if (!/\.(xlsx|csv|tsv)$/i.test(file.name)) {
       setError(strings.batchBadSheet);
       return;
     }
     try {
       const buf = await file.arrayBuffer();
-      let headers: string[] = [];
-      let rows: RosterRow[] = [];
-      if (/\.tsv$/i.test(file.name) && !payrollRoster) {
-        const text = new TextDecoder('utf-8').decode(buf);
-        const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
-        if (lines.length >= 2) {
-          headers = lines[0]!.split('\t').map((h) => h.trim());
-          rows = lines.slice(1).map((line) => {
-            const cells = line.split('\t');
-            const obj: Record<string, string> = {};
-            headers.forEach((h, i) => { obj[h] = (cells[i] ?? '').trim(); });
-            return { values: obj, warnings: [] };
-          });
-        }
-      } else {
-        const { readRoster } = await import('../../core/roster/index');
-        const roster = await readRoster(buf, payrollRoster ? file.name.replace(/\.tsv$/iu, '.csv') : file.name, payrollRoster ? {
-          identifierColumns: payrollColumns(['employeeId', 'payrollNationalId', 'payrollIban', 'docNo'], payrollRoster),
-          decimalColumns: payrollColumns(['baseSalary', 'housing', 'transport', 'gosi', 'deductions', 'payrollNetPay'], payrollRoster),
-        } : undefined);
-        const firstSheet = roster.sheets[0];
-        if (firstSheet) {
-          headers = firstSheet.headers;
-          rows = firstSheet.rows;
-        }
-      }
+      if (revision !== batchRevision.current) return;
+      const { readRoster } = await import('../../core/roster/index');
+      const roster = await readRoster(buf, file.name, payrollRoster ? {
+        identifierColumns: payrollColumns(['employeeId', 'payrollNationalId', 'payrollIban', 'docNo'], payrollRoster),
+        decimalColumns: payrollColumns(['baseSalary', 'housing', 'transport', 'gosi', 'deductions', 'payrollNetPay'], payrollRoster),
+      } : undefined);
+      if (revision !== batchRevision.current) return;
+      const firstSheet = roster.sheets[0];
+      const headers: string[] = firstSheet ? firstSheet.headers : [];
+      const rows: RosterRow[] = firstSheet ? firstSheet.rows : [];
       if (!headers.length || !rows.length) {
-        if (revision !== undefined && revision !== batchRevision.current) return;
         setError(strings.batchBadSheet);
         return;
       }
-      if (revision !== undefined && revision !== batchRevision.current) return;
-      const nextSheet = { name: file.name, headers, rows };
+      const nextSheet: UploadedSheetInfo = { name: file.name, headers, rows };
       setSheetFile(nextSheet);
       if (pdfFile) {
-        runProgressAndSet(buildUploadedSession(pdfFile, nextSheet));
+        activateUploadedPair(pdfFile, nextSheet, revision);
       } else if (certificate) {
         const nextSession = await buildCertificateBatch(certificate, nextSheet);
-        if (revision === batchRevision.current) runProgressAndSet(nextSession);
+        if (revision === batchRevision.current) runProgressAndSet(nextSession, revision);
       } else if (payrollRoster) {
         const nextSession = await buildPayrollBatch(payrollRoster, nextSheet);
-        if (revision === batchRevision.current) runProgressAndSet(nextSession);
+        if (revision === batchRevision.current) runProgressAndSet(nextSession, revision);
       }
-    } catch (error) {
-      if (revision !== undefined && revision !== batchRevision.current) return;
-      const message = error instanceof Error ? error.message : '';
+    } catch (cause) {
+      if (revision !== batchRevision.current) return;
+      const message = cause instanceof Error ? cause.message : '';
       setError(message === 'certificate-columns' ? strings.batchCertificateColumns
         : message === 'payroll-columns' ? strings.payrollBatchColumns : strings.batchBadSheet);
     }
@@ -462,14 +430,22 @@ export function SimpleBatchTab({
   }
 
   function handleSampleBatch() {
+    const revision = ++batchRevision.current;
+    setDownloading(false);
+    setMappingPlan(null);
+    setMappingConfirmed(true);
     const sample = certificate ? buildCertificateSample(certificate, locale) : buildSampleBatch(locale, payrollRoster);
-    runProgressAndSet(sample);
+    runProgressAndSet(sample, revision);
   }
 
   function handleRestart() {
     batchRevision.current++;
+    setDownloading(false);
     setPdfFile(null);
     setSheetFile(null);
+    setMappingPlan(null);
+    setActiveMapping({});
+    setMappingConfirmed(true);
     setSession(null);
     setRunningStep(0);
     setError('');
@@ -477,61 +453,63 @@ export function SimpleBatchTab({
 
   async function handleDownload() {
     if (!session || downloading) return;
+    if (session.source === 'uploaded' && pdfFile && !mappingConfirmed) {
+      setError(strings.batchMappingNeedsConfirm);
+      return;
+    }
     const readyRequests = session.rows.flatMap((r) => (r.ready && r.request ? [r.request] : []));
     if (!readyRequests.length) return;
     if ((certificate || payrollRoster) && readyRequests.length > 100) {
       setError(payrollRoster ? strings.payrollBatchLimit : strings.batchCertificateLimit);
       return;
     }
+    const revision = batchRevision.current;
+    const downloadId = ++activeDownloadId.current;
     setDownloading(true);
     setError('');
     try {
       const commercial = await import('../commercial');
+      if (revision !== batchRevision.current) return;
       if (exportFormat === 'zip') {
         const zipName = locale === 'zh-CN' ? 'arabiform-batch-zh.zip' : locale === 'ar' ? 'arabiform-batch-ar.zip' : 'arabiform-batch.zip';
         const artifact = await commercial.createP2ZipDownload(readyRequests, zipName);
+        if (revision !== batchRevision.current) return;
         commercial.saveP2Download(artifact);
         onStatus(fmt(strings.batchDownloadedToast, { filename: artifact.filename }));
       } else {
-        let mergedBytes: Uint8Array;
-        if (payrollRoster) {
-          const { createMergedPdf } = await import('../../core/pdf/exports');
-          const rows = [];
-          for (const request of readyRequests) {
-            const { filename, bytes } = await commercial.createP2PdfDownload(request);
-            rows.push({ filename, pdfBytes: bytes });
-          }
-          mergedBytes = await createMergedPdf(rows);
-        } else {
-          const { PDFDocument } = await import('pdf-lib');
-          const merged = await PDFDocument.create();
-          for (const req of readyRequests) {
-            const single = await commercial.createP2PdfDownload(req);
-            const src = await PDFDocument.load(single.bytes, { ignoreEncryption: true });
-            const copied = await merged.copyPages(src, src.getPageIndices());
-            for (const page of copied) merged.addPage(page);
-          }
-          mergedBytes = await merged.save();
-        }
         const mergedName = locale === 'zh-CN' ? 'arabiform-merged-zh.pdf' : locale === 'ar' ? 'arabiform-merged-ar.pdf' : 'arabiform-merged.pdf';
-        commercial.saveP2Download({
-          bytes: mergedBytes,
-          filename: mergedName,
-          mimeType: 'application/pdf',
-          warnings: [],
-        });
-        onStatus(fmt(strings.batchDownloadedToast, { filename: mergedName }));
+        const artifact = await commercial.createP2MergedDownload(readyRequests, mergedName);
+        if (revision !== batchRevision.current) return;
+        commercial.saveP2Download(artifact);
+        onStatus(fmt(strings.batchDownloadedToast, { filename: artifact.filename }));
       }
-    } catch (error) {
-      setError((payrollRoster && payrollErrorMessage(locale, error)) || strings.downloadError);
+    } catch (cause) {
+      if (revision === batchRevision.current) {
+        setError((payrollRoster && payrollErrorMessage(locale, cause)) || strings.downloadError);
+      }
     } finally {
-      setDownloading(false);
+      if (activeDownloadId.current === downloadId) setDownloading(false);
     }
+  }
+
+  function renderRowIssue(row: BatchRowItem) {
+    if (!row.issue || row.issue === 'missing-required') {
+      return <bdi dir="ltr">{row.detail}</bdi>;
+    }
+    if (row.issue === 'sheet-cell') {
+      return <bdi>{payrollRoster ? strings.payrollSheetCell : strings.batchSheetWarning}</bdi>;
+    }
+    if (row.issue === 'cannot-clear') {
+      return <bdi>{strings.batchCannotClear}</bdi>;
+    }
+    return <bdi>{payrollErrorMessage(locale, row.issue) ?? strings.batchBadSheet}</bdi>;
   }
 
   const steps = [strings.batchStep1, strings.batchStep2, strings.batchStep3, strings.batchStep4];
   const previewRows = session ? session.rows.slice(0, 6) : [];
   const hiddenRowCount = session ? Math.max(0, session.rows.length - previewRows.length) : 0;
+  const showMappingReview = Boolean(session && session.source === 'uploaded' && pdfFile && sheetFile && mappingPlan);
+  const needsConfirmBeforeDownload = Boolean(showMappingReview && !mappingConfirmed);
 
   return (
     <div className="p2-batch" data-testid="p2-batch-tab">
@@ -568,7 +546,7 @@ export function SimpleBatchTab({
           <strong>{pdfFile ? pdfFile.name : strings.batchPdfTitle}</strong>
           <small>
             {pdfFile
-              ? `${pdfFile.fieldNames.length} ${locale === 'zh-CN' ? '个字段' : locale === 'ar' ? 'حقول' : 'fields'}`
+              ? `${pdfFile.fields.length} ${locale === 'zh-CN' ? '个字段' : locale === 'ar' ? 'حقول' : 'fields'}`
               : strings.batchPdfHint}
           </small>
         </label>
@@ -585,7 +563,7 @@ export function SimpleBatchTab({
             id="roster-upload"
             data-testid="roster-upload"
             type="file"
-            accept=".xlsx,.xls,.csv,.tsv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            accept=".xlsx,.csv,.tsv,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             className="sr-only"
             onChange={handleSheetInput}
           />
@@ -608,7 +586,7 @@ export function SimpleBatchTab({
         >
           {strings.batchSampleBtn}
         </button>
-        {session ? (
+        {session || pdfFile || sheetFile ? (
           <button
             type="button"
             className="p2-btn-ghost"
@@ -678,6 +656,58 @@ export function SimpleBatchTab({
             </div>
           </div>
 
+          {showMappingReview && pdfFile && sheetFile ? (
+            <div className="p2-batch-mapping" data-testid="p2-batch-mapping">
+              <div className="p2-batch-mapping-head">
+                <strong>{strings.batchMappingTitle}</strong>
+                {needsConfirmBeforeDownload ? (
+                  <button
+                    type="button"
+                    className="p2-btn-secondary"
+                    disabled={!Object.values(activeMapping).some(Boolean)}
+                    onClick={() => {
+                      setMappingConfirmed(true);
+                      setError('');
+                    }}
+                    data-testid="p2-batch-confirm-mapping"
+                  >
+                    {strings.batchMappingConfirm}
+                  </button>
+                ) : (
+                  <span className="p2-pill is-ok">{strings.batchMappingConfirmed}</span>
+                )}
+              </div>
+              {needsConfirmBeforeDownload ? (
+                <p className="p2-result-notice" role="status" data-testid="p2-batch-mapping-warn">
+                  {strings.batchMappingNeedsConfirm}
+                </p>
+              ) : null}
+              <div className="p2-batch-mapping-grid">
+                {pdfFile.fields.map((field) => (
+                  <label className="p2-batch-map-row" key={field.name}>
+                    <span className="p2-batch-map-field"><bdi dir="auto">{field.name}</bdi></span>
+                    <select
+                      className="p2-input"
+                      value={activeMapping[field.name] ?? ''}
+                      onChange={(e) => handleMappingFieldChange(field.name, e.target.value)}
+                      data-testid={`p2-batch-map-${field.name}`}
+                    >
+                      <option value="">{strings.batchMappingUnmappedOpt}</option>
+                      {sheetFile.headers.map((header) => (
+                        <option key={header} value={header}>{header}</option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+              </div>
+              {session.unmappedFieldsWithValue && session.unmappedFieldsWithValue.length > 0 ? (
+                <p className="p2-result-notice" role="status" data-testid="p2-batch-unmapped-notice">
+                  {fmt(strings.batchUnmappedNotice, { fields: session.unmappedFieldsWithValue.join(', ') })}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
           <div className="p2-batch-table-wrap">
             <table className="p2-batch-table">
               <thead>
@@ -693,9 +723,7 @@ export function SimpleBatchTab({
                   <tr key={row.rowNumber} className={row.ready ? '' : 'is-skipped'}>
                     <td><bdi dir="ltr">{row.rowNumber}</bdi></td>
                     <td>{row.name}</td>
-                    <td>{row.payrollIssue ? <bdi>{row.payrollIssue === 'sheet-cell'
-                      ? strings.payrollSheetCell : payrollErrorMessage(locale, row.payrollIssue) ?? strings.batchBadSheet}</bdi>
-                      : <bdi dir="ltr">{row.detail}</bdi>}</td>
+                    <td>{renderRowIssue(row)}</td>
                     <td>
                       <span className={`p2-pill ${row.ready ? 'is-ok' : 'is-warn'}`}>
                         {row.ready ? strings.batchStatusReady : strings.batchStatusSkipped}
@@ -720,7 +748,7 @@ export function SimpleBatchTab({
             <button
               type="button"
               className="p2-btn-primary"
-              disabled={downloading || session.readyCount === 0}
+              disabled={downloading || session.readyCount === 0 || needsConfirmBeforeDownload}
               onClick={() => void handleDownload()}
               data-testid="p2-batch-download-btn"
             >

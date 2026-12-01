@@ -8,6 +8,7 @@ import {
   isAppreciationCertificate,
   isNonEmpty,
   parseDecimal,
+  parseDecimalUnitsBigInt,
   previewArabicTafqeet,
   previewChineseRmb,
   previewEnglishWords,
@@ -52,6 +53,7 @@ export function SimpleDocPreview({
   customDirection,
   values,
   suppliedSummary,
+  hijriConverter,
   stamp,
   strings,
 }: {
@@ -60,10 +62,24 @@ export function SimpleDocPreview({
   customDirection?: 'rtl' | 'ltr';
   values: Record<string, string>;
   suppliedSummary?: ReturnType<typeof computeTemplateSummary> | null;
+  hijriConverter?: (iso: string) => { hijriArabic: string };
   stamp: PreviewStampConfig;
   strings: SimpleUiStrings;
 }) {
   if (customTemplate) {
+    const isBlank = customTemplate.kind === 'blank' && Boolean(customTemplate.blankSections);
+    const blankCents = isBlank && customTemplate.blankSections?.totals
+      ? parseDecimalUnitsBigInt(values.unitPrice, 2, customTemplate.docLang === 'ar')
+      : null;
+    const blankTotal = blankCents !== null ? Number(blankCents) / 100 : null;
+    const blankCurrency = customTemplate.docLang === 'zh' ? 'CNY' : customTemplate.docLang === 'ar' ? 'SAR' : 'USD';
+    const blankWords = blankTotal !== null
+      ? (customTemplate.docLang === 'ar'
+          ? previewArabicTafqeet(blankTotal)
+          : customTemplate.docLang === 'zh'
+            ? previewChineseRmb(blankTotal)
+            : previewEnglishWords(blankTotal, blankCurrency))
+      : '';
     return (
       <div
         className={`p2-doc p2-doc-${customTemplate.docLang}`}
@@ -74,9 +90,9 @@ export function SimpleDocPreview({
         <div className="p2-dh">
           <div className="p2-dh-org">
             <b>{customTemplate.name}</b>
-            {isNonEmpty(values.companyName) ? <small>{values.companyName}</small> : null}
+            {(!isBlank || customTemplate.blankSections?.header) && isNonEmpty(values.companyName) ? <small>{values.companyName}</small> : null}
           </div>
-          {isNonEmpty(values.date) ? (
+          {!isBlank && isNonEmpty(values.date) ? (
             <div className="p2-dh-meta">
               <bdi dir="ltr">{values.date}</bdi>
             </div>
@@ -84,6 +100,7 @@ export function SimpleDocPreview({
         </div>
         <div className="p2-dinfo">
           {customTemplate.fields.map((field) => {
+            if (isBlank && (field.key === 'companyName' || field.key === 'signerRight' || field.key === 'unitPrice')) return null;
             const val = values[field.key]?.trim() ?? '';
             if (!field.required && !val) return null;
             return (
@@ -94,10 +111,18 @@ export function SimpleDocPreview({
             );
           })}
         </div>
+        {isBlank && customTemplate.blankSections?.totals && blankTotal !== null ? (
+          <div className="p2-dwords" data-testid="p2-a4-words">
+            <div>
+              <strong><bdi dir="ltr">{fmtCurrencyAmount(blankTotal, blankCurrency, customTemplate.docLang)}</bdi></strong>
+            </div>
+            <div>{blankWords}</div>
+          </div>
+        ) : null}
         <StampFooter
           docLang={customTemplate.docLang}
-          signerLeft={values.signerLeft}
-          signerRight={values.signerRight}
+          signerLeft={isBlank ? undefined : values.signerLeft}
+          signerRight={isBlank && !customTemplate.blankSections?.stamp ? undefined : values.signerRight}
           stamp={stamp}
           strings={strings}
         />
@@ -148,7 +173,14 @@ export function SimpleDocPreview({
               <div className="p2-cert-meta-item">
                 <span className="p2-il">{fields.certificateDate}</span>
                 <span className="p2-iv"><bdi dir="ltr">{date}</bdi></span>
-                {isAr ? <Suspense fallback={null}><CertificateHijriDate date={date} /></Suspense> : null}
+                {isAr ? (
+                  hijriConverter
+                    ? (() => {
+                        const h = formatHijriPreview(date, hijriConverter);
+                        return h ? <div className="p2-dh-hijri">{h}</div> : null;
+                      })()
+                    : <Suspense fallback={null}><CertificateHijriDate date={date} /></Suspense>
+                ) : null}
               </div>
             ) : null}
             {hours ? (
@@ -171,12 +203,13 @@ export function SimpleDocPreview({
   }
 
   const summary = suppliedSummary ?? computeTemplateSummary(template, values);
+  const summaryInvalid = Boolean(summary.invalidField);
   const currency = summary.currency;
   const companyName = values.companyName?.trim() ?? '';
   const taxId = values.taxId?.trim() ?? '';
   const docNo = values.docNo?.trim() ?? '';
   const dateStr = values.date?.trim() ?? '';
-  const hijriStr = isAr ? formatHijriPreview(dateStr || values.endDate) : '';
+  const hijriStr = isAr ? formatHijriPreview(dateStr || values.endDate, hijriConverter) : '';
   const showHeader = Boolean(companyName || taxId || docNo || dateStr || hijriStr);
 
   // Build title strictly in the document's own language (AF-04 zero cross-language leakage!)
@@ -321,13 +354,13 @@ export function SimpleDocPreview({
     const wageVal = parseDecimal(values.monthlyWage);
     rows.push({
       label: 'الأجر الشهري المحتسب / Monthly wage',
-      amount: wageVal > 0 ? fmtCurrencyAmount(wageVal, 'SAR', 'ar') : '—',
+      amount: !summary.eosb?.invalidWage && wageVal > 0 ? fmtCurrencyAmount(wageVal, 'SAR', 'ar') : '—',
     });
     rows.push({
       label: `مكافأة نهاية الخدمة (${summary.eosb?.completedYears ?? 0} سنة)`,
-      amount: fmtCurrencyAmount(gross, 'SAR', 'ar'),
+      amount: !summary.eosb?.invalidWage && !summary.eosb?.invalidDates ? fmtCurrencyAmount(gross, 'SAR', 'ar') : '—',
     });
-    const ded = parseDecimal(values.deductions);
+    const ded = summary.eosb?.deductions ?? 0;
     if (ded > 0) rows.push({ label: 'خصومات أخرى / Deductions', amount: `−${fmtCurrencyAmount(ded, 'SAR', 'ar')}`, negative: true });
   } else if (template.id === 'salary-payslip') {
     const basic = parseDecimal(values.baseSalary);
@@ -359,15 +392,14 @@ export function SimpleDocPreview({
   } else {
     // items-based (quotation / en-invoice / en-quotation / zh-quotation)
     const desc = values.itemDescription?.trim() || '—';
-    const qty = parseDecimal(values.quantity) || 1;
-    const price = parseDecimal(values.unitPrice);
-    const qtySuffix = qty !== 1 ? ` × ${qty}` : '';
+    const rawQty = values.quantity?.trim() ?? '';
+    const qtySuffix = rawQty && rawQty !== '1' ? ` × ${rawQty}` : '';
     rows.push({
       label: `${desc}${qtySuffix}`,
-      amount: price > 0 ? fmtCurrencyAmount(summary.subtotal, currency, docLang) : '—',
+      amount: !summaryInvalid ? fmtCurrencyAmount(summary.subtotal, currency, docLang) : '—',
     });
     const rate = parseDecimal(values.taxRatePct);
-    if (rate > 0 && summary.taxAmount > 0) {
+    if (!summaryInvalid && rate > 0 && summary.taxAmount > 0) {
       rows.push({
         label: isAr ? `ضريبة القيمة المضافة (${rate}%)` : isZh ? `税额（${rate}%）` : `Tax (${rate}%)`,
         amount: fmtCurrencyAmount(summary.taxAmount, currency, docLang),
@@ -381,11 +413,14 @@ export function SimpleDocPreview({
       ? (template.id === 'zh-payslip' ? '实发净额' : template.id === 'zh-receipt' ? '实收金额' : '价税合计')
       : (template.id === 'en-payslip' ? 'Net pay' : template.id === 'en-receipt' ? 'Amount received' : 'Total');
 
-  const words = isAr
-    ? previewArabicTafqeet(summary.total)
-    : isZh
-      ? previewChineseRmb(summary.total)
-      : previewEnglishWords(summary.total, currency);
+  const words = summaryInvalid
+    ? ''
+    : summary.amountInWords
+      ?? (isAr
+        ? previewArabicTafqeet(summary.total)
+        : isZh
+          ? previewChineseRmb(summary.total)
+          : previewEnglishWords(summary.total, currency));
 
   const notes = values.notes?.trim() ?? '';
 
@@ -446,15 +481,17 @@ export function SimpleDocPreview({
         <tfoot>
           <tr>
             <td>{totalLabel}</td>
-            <td className="p2-num-col"><bdi dir="ltr">{fmtCurrencyAmount(summary.total, currency, docLang)}</bdi></td>
+            <td className="p2-num-col"><bdi dir="ltr">{summaryInvalid ? '—' : fmtCurrencyAmount(summary.total, currency, docLang)}</bdi></td>
           </tr>
         </tfoot>
       </table>
 
-      <div className="p2-dwords" data-testid="p2-a4-words">
-        <span>{isAr ? 'المبلغ كتابةً:' : isZh ? '人民币大写：' : 'Amount in words:'}</span>{' '}
-        <strong>{words}</strong>
-      </div>
+      {words ? (
+        <div className="p2-dwords" data-testid="p2-a4-words">
+          <span>{isAr ? 'المبلغ كتابةً:' : isZh ? '人民币大写：' : 'Amount in words:'}</span>{' '}
+          <strong>{words}</strong>
+        </div>
+      ) : null}
 
       {notes ? <p className="p2-dnote">{notes}</p> : null}
 

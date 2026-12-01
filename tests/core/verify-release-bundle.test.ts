@@ -31,7 +31,7 @@ function withBundle(site: string | undefined, check: (dist: string, verify: (arg
       'src/web/commercial-config.ts', 'src/web/components/CompetitorProofCard.tsx', 'src/web/components/PricingComparisonSlot.tsx',
       'src/web/prerender-content.ts', 'src/web/labels.ts', 'src/web/IdleWorkbenchCopy.tsx', 'src/web/QueuePanel.tsx', 'src/web/ExportPanel.tsx',
       'src/web/p2/SimpleHomeShell.tsx', 'src/web/p2/SimpleDocPreview.tsx', 'src/web/p2/SimpleBatchTab.tsx',
-      'src/web/p2/simple-i18n.ts', 'src/web/p2/simple-templates.ts', 'src/web/p2/stamp-helpers.ts', 'src/web/stamp/remove-white-bg.ts',
+      'src/web/p2/simple-batch-helpers.ts', 'src/web/p2/simple-i18n.ts', 'src/web/p2/simple-templates.ts', 'src/web/p2/stamp-helpers.ts', 'src/web/stamp/remove-white-bg.ts',
       'src/web/FillWorkbenchPane.tsx', 'src/web/FilePicker.tsx', 'src/web/DeferredFillView.tsx',
       'src/web/App.tsx', 'src/web/startup-actions.ts', 'src/web/components/MoreToolsMenuSlot.tsx',
       'src/web/GuidedStart.tsx', 'src/web/WorkbenchStaticCopy.tsx', 'src/web/workbench-defaults.ts',

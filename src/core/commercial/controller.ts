@@ -1,4 +1,4 @@
-import { PDFOperator, PDFOperatorNames as Op, StandardFonts, rgb } from 'pdf-lib';
+import { PDFDict, PDFDocument, PDFName, PDFOperator, PDFOperatorNames as Op, StandardFonts, rgb } from 'pdf-lib';
 import { prepareHijriBatch } from '../calculators/hijri-batch-values';
 import { GREGORIAN_DATE_COLUMN, isHijriTarget } from '../calculators/hijri-fields';
 import { calculateSaudiEosb, createEosbSettlementHandoff } from '../calculators/saudi-eosb';
@@ -7,7 +7,7 @@ import { inspectTemplate, preflightRow, prepareTemplatePreflight, type FieldDiag
   type RowPreflightResult } from '../pdf';
 import { appendPositionedText } from '../pdf/appearances';
 import { copyBundledFont } from '../pdf/bundled-fonts';
-import { createMergedPdf, createZip } from '../pdf/exports';
+import { appendFlattenedForm, createMergedPdf, createZip } from '../pdf/exports';
 import { createShaper, type FontBytes } from '../pdf/shaping';
 import { key, loadPdf, number, PdfIntakeError, rotationOf, type FieldMetadata } from '../pdf/template';
 import { isSafePathStem, makeFilenames } from '../roster/filenames';
@@ -16,12 +16,12 @@ import { renderStarterTemplate } from '../studio/templates';
 import { defaultStampModeForTemplate, embedStamp, stampLabelForTemplate, visibleStampMode,
   type StampAnchor, type StampInput, type StampWarning } from '../stamp/embed-stamp';
 import { prepareTafqeetBatch } from '../tafqeet/batch-values';
-import { parseTafqeetAmount } from '../tafqeet/engine';
+import { formatTafqeetAmount, parseTafqeetAmount, TafqeetError } from '../tafqeet/engine';
 import { isTafqeetTarget, type TafqeetSourceRow } from '../tafqeet/fields';
 import { generateMenaStarterTemplate, MENA_STARTER_IDS, type MenaStarterId } from '../templates/mena-starters';
 import { estimatedSaudiPayslip } from '../templates/mena-procurement-payroll';
 import { CommercialError } from './decimal';
-import { buildCommercialPdf, type CommercialFontOptions, type PdfDownload } from './render';
+import { buildBlankCustomPdf, buildCommercialPdf, type BlankCustomPdfInput, type CommercialFontOptions, type PdfDownload } from './render';
 import { COMMERCIAL_TEMPLATE_IDS, COMMERCIAL_TEMPLATES, type CommercialPdfInput, type CommercialTemplateId } from './templates';
 
 export const P2_MENA_TEMPLATE_IDS = ['eosb-settlement', 'salary-payslip', 'receipt-voucher', 'quotation'] as const;
@@ -50,6 +50,8 @@ export interface MenaPdfInput {
   stampAnchor?: PdfStampAnchor;
   /** When present, all dates and amounts are calculated by the existing Saudi calculator. */
   settlementReason?: 'termination' | 'resignation';
+  /** Optional SAR deductions subtracted from the gross EOSB award (must not exceed gross). */
+  eosbDeductions?: string;
   /** For the built-in SAR payslip only. WPS inputs are discarded after local validation. */
   saudiPayroll?: SaudiPayslipOptions;
 }
@@ -68,7 +70,8 @@ export interface CustomPdfInput {
 export type P2PdfRequest =
   { kind: 'commercial'; templateId: CommercialTemplateId; input: CommercialPdfInput } |
   { kind: 'mena'; templateId: MenaStarterId; input: MenaPdfInput } |
-  { kind: 'custom'; input: CustomPdfInput };
+  { kind: 'custom'; input: CustomPdfInput } |
+  { kind: 'blank'; input: BlankCustomPdfInput };
 
 export interface P2ZipDownload {
   bytes: Uint8Array;
@@ -181,9 +184,24 @@ export async function buildMenaPdf(templateId: MenaStarterId, input: MenaPdfInpu
       const estimate = calculateSaudiEosb(parameters);
       const { row } = createEosbSettlementHandoff(parameters, estimate);
       const { EmployeeName, EmployeeID, ...details } = row;
+      const rawDeductions = input.eosbDeductions?.trim();
+      if (rawDeductions) {
+        let deductionsHalala: bigint;
+        try {
+          deductionsHalala = parseTafqeetAmount(rawDeductions, 'SAR').minorUnits;
+        } catch (cause) {
+          if (cause instanceof TafqeetError) throw new CommercialError('invalid-amount', 'deductions', { cause });
+          throw cause;
+        }
+        if (deductionsHalala > estimate.amountHalala) throw new CommercialError('negative-net-pay', 'deductions');
+        details.Amount = formatTafqeetAmount(estimate.amountHalala - deductionsHalala, 'SAR');
+      }
       values = { ...values, ...details };
+    } else if (input.eosbDeductions !== undefined) {
+      throw new CommercialError('invalid-request', 'eosbDeductions');
     }
   } else if (input.settlementReason !== undefined) throw new CommercialError('invalid-request', 'settlementReason');
+  else if (input.eosbDeductions !== undefined) throw new CommercialError('invalid-request', 'eosbDeductions');
 
   const tafqeet = fields.filter(isTafqeetTarget);
   if (tafqeet.length && (values.Amount || templateId === 'tax-invoice' || templateId === 'salary-payslip')) {
@@ -209,12 +227,18 @@ export async function buildMenaPdf(templateId: MenaStarterId, input: MenaPdfInpu
   return { ...(await applyStamp(prepared, stamp, input.stampAnchor, fonts, fields, templateId)), filename: filename!, mimeType: 'application/pdf' };
 }
 
+const cjkNeededPattern = /[\p{Script=Han}\u3000-\u303F\uFF00-\uFFEF]/u;
+
 export async function buildCustomPdf(input: CustomPdfInput, options: P2ControllerOptions): Promise<PdfDownload> {
   const fonts = await requireFonts(options);
   const source = input.fields ? await authorFlatPdf(input.bytes, input.fields) : input.bytes;
   const { fields } = await inspectTemplate(source);
   const values = validateFieldValues(input.values, new Set(fields.map(({ name }) => name)));
-  const preflight = { ...input.preflight, fonts };
+  let cjkFallbackFont = input.preflight?.cjkFallbackFont;
+  if (!input.preflight?.customFont && !cjkFallbackFont && Object.values(values).some((v) => cjkNeededPattern.test(v))) {
+    cjkFallbackFont = options.cjkFont ?? await options.loadCjkFont?.();
+  }
+  const preflight: PreflightOptions = { ...input.preflight, fonts, ...(cjkFallbackFont ? { cjkFallbackFont } : {}) };
   const result = await preflightRow(source, values, preflight);
   const filled = requirePdf(result);
   const [filename] = makeFilenames([{ name: input.filename ?? 'Custom-form.pdf' }], '{{name}}');
@@ -228,8 +252,52 @@ export function createP2PdfDownload(request: P2PdfRequest, options: P2Controller
     case 'commercial': return buildCommercialPdf(request.templateId, request.input, options);
     case 'mena': return buildMenaPdf(request.templateId, request.input, options);
     case 'custom': return buildCustomPdf(request.input, options);
+    case 'blank': return buildBlankCustomPdf(request.input, options);
     default: throw new CommercialError('invalid-request');
   }
+}
+
+function pdfHasInteractiveWidgets(doc: PDFDocument): boolean {
+  if (doc.catalog.has(key('AcroForm'))) return true;
+  for (const page of doc.getPages()) {
+    const annots = page.node.Annots();
+    if (!annots) continue;
+    for (let i = 0; i < annots.size(); i++) {
+      const annot = annots.lookup(i, PDFDict);
+      if (annot.lookupMaybe(key('Subtype'), PDFName) === key('Widget')) return true;
+    }
+  }
+  return false;
+}
+
+export async function createP2MergedPdf(
+  requests: readonly P2PdfRequest[],
+  options: P2ControllerOptions = {},
+  filename = 'ArabiForm-merged.pdf',
+): Promise<PdfDownload> {
+  if (!Array.isArray(requests) || !requests.length || requests.length > 100) throw new CommercialError('invalid-request', 'requests');
+  if (!/\.pdf$/iu.test(filename) || !isSafePathStem(filename.slice(0, -4)) || new TextEncoder().encode(filename).byteLength > 255) {
+    throw new CommercialError('invalid-request', 'filename');
+  }
+  const merged = await PDFDocument.create({ updateMetadata: false });
+  const warnings: StampWarning[] = [];
+  for (const request of requests) {
+    const single = await createP2PdfDownload(request, options);
+    warnings.push(...single.warnings);
+    const inspected = await loadPdf(single.bytes);
+    if (pdfHasInteractiveWidgets(inspected)) {
+      await appendFlattenedForm(merged, single.bytes);
+    } else {
+      const copied = await merged.copyPages(inspected, inspected.getPageIndices());
+      for (const page of copied) merged.addPage(page);
+    }
+  }
+  return {
+    bytes: await merged.save({ updateFieldAppearances: false }),
+    filename,
+    mimeType: 'application/pdf',
+    warnings,
+  };
 }
 
 export async function createP2ZipDownload(requests: readonly P2PdfRequest[], options: P2ControllerOptions = {},

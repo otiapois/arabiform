@@ -531,7 +531,7 @@ export const BUILTIN_TEMPLATES: readonly SimpleTemplateSpec[] = [
     ],
     defaults: {
       companyName: '华星贸易有限公司',
-      payer: '林晓雯',
+      payer: '林晓梅',
       amount: '14464.00',
       paymentMethod: '对公银行转账',
       description: '2026 年第四季度商品供应货款',
@@ -539,7 +539,7 @@ export const BUILTIN_TEMPLATES: readonly SimpleTemplateSpec[] = [
       date: '2026-11-30',
       taxId: '91330100MA2K88412X',
       address: '浙江省杭州市滨江区江南大道 368 号',
-      signerLeft: '林晓雯',
+      signerLeft: '林晓梅',
       signerRight: '王芳（财务）',
     },
   },
@@ -697,6 +697,40 @@ export function parseDecimal(raw: string | undefined): number {
   return Number.isFinite(n) && n >= 0 ? n : 0;
 }
 
+const MAX_PREVIEW_CENTS = 99_999_999_999_999n;
+
+function normalizeArabicDigits(raw: string): string {
+  return raw
+    .replace(/[\u0660-\u0669]/gu, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/gu, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/٫/gu, '.');
+}
+
+export function parseDecimalUnitsBigInt(raw: string | undefined, maxPlaces: number, allowArabicDigits = false): bigint | null {
+  if (raw === undefined) return null;
+  const trimmed = (allowArabicDigits ? normalizeArabicDigits(raw) : raw).trim();
+  if (!trimmed || trimmed.length > 64) return null;
+  const match = /^([0-9]+)(?:\.([0-9]+))?$/u.exec(trimmed);
+  if (!match) return null;
+  const frac = match[2] ?? '';
+  if (frac.length > maxPlaces) return null;
+  return BigInt(match[1]! + frac.padEnd(maxPlaces, '0'));
+}
+
+function roundHalfUpBigInt(numerator: bigint, denominator: bigint): bigint {
+  return (numerator * 2n + denominator) / (denominator * 2n);
+}
+
+function centsToNumber(cents: bigint): number {
+  return Number(cents) / 100;
+}
+
+function formatCentsPlain(cents: bigint): string {
+  const whole = cents / 100n;
+  const frac = cents % 100n;
+  return `${whole}.${String(frac).padStart(2, '0')}`;
+}
+
 export function formatMoney(n: number): string {
   return (Number.isFinite(n) ? n : 0).toLocaleString('en-US', {
     minimumFractionDigits: 2,
@@ -708,9 +742,9 @@ export function isNonEmpty(v: string | undefined): boolean {
   return Boolean(v && v.trim().length > 0);
 }
 
-/** Exact rational Saudi EOSB Art. 84/85 calculation matching src/core/calculators/saudi-eosb.ts (including 5-year = 1/3). */
+/** Exact rational Saudi EOSB Art. 84/85 calculation matching src/core/calculators/saudi-eosb.ts (including 5-year = 1/3 and net deductions). */
 export function computeLiveEosb(values: Record<string, string>) {
-  const wage = parseDecimal(values.monthlyWage);
+  const wageHalala = parseDecimalUnitsBigInt(values.monthlyWage, 2, true);
   const reason: 'termination' | 'resignation' = values.settlementReason === 'resignation' ? 'resignation' : 'termination';
   const startStr = values.startDate?.trim() || '2021-01-01';
   const endStr = values.endDate?.trim() || '2026-01-01';
@@ -724,8 +758,21 @@ export function computeLiveEosb(values: Record<string, string>) {
   };
   const start = parseIso(startStr);
   const end = parseIso(endStr);
-  if (!start || !end || end.dayNum < start.dayNum || wage <= 0) {
-    return { amount: 0, completedYears: 0, partialDays: 0, fiveYearBoundary: false, reason };
+  const invalidWage = wageHalala === null || wageHalala <= 0n || wageHalala > 999_999_999_999_99n;
+  const invalidDates = !start || !end || end.dayNum < start.dayNum;
+  if (invalidWage || invalidDates) {
+    return {
+      amount: 0,
+      gross: 0,
+      deductions: 0,
+      completedYears: 0,
+      partialDays: 0,
+      fiveYearBoundary: false,
+      reason,
+      invalidWage,
+      invalidDates,
+      invalidDeductions: undefined as 'invalid-amount' | 'negative-net-pay' | undefined,
+    };
   }
   const daysInMonth = (y: number, mo: number) => new Date(Date.UTC(y, mo, 0)).getUTCDate();
   const anniversary = (y: number) => Math.floor(Date.UTC(y, start.mo - 1, Math.min(start.d, daysInMonth(y, start.mo))) / 86_400_000);
@@ -735,20 +782,37 @@ export function computeLiveEosb(values: Record<string, string>) {
   const partialDays = end.dayNum - lastAnn;
   const daysInYear = anniversary(lastYear + 1) - lastAnn;
   const wholeUnits = Math.min(completedYears, 5) + 2 * Math.max(completedYears - 5, 0);
-  const doubledUnits = wholeUnits * daysInYear + partialDays * (completedYears < 5 ? 1 : 2);
+  const doubledUnits = BigInt(wholeUnits * daysInYear + partialDays * (completedYears < 5 ? 1 : 2));
   const exactlyFive = completedYears === 5 && partialDays === 0;
   const upToFive = completedYears < 5 || exactlyFive;
-  const share = completedYears < 2 ? 0 : upToFive ? 1 : completedYears < 10 ? 2 : 3;
-  const raw = (wage * doubledUnits * (reason === 'resignation' ? share : 3)) / (6 * daysInYear);
-  const deductions = parseDecimal(values.deductions);
-  const net = Math.max(0, Math.round((raw - deductions) * 100) / 100);
+  const share = completedYears < 2 ? 0n : upToFive ? 1n : completedYears < 10 ? 2n : 3n;
+  const numerator = wageHalala * doubledUnits * (reason === 'resignation' ? share : 3n);
+  const grossHalala = roundHalfUpBigInt(numerator, 6n * BigInt(daysInYear));
+  const rawDeductions = values.deductions?.trim() ?? '';
+  let deductionsHalala = 0n;
+  let invalidDeductions: 'invalid-amount' | 'negative-net-pay' | undefined;
+  if (rawDeductions) {
+    const parsedDed = parseDecimalUnitsBigInt(rawDeductions, 2, true);
+    if (parsedDed === null || parsedDed > 999_999_999_999_99n) {
+      invalidDeductions = 'invalid-amount';
+    } else if (parsedDed > grossHalala) {
+      invalidDeductions = 'negative-net-pay';
+    } else {
+      deductionsHalala = parsedDed;
+    }
+  }
+  const netHalala = invalidDeductions ? 0n : grossHalala - deductionsHalala;
   return {
-    amount: net,
-    gross: Math.round(raw * 100) / 100,
+    amount: centsToNumber(netHalala),
+    gross: centsToNumber(grossHalala),
+    deductions: centsToNumber(deductionsHalala),
     completedYears,
     partialDays,
     fiveYearBoundary: reason === 'resignation' && exactlyFive,
     reason,
+    invalidWage: false,
+    invalidDates: false,
+    invalidDeductions,
   };
 }
 
@@ -882,63 +946,238 @@ export function previewArabicTafqeet(amount: number): string {
   return `فقط ${riyalText}${halalaText} لا غير`;
 }
 
-export function formatHijriPreview(isoDate: string | undefined): string {
-  if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return '';
+export function formatHijriPreview(
+  isoDate: string | undefined,
+  converter?: (iso: string) => { hijriArabic: string },
+): string {
+  if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate) || !converter) return '';
   try {
-    const dt = new Date(`${isoDate}T12:00:00Z`);
-    return new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', {
-      day: 'numeric', month: 'long', year: 'numeric',
-    }).format(dt);
+    return converter(isoDate).hijriArabic;
   } catch {
     return '';
   }
+}
+
+export interface TemplateSummary {
+  total: number;
+  subtotal: number;
+  taxAmount: number;
+  currency: string;
+  totalPlain?: string;
+  amountInWords?: string;
+  estimatedGosi?: number;
+  eosb?: ReturnType<typeof computeLiveEosb>;
+  invalidField?: string;
+  invalidCode?: string;
+}
+
+function mapCommercialErrorField(field: string | undefined, templateId: BuiltinTemplateId): string {
+  if (!field) return templateId.includes('payslip') ? 'baseSalary' : templateId.includes('receipt') ? 'amount' : 'unitPrice';
+  if (field.endsWith('.quantity')) return 'quantity';
+  if (field.endsWith('.unitPrice')) return 'unitPrice';
+  if (field.endsWith('.description')) return 'itemDescription';
+  if (field.startsWith('allowances.')) return 'allowance';
+  if (field.startsWith('deductions')) return 'deductions';
+  if (field === 'netPay') return 'deductions';
+  if (field === 'subtotal' || field === 'total') return 'unitPrice';
+  return field;
+}
+
+function parsePlannedMoney(formatted: string | undefined): number {
+  if (!formatted) return 0;
+  const match = /([0-9]+(?:\.[0-9]+)?)$/u.exec(formatted.trim());
+  return match ? Number(match[1]) : 0;
+}
+
+function isNonZeroRaw(raw: string | undefined): boolean {
+  const trimmed = raw?.trim();
+  if (!trimmed) return false;
+  const units = parseDecimalUnitsBigInt(trimmed, 2);
+  return units === null || units > 0n;
+}
+
+function computeItemsSummaryBigInt(
+  values: Record<string, string>,
+  currency: string,
+  allowArabicDigits = false,
+): TemplateSummary {
+  const priceCents = parseDecimalUnitsBigInt(values.unitPrice, 2, allowArabicDigits);
+  if (priceCents === null || priceCents > MAX_PREVIEW_CENTS) {
+    return { total: 0, subtotal: 0, taxAmount: 0, currency, invalidField: 'unitPrice', invalidCode: 'invalid-amount' };
+  }
+  const rawQty = values.quantity?.trim() ?? '';
+  const qtyUnits = rawQty ? parseDecimalUnitsBigInt(rawQty, 3, allowArabicDigits) : 1000n;
+  if (qtyUnits === null || qtyUnits <= 0n || qtyUnits > 999_999_999n) {
+    return { total: 0, subtotal: 0, taxAmount: 0, currency, invalidField: 'quantity', invalidCode: 'invalid-quantity' };
+  }
+  const subtotalCents = roundHalfUpBigInt(priceCents * qtyUnits, 1000n);
+  if (subtotalCents > MAX_PREVIEW_CENTS) {
+    return { total: 0, subtotal: 0, taxAmount: 0, currency, invalidField: 'unitPrice', invalidCode: 'amount-out-of-range' };
+  }
+  const rawRate = values.taxRatePct?.trim() ?? '';
+  const rateUnits = rawRate ? parseDecimalUnitsBigInt(rawRate, 2, allowArabicDigits) : 0n;
+  if (rateUnits === null || rateUnits > 10_000n) {
+    return { total: 0, subtotal: 0, taxAmount: 0, currency, invalidField: 'taxRatePct', invalidCode: 'invalid-tax-rate' };
+  }
+  const taxCents = rateUnits > 0n ? roundHalfUpBigInt(subtotalCents * rateUnits, 10_000n) : 0n;
+  const totalCents = subtotalCents + taxCents;
+  if (totalCents > MAX_PREVIEW_CENTS) {
+    return { total: 0, subtotal: 0, taxAmount: 0, currency, invalidField: 'unitPrice', invalidCode: 'amount-out-of-range' };
+  }
+  return {
+    total: centsToNumber(totalCents),
+    subtotal: centsToNumber(subtotalCents),
+    taxAmount: centsToNumber(taxCents),
+    totalPlain: formatCentsPlain(totalCents),
+    currency,
+  };
 }
 
 export function computeTemplateSummary(
   template: SimpleTemplateSpec,
   values: Record<string, string>,
   preparePayroll?: typeof import('../../core/saudi-payroll/gosi-wps').prepareSalaryPayslip,
-): { total: number; subtotal: number; taxAmount: number; currency: string; estimatedGosi?: number; eosb?: ReturnType<typeof computeLiveEosb> } {
+  planCommercial?: typeof import('../../core/commercial/plan').planCommercialDocument,
+): TemplateSummary {
   if (isAppreciationCertificate(template.id)) {
     return { total: 0, subtotal: 0, taxAmount: 0, currency: '' };
   }
   const currency = values.currency || template.defaultCurrency || 'USD';
   if (template.id === 'eosb-settlement') {
     const eosb = computeLiveEosb(values);
-    return { total: eosb.amount, subtotal: eosb.gross ?? eosb.amount, taxAmount: 0, currency: 'SAR', eosb };
+    const invalidField = eosb.invalidWage ? 'monthlyWage' : eosb.invalidDates ? 'endDate' : eosb.invalidDeductions ? 'deductions' : undefined;
+    const invalidCode = eosb.invalidWage ? 'invalid-amount' : eosb.invalidDates ? 'invalid-date' : eosb.invalidDeductions;
+    return {
+      total: eosb.amount,
+      subtotal: eosb.gross,
+      taxAmount: 0,
+      currency: 'SAR',
+      eosb,
+      ...(invalidField ? { invalidField, invalidCode } : {}),
+    };
   }
   if (template.id === 'salary-payslip') {
     if (!preparePayroll) return { total: 0, subtotal: 0, taxAmount: 0, currency: 'SAR' };
     try {
       const slip = preparePayroll(salaryPayslipFields(values), { nationality: values.payrollNationality });
-      return { total: Number(slip.netPay), subtotal: Number(slip.grossMinorUnits) / 100, taxAmount: 0, currency: 'SAR',
-        estimatedGosi: slip.estimated ? Number(slip.values.GOSI) : undefined };
+      return {
+        total: Number(slip.netPay),
+        subtotal: Number(slip.grossMinorUnits) / 100,
+        taxAmount: 0,
+        currency: 'SAR',
+        estimatedGosi: slip.estimated ? Number(slip.values.GOSI) : undefined,
+      };
     } catch {
       // The user can enter a partial amount before export reveals its validation error.
       return { total: 0, subtotal: 0, taxAmount: 0, currency: 'SAR' };
     }
   }
-  if (template.id === 'en-payslip' || template.id === 'zh-payslip') {
-    const basic = parseDecimal(values.baseSalary);
-    const allow = parseDecimal(values.allowance);
-    const ded = parseDecimal(values.deductions);
-    const total = Math.max(0, Math.round((basic + allow - ded) * 100) / 100);
-    return { total, subtotal: basic + allow, taxAmount: 0, currency };
-  }
-  if (template.id === 'receipt-voucher' || template.id === 'en-receipt' || template.id === 'zh-receipt') {
-    const amt = parseDecimal(values.amount);
-    return { total: amt, subtotal: amt, taxAmount: 0, currency };
-  }
   if (template.id === 'zh-certificate') {
     return { total: 0, subtotal: 0, taxAmount: 0, currency: 'CNY' };
   }
-  // items-based (quotation / en-invoice / en-quotation / zh-quotation)
-  const qty = Math.max(0, parseDecimal(values.quantity) || 1);
-  const price = parseDecimal(values.unitPrice);
-  const subtotal = Math.round(qty * price * 100) / 100;
-  const rate = parseDecimal(values.taxRatePct);
-  const taxAmount = rate > 0 ? Math.round(subtotal * (rate / 100) * 100) / 100 : 0;
-  return { total: Math.round((subtotal + taxAmount) * 100) / 100, subtotal, taxAmount, currency };
+  if (template.id === 'receipt-voucher') {
+    const cents = parseDecimalUnitsBigInt(values.amount, 2, true);
+    if (cents === null || cents > MAX_PREVIEW_CENTS) {
+      return { total: 0, subtotal: 0, taxAmount: 0, currency: 'SAR', invalidField: 'amount', invalidCode: 'invalid-amount' };
+    }
+    const amt = centsToNumber(cents);
+    return { total: amt, subtotal: amt, taxAmount: 0, totalPlain: formatCentsPlain(cents), currency: 'SAR' };
+  }
+  if (template.id === 'quotation') {
+    return computeItemsSummaryBigInt(values, 'SAR', true);
+  }
+
+  // Pure EN / ZH commercial templates: prefer exact planCommercialDocument when loaded
+  if (planCommercial) {
+    const req = buildP2RequestForBuiltin(template, values, { mode: 'hidden' });
+    if (req.kind === 'commercial') {
+      const attempt = (input: CommercialPdfInput) => planCommercial(req.templateId, input);
+      const tryPlan = () => {
+        try {
+          return attempt(req.input);
+        } catch (err) {
+          if (typeof err === 'object' && err !== null && 'code' in err && err.code === 'required-field' && 'field' in err) {
+            const field = String(err.field ?? '');
+            if (field === 'clientOrEmployee' || field === 'lineItems.0.description') {
+              const patched: CommercialPdfInput = {
+                ...req.input,
+                clientOrEmployee: req.input.clientOrEmployee || 'Party',
+                ...(req.input.lineItems ? {
+                  lineItems: req.input.lineItems.map((item) => ({ ...item, description: item.description || 'Item' })),
+                } : {}),
+              };
+              return attempt(patched);
+            }
+          }
+          throw err;
+        }
+      };
+      try {
+        const plan = tryPlan();
+        const totalEntry = plan.totals.find((t) => t.key === 'total');
+        const subtotalEntry = plan.totals.find((t) => t.key === 'subtotal');
+        const taxEntry = plan.totals.find((t) => t.key === 'tax');
+        const total = parsePlannedMoney(totalEntry?.value);
+        const subtotal = subtotalEntry ? parsePlannedMoney(subtotalEntry.value) : total;
+        const taxAmount = taxEntry ? parsePlannedMoney(taxEntry.value) : 0;
+        const totalPlainMatch = /([0-9]+(?:\.[0-9]+)?)$/u.exec(totalEntry?.value?.trim() ?? '');
+        return {
+          total,
+          subtotal,
+          taxAmount,
+          currency: plan.currency ?? currency,
+          totalPlain: totalPlainMatch?.[1],
+          amountInWords: plan.amountInWords,
+        };
+      } catch (err) {
+        if (typeof err === 'object' && err !== null && 'code' in err && typeof err.code === 'string') {
+          const field = 'field' in err && typeof err.field === 'string' ? err.field : undefined;
+          return {
+            total: 0,
+            subtotal: 0,
+            taxAmount: 0,
+            currency,
+            invalidField: mapCommercialErrorField(field, template.id),
+            invalidCode: err.code,
+          };
+        }
+      }
+    }
+  }
+
+  // Exact BigInt SSR / pre-hydration fallback matching planCommercialDocument 1:1
+  if (template.id === 'en-payslip' || template.id === 'zh-payslip') {
+    const basicCents = parseDecimalUnitsBigInt(values.baseSalary, 2);
+    if (basicCents === null || basicCents > MAX_PREVIEW_CENTS) {
+      return { total: 0, subtotal: 0, taxAmount: 0, currency, invalidField: 'baseSalary', invalidCode: 'invalid-amount' };
+    }
+    const rawAllow = values.allowance?.trim() ?? '';
+    const allowCents = rawAllow ? parseDecimalUnitsBigInt(rawAllow, 2) : 0n;
+    if (allowCents === null || allowCents > MAX_PREVIEW_CENTS) {
+      return { total: 0, subtotal: 0, taxAmount: 0, currency, invalidField: 'allowance', invalidCode: 'invalid-amount' };
+    }
+    const rawDed = values.deductions?.trim() ?? '';
+    const dedCents = rawDed ? parseDecimalUnitsBigInt(rawDed, 2) : 0n;
+    if (dedCents === null || dedCents > MAX_PREVIEW_CENTS) {
+      return { total: 0, subtotal: 0, taxAmount: 0, currency, invalidField: 'deductions', invalidCode: 'invalid-amount' };
+    }
+    const grossCents = basicCents + allowCents;
+    if (dedCents > grossCents) {
+      return { total: 0, subtotal: centsToNumber(grossCents), taxAmount: 0, currency, invalidField: 'deductions', invalidCode: 'negative-net-pay' };
+    }
+    const netCents = grossCents - dedCents;
+    return { total: centsToNumber(netCents), subtotal: centsToNumber(grossCents), taxAmount: 0, totalPlain: formatCentsPlain(netCents), currency };
+  }
+  if (template.id === 'en-receipt' || template.id === 'zh-receipt') {
+    const amtCents = parseDecimalUnitsBigInt(values.amount, 2);
+    if (amtCents === null || amtCents > MAX_PREVIEW_CENTS) {
+      return { total: 0, subtotal: 0, taxAmount: 0, currency, invalidField: 'amount', invalidCode: 'invalid-amount' };
+    }
+    const amt = centsToNumber(amtCents);
+    return { total: amt, subtotal: amt, taxAmount: 0, totalPlain: formatCentsPlain(amtCents), currency };
+  }
+  // items-based (en-invoice / en-quotation / zh-quotation)
+  return computeItemsSummaryBigInt(values, currency, false);
 }
 
 function optStr(v: string | undefined): string | undefined {
@@ -986,9 +1225,11 @@ export function buildP2RequestForBuiltin(
       put('EndDate', values.endDate || '2026-01-01');
       put('MonthlyWage', values.monthlyWage);
       menaValues.Currency = 'SAR';
+      const eosbDeductions = optStr(values.deductions);
       const input: MenaPdfInput = {
         values: menaValues,
         settlementReason: values.settlementReason === 'resignation' ? 'resignation' : 'termination',
+        ...(eosbDeductions ? { eosbDeductions } : {}),
         stamp,
       };
       return { kind: 'mena', templateId: menaId, input };
@@ -1018,7 +1259,7 @@ export function buildP2RequestForBuiltin(
     put('ValidUntil', values.validUntil);
     put('CustomerName', values.clientOrEmployee);
     put('Description', values.itemDescription);
-    menaValues.Amount = summary.total.toFixed(2);
+    menaValues.Amount = summary.totalPlain ?? summary.total.toFixed(2);
     menaValues.Currency = 'SAR';
     return { kind: 'mena', templateId: menaId, input: { values: menaValues, stamp } };
   }
@@ -1060,17 +1301,17 @@ export function buildP2RequestForBuiltin(
       unitPrice: values.unitPrice?.trim() ?? '',
       quantity: optStr(values.quantity) ?? '1',
     }];
-    if (parseDecimal(values.taxRatePct) > 0) input.taxRatePct = values.taxRatePct!.trim();
+    if (isNonZeroRaw(values.taxRatePct)) input.taxRatePct = values.taxRatePct!.trim();
   } else if (commercialId === 'en-receipt' || commercialId === 'zh-receipt') {
     input.clientOrEmployee = optStr(values.payer);
     input.amount = values.amount?.trim() ?? '';
   } else if (commercialId === 'en-payslip' || commercialId === 'zh-payslip') {
     input.clientOrEmployee = optStr(values.employeeName);
     input.baseSalary = values.baseSalary?.trim() ?? '';
-    if (parseDecimal(values.allowance) > 0) {
+    if (isNonZeroRaw(values.allowance)) {
       input.allowances = [{ description: template.docLang === 'zh' ? '津贴补贴' : 'Allowance', amount: values.allowance!.trim() }];
     }
-    if (parseDecimal(values.deductions) > 0) {
+    if (isNonZeroRaw(values.deductions)) {
       input.deductions = [{ description: template.docLang === 'zh' ? '各项扣款' : 'Deductions', amount: values.deductions!.trim() }];
     }
   } else if (commercialId === 'zh-certificate') {

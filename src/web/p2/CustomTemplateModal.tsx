@@ -1,9 +1,10 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import {
   BLANK_SECTION_FIELDS, CUSTOM_TEMPLATE_LIMITS, CustomTemplateError, encodeCustomTemplatePdf,
   parseCustomTemplate, serializeCustomTemplate, validateCustomTemplate,
   type CustomTemplateBox, type CustomTemplateField, type CustomTemplateId, type CustomTemplateRecord,
 } from '../../core/custom-template/template-store';
+import { sourceToDisplay } from '../../core/pdf/page-geometry';
 import { saveDownload } from '../resources';
 import {
   CustomTemplateDuplicateError, customTemplateLibraryCopy, customTemplateNotice, deleteCustomTemplate,
@@ -90,6 +91,7 @@ export default function CustomTemplateModal({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
+  const pdfCanvasRef = useRef<HTMLCanvasElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const nextBoxId = useRef(1);
   const mounted = useRef(false);
@@ -114,10 +116,12 @@ export default function CustomTemplateModal({
     pageHeight: number;
     rotation?: number;
     imageUrl?: string;
-    acroFields?: { key: string; label: string }[];
+    acroFields?: { key: string; label: string; rect?: readonly [number, number, number, number] }[];
   } | null>(null);
+  const [pdfPreviewState, setPdfPreviewState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [activeTool, setActiveTool] = useState<BoxKind>('text');
   const [placedBoxes, setPlacedBoxes] = useState<PlacedBox[]>([]);
+  const [selectedBoxId, setSelectedBoxId] = useState<number | null>(null);
 
   // Path B state
   const [sections, setSections] = useState({
@@ -154,6 +158,55 @@ export default function CustomTemplateModal({
     if (uploaded?.imageUrl) URL.revokeObjectURL(uploaded.imageUrl);
   }, [uploaded?.imageUrl]);
 
+  // Render REAL Page 1 of uploaded PDF honoring CropBox & rotation via PDF.js
+  useEffect(() => {
+    if (!open || pathMode !== 'a' || !uploaded || uploaded.imageUrl) {
+      setPdfPreviewState('idle');
+      return;
+    }
+    const canvas = pdfCanvasRef.current;
+    if (!canvas) return;
+    let active = true;
+    let cancelTask: (() => void) | undefined;
+    let destroyDoc: (() => void) | undefined;
+    setPdfPreviewState('loading');
+
+    void (async () => {
+      try {
+        const { openPreviewDocument } = await import('../pdf-preview-document');
+        if (!active) return;
+        const loading = openPreviewDocument(uploaded.pdfBytes);
+        destroyDoc = () => { void loading.destroy().catch(() => undefined); };
+        const pdf = await loading.promise;
+        if (!active) return;
+        const pdfPage = await pdf.getPage(1);
+        if (!active) return;
+        const base = pdfPage.getViewport({ scale: 1 });
+        const stageWidth = Math.max(320, Math.min(540, Math.round(canvas.clientWidth || 420)));
+        const viewport = pdfPage.getViewport({ scale: stageWidth / base.width });
+        const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1), 3072 / Math.max(viewport.width, viewport.height));
+        canvas.width = Math.max(1, Math.ceil(viewport.width * dpr));
+        canvas.height = Math.max(1, Math.ceil(viewport.height * dpr));
+        const task = pdfPage.render({
+          canvas,
+          viewport,
+          transform: [dpr, 0, 0, dpr, 0, 0],
+        });
+        cancelTask = () => task.cancel();
+        await task.promise;
+        if (active) setPdfPreviewState('ready');
+      } catch {
+        if (active) setPdfPreviewState('error');
+      }
+    })();
+
+    return () => {
+      active = false;
+      cancelTask?.();
+      destroyDoc?.();
+    };
+  }, [open, pathMode, uploaded]);
+
   async function inspectPdfBytes(bytes: Uint8Array, filename: string, imageUrl?: string) {
     let keepImage = false;
     try {
@@ -163,18 +216,28 @@ export default function CustomTemplateModal({
       if (!mounted.current) return;
       if (info.kind === 'editable' && info.metadata.fields.length > 0) {
         if (info.metadata.fields.length > CUSTOM_TEMPLATE_LIMITS.fields) throw new CustomTemplateError('limit-exceeded');
-        const fields = info.metadata.fields.map((f, idx) => ({
-          key: f.name,
-          label: f.name || fmt(strings.customFieldPlaceholder, { n: idx + 1 }),
-        }));
+        const page0 = info.metadata.pages[0];
+        const fields = info.metadata.fields.map((f, idx) => {
+          const widget0 = f.widgets.find((w) => w.pageIndex === 0);
+          const rect = widget0 && page0
+            ? sourceToDisplay([widget0.x, widget0.y, widget0.width, widget0.height], page0)
+            : undefined;
+          return {
+            key: f.name,
+            label: f.name || fmt(strings.customFieldPlaceholder, { n: idx + 1 }),
+            rect,
+          };
+        });
         setUploaded({
           filename,
           kind: 'acroform',
           pdfBytes: bytes,
-          pageWidth: A4_WIDTH,
-          pageHeight: A4_HEIGHT,
+          pageWidth: page0?.visibleBox.width ?? A4_WIDTH,
+          pageHeight: page0?.visibleBox.height ?? A4_HEIGHT,
+          rotation: page0?.rotation ?? 0,
           acroFields: fields,
         });
+        setSelectedBoxId(null);
       } else {
         const page = info.kind === 'flat' ? info.metadata.pages[0] : undefined;
         setUploaded({
@@ -183,12 +246,13 @@ export default function CustomTemplateModal({
           pdfBytes: bytes,
           pageWidth: page?.visibleBox.width ?? A4_WIDTH,
           pageHeight: page?.visibleBox.height ?? A4_HEIGHT,
-          rotation: page?.rotation,
+          rotation: page?.rotation ?? 0,
           imageUrl,
         });
         keepImage = true;
         setActiveTool('text');
         setPlacedBoxes([]);
+        setSelectedBoxId(null);
       }
       setTemplateName(filename.replace(/\.[^.]+$/, '').slice(0, CUSTOM_TEMPLATE_LIMITS.name) || strings.customTemplateDefaultName);
     } catch (cause) {
@@ -233,17 +297,31 @@ export default function CustomTemplateModal({
     }
   }
 
-  function handlePageClick(event: React.MouseEvent<HTMLDivElement>) {
-    if (!uploaded || uploaded.kind === 'acroform' || !sheetRef.current || working) return;
+  function clampBox(box: PlacedBox): PlacedBox {
+    const minW = 0.04;
+    const minH = 0.03;
+    const w = Math.max(minW, Math.min(0.96, box.w));
+    const h = Math.max(minH, Math.min(0.96, box.h));
+    const x = Math.max(0.01, Math.min(1 - w - 0.01, box.x));
+    const y = Math.max(0.01, Math.min(1 - h - 0.01, box.y));
+    return { ...box, x, y, w, h };
+  }
+
+  function insertBox(centerX?: number, centerY?: number) {
+    if (!uploaded || uploaded.kind === 'acroform' || working) return;
     if (activeTool === 'stamp' && uploaded.rotation !== 0) return;
-    const rect = sheetRef.current.getBoundingClientRect();
-    const clickX = (event.clientX - rect.left) / rect.width;
-    const clickY = (event.clientY - rect.top) / rect.height;
     const isStamp = activeTool === 'stamp';
     const w = isStamp ? 0.2 : activeTool === 'amount' || activeTool === 'date' ? 0.28 : 0.36;
     const h = isStamp ? w / 1.414 : 0.055;
-    const x = Math.max(0.03, Math.min(1 - w - 0.03, clickX - w / 2));
-    const y = Math.max(0.03, Math.min(1 - h - 0.03, clickY - h / 2));
+    const previous = isStamp ? placedBoxes.filter(({ kind }) => kind !== 'stamp') : placedBoxes;
+    if (previous.length >= CUSTOM_TEMPLATE_LIMITS.boxes) {
+      setError(copy.limit);
+      return;
+    }
+    const defaultX = 0.1 + (previous.length % 2) * 0.08 + w / 2;
+    const defaultY = Math.min(0.84, 0.14 + previous.length * 0.085) + h / 2;
+    const targetX = centerX ?? defaultX;
+    const targetY = centerY ?? defaultY;
     const id = nextBoxId.current++;
     const labelPrefix = activeTool === 'amount'
       ? docStrings.customToolAmt
@@ -252,13 +330,58 @@ export default function CustomTemplateModal({
         : activeTool === 'stamp'
           ? docStrings.customToolStamp
           : docStrings.customToolText;
-    const previous = isStamp ? placedBoxes.filter(({ kind }) => kind !== 'stamp') : placedBoxes;
-    if (previous.length >= CUSTOM_TEMPLATE_LIMITS.boxes) {
-      setError(copy.limit);
-      return;
-    }
-    setPlacedBoxes([...previous, { id, kind: activeTool, label: `${labelPrefix} ${previous.length + 1}`, x, y, w, h }]);
+    const created = clampBox({
+      id,
+      kind: activeTool,
+      label: `${labelPrefix} ${previous.length + 1}`,
+      x: targetX - w / 2,
+      y: targetY - h / 2,
+      w,
+      h,
+    });
+    setPlacedBoxes([...previous, created]);
+    setSelectedBoxId(id);
     setError('');
+  }
+
+  function handlePageClick(event: React.MouseEvent<HTMLDivElement>) {
+    if (!uploaded || uploaded.kind === 'acroform' || !sheetRef.current || working) return;
+    const rect = sheetRef.current.getBoundingClientRect();
+    const clickX = (event.clientX - rect.left) / rect.width;
+    const clickY = (event.clientY - rect.top) / rect.height;
+    insertBox(clickX, clickY);
+  }
+
+  function updateBox(id: number, patch: Partial<Pick<PlacedBox, 'label' | 'x' | 'y' | 'w' | 'h'>>) {
+    setPlacedBoxes((prev) => prev.map((item) => (item.id === id ? clampBox({ ...item, ...patch }) : item)));
+  }
+
+  function removeBox(id: number) {
+    setPlacedBoxes((prev) => {
+      const next = prev.filter((item) => item.id !== id);
+      if (selectedBoxId === id) setSelectedBoxId(next[next.length - 1]?.id ?? null);
+      return next;
+    });
+  }
+
+  function handleBoxKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>, box: PlacedBox) {
+    const step = event.shiftKey ? 0.05 : 0.01;
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      updateBox(box.id, { x: box.x - step });
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      updateBox(box.id, { x: box.x + step });
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      updateBox(box.id, { y: box.y - step });
+    } else if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      updateBox(box.id, { y: box.y + step });
+    } else if (event.key === 'Delete' || event.key === 'Backspace') {
+      event.preventDefault();
+      removeBox(box.id);
+    }
   }
 
   function describeError(cause: unknown) {
@@ -554,15 +677,121 @@ export default function CustomTemplateModal({
                         ))}
                       </div>
                       <div className="p2-cx-placed-row">
-                        <span className="p2-cx-placed" data-testid="p2-placed-count">
-                          {fmt(strings.customPlaced, { n: placedBoxes.length })}
-                        </span>
+                        <button
+                          type="button"
+                          className="p2-btn-secondary"
+                          disabled={working || (activeTool === 'stamp' && uploaded.rotation !== 0)}
+                          data-testid="p2-box-add-btn"
+                          onClick={() => insertBox()}
+                        >
+                          + {strings.customAddBoxBtn}
+                        </button>
                         {placedBoxes.length > 0 ? (
-                          <button type="button" className="p2-link" onClick={() => setPlacedBoxes([])}>
+                          <button
+                            type="button"
+                            className="p2-link"
+                            onClick={() => { setPlacedBoxes([]); setSelectedBoxId(null); }}
+                          >
                             {strings.customClearBoxes}
                           </button>
                         ) : null}
                       </div>
+                      <span className="p2-cx-placed" data-testid="p2-placed-count">
+                        {fmt(strings.customPlaced, { n: placedBoxes.length })}
+                      </span>
+                      {(() => {
+                        const selectedBox = placedBoxes.find((b) => b.id === selectedBoxId);
+                        if (!selectedBox) return null;
+                        const pct = (n: number) => Math.round(n * 100);
+                        return (
+                          <div className="p2-cx-inspector" data-testid="p2-box-inspector">
+                            <label className="p2-cx-name-field">
+                              <span>{strings.customBoxLabel}</span>
+                              <input
+                                type="text"
+                                maxLength={CUSTOM_TEMPLATE_LIMITS.label}
+                                value={selectedBox.label}
+                                data-testid="p2-box-label-input"
+                                onChange={(e) => updateBox(selectedBox.id, { label: e.currentTarget.value })}
+                              />
+                            </label>
+                            <div className="p2-cx-geom-grid">
+                              <label>
+                                <span>{strings.customBoxX}</span>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={95}
+                                  step={1}
+                                  dir="ltr"
+                                  value={pct(selectedBox.x)}
+                                  data-testid="p2-box-x"
+                                  onChange={(e) => {
+                                    const n = Number(e.currentTarget.value);
+                                    if (Number.isFinite(n)) updateBox(selectedBox.id, { x: n / 100 });
+                                  }}
+                                />
+                              </label>
+                              <label>
+                                <span>{strings.customBoxY}</span>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={95}
+                                  step={1}
+                                  dir="ltr"
+                                  value={pct(selectedBox.y)}
+                                  data-testid="p2-box-y"
+                                  onChange={(e) => {
+                                    const n = Number(e.currentTarget.value);
+                                    if (Number.isFinite(n)) updateBox(selectedBox.id, { y: n / 100 });
+                                  }}
+                                />
+                              </label>
+                              <label>
+                                <span>{strings.customBoxW}</span>
+                                <input
+                                  type="number"
+                                  min={4}
+                                  max={96}
+                                  step={1}
+                                  dir="ltr"
+                                  value={pct(selectedBox.w)}
+                                  data-testid="p2-box-w"
+                                  onChange={(e) => {
+                                    const n = Number(e.currentTarget.value);
+                                    if (Number.isFinite(n)) updateBox(selectedBox.id, { w: n / 100 });
+                                  }}
+                                />
+                              </label>
+                              <label>
+                                <span>{strings.customBoxH}</span>
+                                <input
+                                  type="number"
+                                  min={3}
+                                  max={96}
+                                  step={1}
+                                  dir="ltr"
+                                  value={pct(selectedBox.h)}
+                                  data-testid="p2-box-h"
+                                  onChange={(e) => {
+                                    const n = Number(e.currentTarget.value);
+                                    if (Number.isFinite(n)) updateBox(selectedBox.id, { h: n / 100 });
+                                  }}
+                                />
+                              </label>
+                            </div>
+                            <button
+                              type="button"
+                              className="p2-cx-del-btn"
+                              data-testid="p2-box-delete-btn"
+                              onClick={() => removeBox(selectedBox.id)}
+                            >
+                              {strings.customBoxDelete}
+                            </button>
+                          </div>
+                        );
+                      })()}
                       <a className="p2-link p2-cx-designer-link" href={advancedDesignerHref}>
                         {strings.customOpenDesignerLink}
                       </a>
@@ -586,12 +815,17 @@ export default function CustomTemplateModal({
                       <img src={uploaded.imageUrl} alt="" />
                     ) : (
                       <>
-                        <span className="p2-cx-ln" style={{ top: '9%', left: '10%', width: '44%', height: '2.4%' }} />
-                        <span className="p2-cx-ln" style={{ top: '14%', left: '10%', width: '78%', height: '1.2%' }} />
-                        <span className="p2-cx-ln" style={{ top: '23%', left: '10%', width: '62%', height: '1.6%' }} />
-                        <span className="p2-cx-ln" style={{ top: '34%', left: '10%', width: '74%', height: '1.6%' }} />
-                        <span className="p2-cx-ln" style={{ top: '45%', left: '10%', width: '58%', height: '1.6%' }} />
-                        <span className="p2-cx-ln" style={{ top: '58%', left: '10%', width: '80%', height: '1.6%' }} />
+                        <canvas
+                          ref={pdfCanvasRef}
+                          className="p2-cx-canvas"
+                          data-testid="p2-custom-pdf-canvas"
+                          data-rendered={pdfPreviewState === 'ready' ? 'true' : 'false'}
+                        />
+                        {pdfPreviewState === 'loading' ? (
+                          <span className="p2-cx-canvas-status" role="status">{strings.customPdfLoading}</span>
+                        ) : pdfPreviewState === 'error' ? (
+                          <span className="p2-cx-canvas-status" role="status">{strings.customPdfError}</span>
+                        ) : null}
                       </>
                     )}
                     {uploaded.kind === 'acroform' && uploaded.acroFields ? (
@@ -599,7 +833,13 @@ export default function CustomTemplateModal({
                         <div
                           key={field.key}
                           className="p2-cx-box p2-cx-box-fl"
-                          style={{
+                          style={field.rect ? {
+                            ['--p2-c' as string]: '#0F4C3A',
+                            left: `${field.rect[0] * 100}%`,
+                            top: `${field.rect[1] * 100}%`,
+                            width: `${field.rect[2] * 100}%`,
+                            height: `${field.rect[3] * 100}%`,
+                          } : {
                             ['--p2-c' as string]: '#0F4C3A',
                             left: '10%',
                             top: `${20 + idx * 14}%`,
@@ -611,26 +851,32 @@ export default function CustomTemplateModal({
                         </div>
                       ))
                     ) : (
-                      placedBoxes.map((box) => (
-                        <button
-                          key={box.id}
-                          type="button"
-                          className={box.kind === 'stamp' ? 'p2-cx-box p2-cx-box-st' : 'p2-cx-box'}
-                          style={{
-                            ['--p2-c' as string]: BOX_COLORS[box.kind],
-                            left: `${box.x * 100}%`,
-                            top: `${box.y * 100}%`,
-                            width: `${box.w * 100}%`,
-                            height: `${box.h * 100}%`,
-                          }}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setPlacedBoxes((prev) => prev.filter((item) => item.id !== box.id));
-                          }}
-                        >
-                          {box.label}
-                        </button>
-                      ))
+                      placedBoxes.map((box) => {
+                        const isSelected = box.id === selectedBoxId;
+                        return (
+                          <button
+                            key={box.id}
+                            type="button"
+                            aria-pressed={isSelected}
+                            className={`p2-cx-box ${box.kind === 'stamp' ? 'p2-cx-box-st' : ''} ${isSelected ? 'is-selected' : ''}`}
+                            data-testid={`p2-placed-box-${box.id}`}
+                            style={{
+                              ['--p2-c' as string]: BOX_COLORS[box.kind],
+                              left: `${box.x * 100}%`,
+                              top: `${box.y * 100}%`,
+                              width: `${box.w * 100}%`,
+                              height: `${box.h * 100}%`,
+                            }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedBoxId(box.id);
+                            }}
+                            onKeyDown={(e) => handleBoxKeyDown(e, box)}
+                          >
+                            {box.label}
+                          </button>
+                        );
+                      })
                     )}
                   </div>
                 </div>
@@ -640,7 +886,7 @@ export default function CustomTemplateModal({
                 <button
                   type="button"
                   className="p2-ghost"
-                  onClick={() => { setUploaded(null); setPlacedBoxes([]); setError(''); }}
+                  onClick={() => { setUploaded(null); setPlacedBoxes([]); setSelectedBoxId(null); setError(''); }}
                 >
                   {strings.customBackBtn}
                 </button>

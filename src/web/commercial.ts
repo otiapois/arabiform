@@ -18,6 +18,11 @@ export async function createP2ZipDownload(requests: readonly P2PdfRequest[], fil
   return engine.createP2ZipDownload(requests, localFonts, filename);
 }
 
+export async function createP2MergedDownload(requests: readonly P2PdfRequest[], filename?: string): Promise<PdfDownload> {
+  const engine = await import('../core/commercial/index');
+  return engine.createP2MergedPdf(requests, localFonts, filename);
+}
+
 export function saveP2Download(artifact: PdfDownload | P2ZipDownload) {
   saveDownload(artifact.bytes, artifact.filename, artifact.mimeType);
 }
