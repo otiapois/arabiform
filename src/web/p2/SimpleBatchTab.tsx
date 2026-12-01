@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type DragEvent } from 'react';
+import { useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import type { P2PdfRequest } from '../../core/commercial/index';
 import type { RosterRow } from '../../core/roster/index';
 import { fmt, SIMPLE_STRINGS, type SimpleLocale, type SimpleUiStrings } from './simple-i18n';
@@ -210,6 +210,7 @@ export function SimpleBatchTab({
   const [runningStep, setRunningStep] = useState<number>(0); // 0 idle, 1..4 running, 5 done
   const [storedSession, setSession] = useState<BatchSession | null>(null);
   const session = storedSession?.certificateId === certificate?.id ? storedSession : null;
+  const batchRevision = useRef(0);
   const [exportFormat, setExportFormat] = useState<'zip' | 'merged'>('zip');
   const [downloading, setDownloading] = useState(false);
 
@@ -274,14 +275,15 @@ export function SimpleBatchTab({
   }
 
   function runProgressAndSet(nextSession: BatchSession) {
+    const revision = ++batchRevision.current;
     setError('');
     setSession(null);
     setRunningStep(1);
-    // Instant <100ms visual step feedback before surfacing the real summary table
-    window.setTimeout(() => setRunningStep(2), 18);
-    window.setTimeout(() => setRunningStep(3), 36);
-    window.setTimeout(() => setRunningStep(4), 54);
+    [2, 3, 4].forEach((step, index) => window.setTimeout(() => {
+      if (batchRevision.current === revision) setRunningStep(step);
+    }, (index + 1) * 18));
     window.setTimeout(() => {
+      if (batchRevision.current !== revision) return;
       setRunningStep(5);
       setSession({ ...nextSession, certificateId: certificate?.id });
     }, 75);
@@ -309,6 +311,11 @@ export function SimpleBatchTab({
   }
 
   async function ingestSheet(file: File) {
+    const revision = certificate && !pdfFile ? ++batchRevision.current : undefined;
+    if (revision !== undefined) {
+      setSession(null);
+      setRunningStep(0);
+    }
     setError('');
     if (!/\.(xlsx|xls|csv|tsv)$/i.test(file.name)) {
       setError(strings.batchBadSheet);
@@ -340,18 +347,21 @@ export function SimpleBatchTab({
         }
       }
       if (!headers.length || !rows.length) {
+        if (revision !== undefined && revision !== batchRevision.current) return;
         setError(strings.batchBadSheet);
         return;
       }
+      if (revision !== undefined && revision !== batchRevision.current) return;
       const nextSheet = { name: file.name, headers, rows };
       setSheetFile(nextSheet);
       if (pdfFile) {
         runProgressAndSet(buildUploadedSession(pdfFile, nextSheet));
       } else if (certificate) {
-        runProgressAndSet(await buildCertificateBatch(certificate, nextSheet));
+        const nextSession = await buildCertificateBatch(certificate, nextSheet);
+        if (revision === batchRevision.current) runProgressAndSet(nextSession);
       }
     } catch (error) {
-      if (certificate && !pdfFile) setSession(null);
+      if (revision !== undefined && revision !== batchRevision.current) return;
       setError(error instanceof Error && error.message === 'certificate-columns'
         ? strings.batchCertificateColumns : strings.batchBadSheet);
     }
@@ -387,6 +397,7 @@ export function SimpleBatchTab({
   }
 
   function handleRestart() {
+    batchRevision.current++;
     setPdfFile(null);
     setSheetFile(null);
     setSession(null);

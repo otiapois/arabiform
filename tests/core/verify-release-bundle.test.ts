@@ -41,6 +41,7 @@ function withBundle(site: string | undefined, check: (dist: string, verify: (arg
       'src/web/pages/NitaqatLandingShell.tsx', 'src/web/pages/ProcurementPayslipLandingShell.tsx',
       'src/web/pages/AppreciationCertificateLandingShell.tsx', 'src/web/pages/LandingFaqList.tsx',
       'src/core/templates/mena-starter-ids.ts',
+      'src/core/commercial/certificate-templates.ts',
       'src/core/calculators/hijri-converter.ts', 'src/core/roster/iso-date.ts', 'src/core/shaping/numerals.ts',
       'src/core/ux/guided-copy.json',
       'public/fonts/NotoNaskhArabic-OFL.txt', 'public/fonts/NotoSans-OFL.txt', 'public/fonts/NotoSansSC-OFL.txt', '.github/workflows/ci.yml',
