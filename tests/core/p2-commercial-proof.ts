@@ -7,6 +7,23 @@ export const p2CommercialTemplates = [
 
 export type P2CommercialTemplate = (typeof p2CommercialTemplates)[number];
 
+export const appreciationSamples = {
+  'ar-certificate-appreciation': {
+    title: 'شهادة شكر وتقدير', clientOrEmployee: 'مُحَمَّد سَالِم', companyName: 'مركز التدريب',
+    description: 'تقديرًا لمساهمتك المتميزة في التدريب', signerRight: 'مدير التدريب',
+  },
+  'en-certificate': {
+    title: 'Certificate of Appreciation', clientOrEmployee: 'Alex Morgan', companyName: 'Northwind Studio',
+    description: 'In recognition of excellent service', signerRight: 'Training Director',
+  },
+  'zh-appreciation': {
+    title: '荣誉证书', clientOrEmployee: '张三', companyName: '华星培训中心',
+    description: '感谢您在培训中的出色贡献', signerRight: '培训主任',
+  },
+} as const;
+
+export const appreciationTemplateIds = Object.keys(appreciationSamples) as (keyof typeof appreciationSamples)[];
+
 export function commercialSample(template: P2CommercialTemplate, full: boolean): CommercialPdfInput {
   const chinese = template.startsWith('zh-');
   const clientOrEmployee = chinese ? '张三' : 'Alex Morgan';
