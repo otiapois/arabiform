@@ -1,20 +1,18 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import type { FieldDraftSpec } from '../../core/commercial/index';
-import { fmt, type DocLanguage, type SimpleUiStrings } from './simple-i18n';
-import type { CustomUserTemplate } from './simple-templates';
+import {
+  BLANK_SECTION_FIELDS, CUSTOM_TEMPLATE_LIMITS, CustomTemplateError, encodeCustomTemplatePdf,
+  parseCustomTemplate, serializeCustomTemplate, validateCustomTemplate,
+  type CustomTemplateBox, type CustomTemplateField, type CustomTemplateId, type CustomTemplateRecord,
+} from '../../core/custom-template/template-store';
+import { saveDownload } from '../resources';
+import {
+  CustomTemplateDuplicateError, customTemplateLibraryCopy, customTemplateNotice, deleteCustomTemplate,
+  listCustomTemplates, loadCustomTemplate, materializeCustomTemplate, saveCustomTemplate, type LoadedCustomTemplate,
+} from './custom-template-library';
+import { fmt, SIMPLE_STRINGS, type DocLanguage, type SimpleLocale, type SimpleUiStrings } from './simple-i18n';
 
-type BoxKind = 'text' | 'amount' | 'date' | 'stamp';
-
-interface PlacedBox {
-  id: number;
-  kind: BoxKind;
-  name: string;
-  // Normalized display fractions [0..1]
-  nx: number;
-  ny: number;
-  nw: number;
-  nh: number;
-}
+type BoxKind = CustomTemplateBox['kind'];
+type PlacedBox = CustomTemplateBox & { id: number };
 
 const BOX_COLORS: Record<BoxKind, string> = {
   text: '#0F4C3A',
@@ -28,7 +26,6 @@ const A4_HEIGHT = 841.89;
 
 async function imageFileToA4PdfBytes(file: File): Promise<{ bytes: Uint8Array; previewUrl: string }> {
   const raw = new Uint8Array(await file.arrayBuffer());
-  const previewUrl = URL.createObjectURL(file);
   const { PDFDocument } = await import('pdf-lib');
   const doc = await PDFDocument.create();
   const page = doc.addPage([A4_WIDTH, A4_HEIGHT]);
@@ -38,7 +35,7 @@ async function imageFileToA4PdfBytes(file: File): Promise<{ bytes: Uint8Array; p
   const w = embedded.width * scale;
   const h = embedded.height * scale;
   page.drawImage(embedded, { x: (A4_WIDTH - w) / 2, y: (A4_HEIGHT - h) / 2, width: w, height: h });
-  return { bytes: await doc.save(), previewUrl };
+  return { bytes: await doc.save(), previewUrl: URL.createObjectURL(file) };
 }
 
 async function createSyntheticDemoPdf(kind: 'fillable' | 'scan', docLang: DocLanguage): Promise<Uint8Array> {
@@ -73,26 +70,39 @@ async function createSyntheticDemoPdf(kind: 'fillable' | 'scan', docLang: DocLan
 export default function CustomTemplateModal({
   open,
   docLang,
+  locale,
   strings,
   advancedDesignerHref,
   onClose,
   onSave,
+  onDelete,
 }: {
   open: boolean;
   docLang: DocLanguage;
+  locale?: SimpleLocale;
   strings: SimpleUiStrings;
   advancedDesignerHref: string;
   onClose: () => void;
-  onSave: (template: CustomUserTemplate, toastMsg: string) => void;
+  onSave: (template: LoadedCustomTemplate, toastMsg: string) => void;
+  onDelete?: (id: CustomTemplateId) => void;
 }) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const importRef = useRef<HTMLInputElement>(null);
   const nextBoxId = useRef(1);
+  const mounted = useRef(false);
+  const uiLocale = locale ?? (docLang === 'zh' ? 'zh-CN' : docLang);
+  const copy = customTemplateLibraryCopy[uiLocale];
+  const docStrings = SIMPLE_STRINGS[docLang === 'zh' ? 'zh-CN' : docLang];
 
   const [pathMode, setPathMode] = useState<'a' | 'b'>('a');
   const [inspecting, setInspecting] = useState(false);
+  const [working, setWorking] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [library, setLibrary] = useState<ReturnType<typeof listCustomTemplates>>();
   const [templateName, setTemplateName] = useState(strings.customTemplateDefaultName);
 
   // Path A state
@@ -102,6 +112,7 @@ export default function CustomTemplateModal({
     pdfBytes: Uint8Array;
     pageWidth: number;
     pageHeight: number;
+    rotation?: number;
     imageUrl?: string;
     acroFields?: { key: string; label: string }[];
   } | null>(null);
@@ -122,6 +133,13 @@ export default function CustomTemplateModal({
   }, [strings.customTemplateDefaultName]);
 
   useEffect(() => {
+    if (!open) return;
+    mounted.current = true;
+    setLibrary(listCustomTemplates());
+    return () => { mounted.current = false; };
+  }, [open]);
+
+  useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (open && !dialog.open) {
@@ -137,12 +155,14 @@ export default function CustomTemplateModal({
   }, [uploaded?.imageUrl]);
 
   async function inspectPdfBytes(bytes: Uint8Array, filename: string, imageUrl?: string) {
-    setError('');
-    setInspecting(true);
+    let keepImage = false;
     try {
+      if (bytes.byteLength > CUSTOM_TEMPLATE_LIMITS.pdfBytes) throw new CustomTemplateError('limit-exceeded');
       const { inspectCustomTemplate } = await import('../../core/commercial/index');
       const info = await inspectCustomTemplate(bytes);
+      if (!mounted.current) return;
       if (info.kind === 'editable' && info.metadata.fields.length > 0) {
+        if (info.metadata.fields.length > CUSTOM_TEMPLATE_LIMITS.fields) throw new CustomTemplateError('limit-exceeded');
         const fields = info.metadata.fields.map((f, idx) => ({
           key: f.name,
           label: f.name || fmt(strings.customFieldPlaceholder, { n: idx + 1 }),
@@ -163,38 +183,40 @@ export default function CustomTemplateModal({
           pdfBytes: bytes,
           pageWidth: page?.visibleBox.width ?? A4_WIDTH,
           pageHeight: page?.visibleBox.height ?? A4_HEIGHT,
+          rotation: page?.rotation,
           imageUrl,
         });
+        keepImage = true;
+        setActiveTool('text');
         setPlacedBoxes([]);
       }
-      setTemplateName(filename.replace(/\.[^.]+$/, '') || strings.customTemplateDefaultName);
-    } catch {
-      setError(strings.customBadFile);
+      setTemplateName(filename.replace(/\.[^.]+$/, '').slice(0, CUSTOM_TEMPLATE_LIMITS.name) || strings.customTemplateDefaultName);
+    } catch (cause) {
+      if (mounted.current) setError(cause instanceof CustomTemplateError ? copy.limit : strings.customBadFile);
     } finally {
-      setInspecting(false);
+      if (imageUrl && !keepImage) URL.revokeObjectURL(imageUrl);
     }
   }
 
   async function handleFileChange(file: File | undefined) {
-    if (!file) return;
+    if (!file || inspecting || working) return;
     setError('');
-    if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      await inspectPdfBytes(bytes, file.name);
-      return;
-    }
-    if (/\.(?:png|jpe?g)$/i.test(file.name) || /^image\/(?:png|jpeg)$/i.test(file.type)) {
-      setInspecting(true);
-      try {
+    setInspecting(true);
+    try {
+      if (file.size > CUSTOM_TEMPLATE_LIMITS.pdfBytes) throw new CustomTemplateError('limit-exceeded');
+      if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') {
+        await inspectPdfBytes(new Uint8Array(await file.arrayBuffer()), file.name);
+      } else if (/\.(?:png|jpe?g)$/i.test(file.name) || /^image\/(?:png|jpeg)$/i.test(file.type)) {
         const { bytes, previewUrl } = await imageFileToA4PdfBytes(file);
         await inspectPdfBytes(bytes, file.name, previewUrl);
-      } catch {
+      } else {
         setError(strings.customBadFile);
-        setInspecting(false);
       }
-      return;
+    } catch (cause) {
+      if (mounted.current) setError(cause instanceof CustomTemplateError ? copy.limit : strings.customBadFile);
+    } finally {
+      if (mounted.current) setInspecting(false);
     }
-    setError(strings.customBadFile);
   }
 
   async function runDemo(kind: 'fillable' | 'scan') {
@@ -204,121 +226,155 @@ export default function CustomTemplateModal({
       const bytes = await createSyntheticDemoPdf(kind, docLang);
       const name = kind === 'fillable' ? 'fillable-demo.pdf' : 'scanned-demo.pdf';
       await inspectPdfBytes(bytes, name);
+    } catch {
+      if (mounted.current) setError(strings.customBadFile);
     } finally {
-      setInspecting(false);
+      if (mounted.current) setInspecting(false);
     }
   }
 
   function handlePageClick(event: React.MouseEvent<HTMLDivElement>) {
-    if (!uploaded || uploaded.kind === 'acroform') return;
-    const rect = event.currentTarget.getBoundingClientRect();
+    if (!uploaded || uploaded.kind === 'acroform' || !sheetRef.current || working) return;
+    if (activeTool === 'stamp' && uploaded.rotation !== 0) return;
+    const rect = sheetRef.current.getBoundingClientRect();
     const clickX = (event.clientX - rect.left) / rect.width;
     const clickY = (event.clientY - rect.top) / rect.height;
     const isStamp = activeTool === 'stamp';
-    const nw = isStamp ? 0.2 : activeTool === 'amount' || activeTool === 'date' ? 0.28 : 0.36;
-    const nh = isStamp ? nw / 1.414 : 0.055;
-    const nx = Math.max(0.03, Math.min(1 - nw - 0.03, clickX - nw / 2));
-    const ny = Math.max(0.03, Math.min(1 - nh - 0.03, clickY - nh / 2));
+    const w = isStamp ? 0.2 : activeTool === 'amount' || activeTool === 'date' ? 0.28 : 0.36;
+    const h = isStamp ? w / 1.414 : 0.055;
+    const x = Math.max(0.03, Math.min(1 - w - 0.03, clickX - w / 2));
+    const y = Math.max(0.03, Math.min(1 - h - 0.03, clickY - h / 2));
     const id = nextBoxId.current++;
     const labelPrefix = activeTool === 'amount'
-      ? strings.customToolAmt
+      ? docStrings.customToolAmt
       : activeTool === 'date'
-        ? strings.customToolDate
+        ? docStrings.customToolDate
         : activeTool === 'stamp'
-          ? strings.customToolStamp
-          : strings.customToolText;
-    setPlacedBoxes((prev) => [...prev, { id, kind: activeTool, name: `${labelPrefix} ${prev.length + 1}`, nx, ny, nw, nh }]);
+          ? docStrings.customToolStamp
+          : docStrings.customToolText;
+    const previous = isStamp ? placedBoxes.filter(({ kind }) => kind !== 'stamp') : placedBoxes;
+    if (previous.length >= CUSTOM_TEMPLATE_LIMITS.boxes) {
+      setError(copy.limit);
+      return;
+    }
+    setPlacedBoxes([...previous, { id, kind: activeTool, label: `${labelPrefix} ${previous.length + 1}`, x, y, w, h }]);
     setError('');
   }
 
-  async function handleSavePathA() {
-    if (!uploaded) return;
-    const cleanName = templateName.trim() || strings.customTemplateDefaultName;
-    if (uploaded.kind === 'acroform' && uploaded.acroFields) {
-      const fields = uploaded.acroFields.map((f, idx) => ({
-        key: f.key,
-        label: f.label.trim() || f.key,
-        required: idx < 2,
-      }));
-      const defaults: Record<string, string> = {};
-      fields.forEach((f) => { defaults[f.key] = ''; });
-      const tpl: CustomUserTemplate = {
-        id: `custom:${Date.now()}`,
-        name: cleanName,
-        kind: 'acroform',
-        docLang,
-        pdfBytes: uploaded.pdfBytes,
-        fields,
-        defaults,
-      };
-      onSave(tpl, fmt(strings.customSavedToast, { name: cleanName, n: fields.length }));
-      return;
-    }
+  function describeError(cause: unknown) {
+    if (cause instanceof CustomTemplateDuplicateError) return copy.duplicate;
+    if (cause instanceof CustomTemplateError && cause.code === 'limit-exceeded') return copy.limit;
+    return copy.invalid;
+  }
 
-    if (placedBoxes.length === 0) {
-      setError(strings.customNeedBox);
+  async function runLibraryAction(action: () => Promise<void>) {
+    setWorking(true);
+    setError('');
+    setNotice('');
+    try {
+      await action();
+    } catch (cause) {
+      if (mounted.current) setError(describeError(cause));
+    } finally {
+      if (mounted.current) setWorking(false);
+    }
+  }
+
+  function templateHeader() {
+    return {
+      schemaVersion: 1,
+      id: `custom:${crypto.randomUUID()}`,
+      name: templateName.trim() || strings.customTemplateDefaultName,
+      docLang,
+      direction: docLang === 'ar' ? 'rtl' : 'ltr',
+    } as const;
+  }
+
+  async function saveAndUse(record: CustomTemplateRecord, toast: string) {
+    const loaded = await materializeCustomTemplate(record);
+    if (!mounted.current) return;
+    const saved = saveCustomTemplate(record);
+    setLibrary(saved);
+    const storageNotice = customTemplateNotice(uiLocale, saved.reason);
+    onSave(loaded, storageNotice ? `${toast} ${storageNotice}` : toast);
+  }
+
+  function handleSavePathA() {
+    if (!uploaded) return;
+    if (uploaded.kind !== 'acroform' && !placedBoxes.some(({ kind }) => kind !== 'stamp')) {
+      setError(placedBoxes.length ? copy.needField : strings.customNeedBox);
       return;
     }
-    const { displayToSource } = await import('../../core/commercial/index');
-    const pageMeta = {
-      visibleBox: { x: 0, y: 0, width: uploaded.pageWidth, height: uploaded.pageHeight },
-      rotation: 0 as const,
-      userUnit: 1,
-    };
-    const draftSpecs: FieldDraftSpec[] = placedBoxes.map((box, idx) => ({
-      name: `Field_${idx + 1}`,
-      kind: 'text',
-      pageIndex: 0,
-      rectPdf: displayToSource([box.nx, box.ny, box.nw, box.nh], pageMeta),
-    }));
-    const fields = placedBoxes.map((box, idx) => ({
-      key: `Field_${idx + 1}`,
-      label: box.name,
-      required: idx < 2,
-      kind: box.kind === 'amount' ? 'number' as const : box.kind === 'date' ? 'date' as const : 'text' as const,
-    }));
-    const defaults: Record<string, string> = {};
-    fields.forEach((f) => { defaults[f.key] = ''; });
-    const tpl: CustomUserTemplate = {
-      id: `custom:${Date.now()}`,
-      name: cleanName,
-      kind: 'flat',
-      docLang,
-      pdfBytes: uploaded.pdfBytes,
-      draftSpecs,
-      fields,
-      defaults,
-    };
-    onSave(tpl, fmt(strings.customSavedToast, { name: cleanName, n: fields.length }));
+    void runLibraryAction(async () => {
+      const source = { ...templateHeader(), pdfBase64: encodeCustomTemplatePdf(uploaded.pdfBytes) };
+      const boxes = placedBoxes.map(({ kind, label, x, y, w, h }) => ({ kind, label, x, y, w, h }));
+      const fields = uploaded.acroFields?.map(({ key, label }, idx) => ({ key, label: label.trim() || key, required: idx < 2 }));
+      const record = validateCustomTemplate(fields
+        ? { ...source, kind: 'acroform', stampMode: 'hidden', fields }
+        : { ...source, kind: 'flat', stampMode: boxes.some(({ kind }) => kind === 'stamp') ? 'blank-slot' : 'hidden', boxes });
+      await saveAndUse(record, fmt(strings.customSavedToast, { name: record.name, n: fields?.length ?? boxes.filter(({ kind }) => kind !== 'stamp').length }));
+    });
   }
 
   function handleSavePathB() {
-    const selectedCount = Object.values(sections).filter(Boolean).length;
-    if (selectedCount === 0) {
+    const fields = Object.entries(BLANK_SECTION_FIELDS).flatMap(([section, key]): CustomTemplateField[] => {
+      if (!sections[section as keyof typeof sections]) return [];
+      return [{ key, label: docStrings.fields[key]!, required: section === 'party' || section === 'items' || section === 'totals',
+        kind: section === 'totals' ? 'number' : 'text' }];
+    });
+    if (!fields.length) {
       setError(strings.customNeedSection);
       return;
     }
-    const cleanName = templateName.trim() || strings.customTemplateDefaultName;
-    const fields: CustomUserTemplate['fields'][number][] = [];
-    if (sections.header) fields.push({ key: 'companyName', label: strings.fields.companyName! });
-    if (sections.party) fields.push({ key: 'clientOrEmployee', label: strings.fields.clientOrEmployee!, required: true });
-    if (sections.items) fields.push({ key: 'itemDescription', label: strings.fields.itemDescription!, required: true });
-    if (sections.totals) fields.push({ key: 'unitPrice', label: strings.fields.unitPrice!, required: true, kind: 'number' });
-    if (sections.stamp) fields.push({ key: 'signerRight', label: strings.fields.signerRight! });
-    if (fields.length === 0) fields.push({ key: 'notes', label: strings.fields.notes!, required: true });
+    void runLibraryAction(async () => {
+      const record = validateCustomTemplate({
+        ...templateHeader(), kind: 'blank', stampMode: sections.stamp ? 'blank-slot' : 'hidden', sections, fields,
+      });
+      await saveAndUse(record, fmt(strings.customBlankSavedToast, { name: record.name, n: fields.length }));
+    });
+  }
 
-    const defaults: Record<string, string> = { date: '2026-11-30' };
-    fields.forEach((f) => { defaults[f.key] = ''; });
-    const tpl: CustomUserTemplate = {
-      id: `custom:${Date.now()}`,
-      name: cleanName,
-      kind: 'blank',
-      docLang,
-      fields,
-      blankSections: { ...sections },
-      defaults,
-    };
-    onSave(tpl, fmt(strings.customBlankSavedToast, { name: cleanName, n: selectedCount }));
+  function handleImport(file: File | undefined) {
+    if (!file) return;
+    void runLibraryAction(async () => {
+      if (file.size > CUSTOM_TEMPLATE_LIMITS.templateBytes) throw new CustomTemplateError('limit-exceeded');
+      const json = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+      await saveAndUse(parseCustomTemplate(json), copy.loaded);
+    });
+  }
+
+  function handleLoad(id: CustomTemplateId) {
+    void runLibraryAction(async () => {
+      const template = await loadCustomTemplate(id);
+      if (!mounted.current) return;
+      const latest = listCustomTemplates();
+      setLibrary(latest);
+      if (!template) throw new CustomTemplateError('invalid-template');
+      const storageNotice = customTemplateNotice(uiLocale, latest.reason);
+      onSave(template, storageNotice ? `${copy.loaded} ${storageNotice}` : copy.loaded);
+    });
+  }
+
+  function handleDelete(id: CustomTemplateId) {
+    setError('');
+    setNotice('');
+    try {
+      setLibrary(deleteCustomTemplate(id));
+      onDelete?.(id);
+      setNotice(copy.removed);
+    } catch (cause) {
+      setError(describeError(cause));
+    }
+  }
+
+  function handleExport(record: CustomTemplateRecord) {
+    setError('');
+    try {
+      const name = record.name.replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/gu, '').slice(0, 64) || 'template';
+      saveDownload(serializeCustomTemplate(record), `${name}.json`, 'application/json');
+    } catch (cause) {
+      setError(describeError(cause));
+    }
   }
 
   if (!open) return null;
@@ -386,7 +442,7 @@ export default function CustomTemplateModal({
       </div>
 
       <div className="p2-cx-body">
-        {error ? <p className="p2-alert" role="alert">{error}</p> : null}
+        {error ? <p className="p2-alert" role="alert" data-testid="p2-custom-error">{error}</p> : null}
 
         {pathMode === 'a' ? (
           !uploaded ? (
@@ -395,6 +451,7 @@ export default function CustomTemplateModal({
                 <input
                   type="file"
                   accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                  disabled={inspecting || working}
                   data-testid="p2-custom-file-input"
                   onChange={(e) => {
                     const f = e.currentTarget.files?.[0];
@@ -417,10 +474,10 @@ export default function CustomTemplateModal({
               </ul>
               <div className="p2-cx-demo">
                 <span>{strings.customDemoLabel}</span>
-                <button type="button" className="p2-link" data-testid="p2-custom-demo-fillable" onClick={() => void runDemo('fillable')}>
+                <button type="button" className="p2-link" disabled={inspecting || working} data-testid="p2-custom-demo-fillable" onClick={() => void runDemo('fillable')}>
                   {strings.customDemoFillable}
                 </button>
-                <button type="button" className="p2-link" data-testid="p2-custom-demo-scan" onClick={() => void runDemo('scan')}>
+                <button type="button" className="p2-link" disabled={inspecting || working} data-testid="p2-custom-demo-scan" onClick={() => void runDemo('scan')}>
                   {strings.customDemoScan}
                 </button>
               </div>
@@ -443,6 +500,8 @@ export default function CustomTemplateModal({
                     <span>{strings.customTemplateNameLabel}</span>
                     <input
                       type="text"
+                      maxLength={CUSTOM_TEMPLATE_LIMITS.name}
+                      data-testid="p2-custom-template-name"
                       value={templateName}
                       onChange={(e) => setTemplateName(e.currentTarget.value)}
                     />
@@ -455,6 +514,7 @@ export default function CustomTemplateModal({
                           <i>{idx + 1}</i>
                           <input
                             type="text"
+                            maxLength={CUSTOM_TEMPLATE_LIMITS.label}
                             value={field.label}
                             placeholder={fmt(strings.customFieldPlaceholder, { n: idx + 1 })}
                             onChange={(e) => {
@@ -479,6 +539,7 @@ export default function CustomTemplateModal({
                             className="p2-cx-tool"
                             style={{ ['--p2-c' as string]: BOX_COLORS[kind] }}
                             aria-pressed={activeTool === kind}
+                            disabled={working || kind === 'stamp' && uploaded.rotation !== 0}
                             data-testid={`p2-box-tool-${kind}`}
                             onClick={() => setActiveTool(kind)}
                           >
@@ -514,7 +575,13 @@ export default function CustomTemplateModal({
                   data-testid="p2-custom-page-canvas"
                   onClick={handlePageClick}
                 >
-                  <div className="p2-cx-sheet">
+                  <div
+                    ref={sheetRef}
+                    className="p2-cx-sheet"
+                    style={uploaded.rotation === 90 || uploaded.rotation === 270
+                      ? { aspectRatio: `${uploaded.pageHeight} / ${uploaded.pageWidth}` }
+                      : { aspectRatio: `${uploaded.pageWidth} / ${uploaded.pageHeight}` }}
+                  >
                     {uploaded.imageUrl ? (
                       <img src={uploaded.imageUrl} alt="" />
                     ) : (
@@ -551,17 +618,17 @@ export default function CustomTemplateModal({
                           className={box.kind === 'stamp' ? 'p2-cx-box p2-cx-box-st' : 'p2-cx-box'}
                           style={{
                             ['--p2-c' as string]: BOX_COLORS[box.kind],
-                            left: `${box.nx * 100}%`,
-                            top: `${box.ny * 100}%`,
-                            width: `${box.nw * 100}%`,
-                            height: `${box.nh * 100}%`,
+                            left: `${box.x * 100}%`,
+                            top: `${box.y * 100}%`,
+                            width: `${box.w * 100}%`,
+                            height: `${box.h * 100}%`,
                           }}
                           onClick={(e) => {
                             e.stopPropagation();
                             setPlacedBoxes((prev) => prev.filter((item) => item.id !== box.id));
                           }}
                         >
-                          {box.name}
+                          {box.label}
                         </button>
                       ))
                     )}
@@ -580,6 +647,7 @@ export default function CustomTemplateModal({
                 <button
                   type="button"
                   className="p2-btn p2-btn-primary"
+                  disabled={working}
                   data-testid="p2-custom-save-btn"
                   onClick={() => void handleSavePathA()}
                 >
@@ -596,6 +664,8 @@ export default function CustomTemplateModal({
                   <span>{strings.customTemplateNameLabel}</span>
                   <input
                     type="text"
+                    maxLength={CUSTOM_TEMPLATE_LIMITS.name}
+                    data-testid="p2-custom-template-name"
                     value={templateName}
                     onChange={(e) => setTemplateName(e.currentTarget.value)}
                   />
@@ -612,7 +682,10 @@ export default function CustomTemplateModal({
                       <input
                         type="checkbox"
                         checked={sections[key]}
-                        onChange={(e) => setSections((prev) => ({ ...prev, [key]: e.currentTarget.checked }))}
+                        onChange={(e) => {
+                          const { checked } = e.currentTarget;
+                          setSections((prev) => ({ ...prev, [key]: checked }));
+                        }}
                       />
                       <span>{label}</span>
                     </label>
@@ -645,6 +718,7 @@ export default function CustomTemplateModal({
               <button
                 type="button"
                 className="p2-btn p2-btn-primary"
+                disabled={working || inspecting}
                 data-testid="p2-custom-blank-gen"
                 onClick={handleSavePathB}
               >
@@ -653,6 +727,51 @@ export default function CustomTemplateModal({
             </div>
           </div>
         )}
+
+        <section aria-label={copy.title} data-testid="p2-custom-library">
+          <div className="p2-cx-demo">
+            <strong>{copy.title}</strong>
+            <input
+              hidden
+              ref={importRef}
+              type="file"
+              accept=".json,application/json"
+              data-testid="p2-custom-import"
+              aria-label={copy.import}
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = '';
+                handleImport(file);
+              }}
+            />
+            <button type="button" className="p2-link" disabled={working || inspecting} onClick={() => importRef.current?.click()}>
+              {copy.import}
+            </button>
+          </div>
+          <p className="p2-local-note">{copy.sourceNote}</p>
+          {library?.reason ? (
+            <p className="p2-alert" role="status" data-testid="p2-custom-storage-status">
+              {customTemplateNotice(uiLocale, library.reason)}
+            </p>
+          ) : null}
+          {notice ? <p className="p2-local-note" role="status">{notice}</p> : null}
+          {library?.templates.map((record) => (
+            <div className="p2-cx-demo" key={record.id} data-testid="p2-custom-saved-item">
+              <bdi dir={record.direction} lang={record.docLang === 'zh' ? 'zh-CN' : record.docLang} style={{ overflowWrap: 'anywhere' }}>
+                {record.name}
+              </bdi>
+              <button type="button" className="p2-link" disabled={working || inspecting} data-testid="p2-custom-load" onClick={() => handleLoad(record.id)}>
+                {copy.load}
+              </button>
+              <button type="button" className="p2-link" disabled={working} data-testid="p2-custom-export" onClick={() => handleExport(record)}>
+                {copy.export}
+              </button>
+              <button type="button" className="p2-link" disabled={working} data-testid="p2-custom-delete" onClick={() => handleDelete(record.id)}>
+                {copy.remove}
+              </button>
+            </div>
+          ))}
+        </section>
       </div>
     </dialog>
   );
