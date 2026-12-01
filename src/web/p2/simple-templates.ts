@@ -10,7 +10,6 @@ import type {
   StampInput,
 } from '../../core/commercial/index';
 import type { MenaStarterId } from '../../core/templates/mena-starter-ids';
-import { prepareSalaryPayslip } from '../../core/saudi-payroll/gosi-wps';
 import type { DocLanguage, SimpleLocale } from './simple-i18n';
 
 export function isAppreciationCertificate(id: string): id is AppreciationCertificateId {
@@ -898,6 +897,7 @@ export function formatHijriPreview(isoDate: string | undefined): string {
 export function computeTemplateSummary(
   template: SimpleTemplateSpec,
   values: Record<string, string>,
+  preparePayroll?: typeof import('../../core/saudi-payroll/gosi-wps').prepareSalaryPayslip,
 ): { total: number; subtotal: number; taxAmount: number; currency: string; estimatedGosi?: number; eosb?: ReturnType<typeof computeLiveEosb> } {
   if (isAppreciationCertificate(template.id)) {
     return { total: 0, subtotal: 0, taxAmount: 0, currency: '' };
@@ -908,8 +908,9 @@ export function computeTemplateSummary(
     return { total: eosb.amount, subtotal: eosb.gross ?? eosb.amount, taxAmount: 0, currency: 'SAR', eosb };
   }
   if (template.id === 'salary-payslip') {
+    if (!preparePayroll) return { total: 0, subtotal: 0, taxAmount: 0, currency: 'SAR' };
     try {
-      const slip = prepareSalaryPayslip(salaryPayslipFields(values), { nationality: values.payrollNationality });
+      const slip = preparePayroll(salaryPayslipFields(values), { nationality: values.payrollNationality });
       return { total: Number(slip.netPay), subtotal: Number(slip.grossMinorUnits) / 100, taxAmount: 0, currency: 'SAR',
         estimatedGosi: slip.estimated ? Number(slip.values.GOSI) : undefined };
     } catch {

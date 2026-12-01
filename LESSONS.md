@@ -221,7 +221,8 @@ Worker A 在实现前记录了下列四项失败。M2 独立验收复跑了对�
 
 - **规则**　预渲染器新增文件输入时，把该文件列入隔离测试包。用原有断言分别验证默认来源、入口大小和严格来源。
 - **证据**　M18 将工作台翻译移入本地 JSON 后，开发工作树能够完整构建，独立测试包仍遗漏这份文件。首次冻结主线的 3 项发布检查都在预渲染处退出。补入单条文件路径后，隔离检查 3/3 通过，最终主线单元测试 185/185 通过。[隔离复现](test-results/m18-evidence/worker-b/release-fixture-red.log) · [修复后](test-results/m18-evidence/worker-b/release-fixture-green.log) · [主线验收](docs/reports/M18-verification.md)
-- **Seen: 1**（M18，同一份输入引起三个用例失败，计一次）。
+- **P3-AF 证据**　工资预览复用工资核心后，源码类型检查通过。隔离发布测试包还缺工资核心、测试中传递导入的计算模块及提示字典，首次集成在重建页面时退出。补齐隔离包文件清单后，继续使用同一组发布断言。[首次集成复现](test-results/p3-af-evidence/lead-unit-before-prerender-fixture-sync.log) · [测试包文件清单](tests/core/verify-release-bundle.test.ts)
+- **Seen: 2**（M18 与 P3-AF，各计一次）。
 
 ### 从稳定的工作台节点记录短暂的预检阶段（2026-11-28）
 

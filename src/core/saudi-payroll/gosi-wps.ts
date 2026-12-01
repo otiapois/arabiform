@@ -6,8 +6,6 @@ import { ibanRemainder } from '../validation/iban';
 export const SAUDI_GOSI_CAP_HALALAS = 4_500_000n;
 export type SaudiGosiNationality = 'saudi' | 'non-saudi';
 
-export { SAUDI_PAYROLL_NOTICES } from './notices';
-
 // Fixed legacy planning rates. GOSI applies different coverage and phased rates to eligible participants.
 // https://beta.gosi.gov.sa/en/social-insurance and https://beta.gosi.gov.sa/en/news/0026062025
 export function computeSaudiGosi({ basic, housing = '0', nationality }: {

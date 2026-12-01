@@ -49,3 +49,5 @@ The local payroll preflight checks Saudi IBAN structure and Mod-97, Saudi nation
 ## Local custom-template library
 
 Open **Custom template** to list, reopen or delete layouts saved in this browser profile. The version 1 portable format stores template metadata, bounded normalized geometry and the source PDF where applicable. If browser storage is unavailable, the library works for the current session. Current fill values and uploaded stamp image bytes remain separate. Import and export the versioned JSON from the library. The primary document actions continue to produce PDF or a ZIP of PDFs.
+
+The library holds up to 24 templates, subject to a 2,300,000-byte combined UTF-8 limit. Each record accepts up to 64 fields or boxes and a source PDF of up to 1,500,000 bytes. The parser rejects unknown and prototype-modifying keys, and rejects normalized boxes that cross a page edge. Reusable stamp settings are **Hide** and **Stamp by hand**. Attach an image when filling a document if you want it stamped.

@@ -64,7 +64,7 @@ describe('Saudi payroll estimate and WPS preflight', () => {
     if (defaults.kind !== 'mena') throw new Error('Invalid template');
     expect(prepareSalaryPayslip(defaults.input.values, defaults.input.saudiPayroll)).toMatchObject({ netPay: '7414.75', estimated: false });
     expect(() => prepareSalaryPayslip(defaults.input.values, { validateWps: true })).toThrow('wps-national-id');
-    expect(computeTemplateSummary(template, { ...template.defaults, payrollNationality: 'saudi', payrollNationalId: 'invalid' }))
+    expect(computeTemplateSummary(template, { ...template.defaults, payrollNationality: 'saudi', payrollNationalId: 'invalid' }, prepareSalaryPayslip))
       .toMatchObject({ total: 7268.75, estimatedGosi: 731.25 });
     for (const locale of ['en', 'ar', 'zh-CN'] as const) {
       expect(payrollNotices[locale].gosi).toBeTruthy();

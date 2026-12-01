@@ -49,13 +49,17 @@ function fmtCurrencyAmount(amount: number, currency: string, docLang: 'ar' | 'en
 export function SimpleDocPreview({
   template,
   customTemplate,
+  customDirection,
   values,
+  suppliedSummary,
   stamp,
   strings,
 }: {
   template?: SimpleTemplateSpec;
   customTemplate?: CustomUserTemplate;
+  customDirection?: 'rtl' | 'ltr';
   values: Record<string, string>;
+  suppliedSummary?: ReturnType<typeof computeTemplateSummary> | null;
   stamp: PreviewStampConfig;
   strings: SimpleUiStrings;
 }) {
@@ -63,7 +67,7 @@ export function SimpleDocPreview({
     return (
       <div
         className={`p2-doc p2-doc-${customTemplate.docLang}`}
-        dir={customTemplate.docLang === 'ar' ? 'rtl' : 'ltr'}
+        dir={customDirection ?? (customTemplate.docLang === 'ar' ? 'rtl' : 'ltr')}
         lang={customTemplate.docLang === 'zh' ? 'zh-CN' : customTemplate.docLang}
         data-testid="p2-a4-preview"
       >
@@ -166,7 +170,7 @@ export function SimpleDocPreview({
     );
   }
 
-  const summary = computeTemplateSummary(template, values);
+  const summary = suppliedSummary ?? computeTemplateSummary(template, values);
   const currency = summary.currency;
   const companyName = values.companyName?.trim() ?? '';
   const taxId = values.taxId?.trim() ?? '';
@@ -332,7 +336,7 @@ export function SimpleDocPreview({
     if (housing > 0) rows.push({ label: 'بدل السكن / Housing', amount: fmtCurrencyAmount(housing, 'SAR', 'ar') });
     const transport = parseDecimal(values.transport);
     if (transport > 0) rows.push({ label: 'بدل النقل / Transport', amount: fmtCurrencyAmount(transport, 'SAR', 'ar') });
-    const gosi = parseDecimal(values.gosi);
+    const gosi = summary.estimatedGosi ?? (values.payrollNationality ? 0 : parseDecimal(values.gosi));
     if (gosi > 0) rows.push({ label: 'خصم التأمينات / GOSI', amount: `−${fmtCurrencyAmount(gosi, 'SAR', 'ar')}`, negative: true });
     const ded = parseDecimal(values.deductions);
     if (ded > 0) rows.push({ label: 'خصومات أخرى / Deductions', amount: `−${fmtCurrencyAmount(ded, 'SAR', 'ar')}`, negative: true });

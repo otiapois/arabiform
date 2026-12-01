@@ -1,7 +1,6 @@
 import { useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import type { P2PdfRequest } from '../../core/commercial/index';
 import type { RosterRow } from '../../core/roster/index';
-import { prepareSalaryPayslip } from '../../core/saudi-payroll/gosi-wps';
 import { fmt, payrollErrorMessage, payrollNotices, SIMPLE_STRINGS, type SimpleLocale, type SimpleUiStrings } from './simple-i18n';
 import { buildP2RequestForBuiltin, type SimpleTemplateSpec } from './simple-templates';
 
@@ -64,7 +63,8 @@ function payrollColumns(keys: readonly (keyof typeof payrollColumnAliases)[], te
   return new Set(keys.flatMap((key) => columnAliases(key, payrollColumnAliases[key], template.fields.find(field => field.key === key)?.labelKey)));
 }
 
-function buildPayrollBatch(template: SimpleTemplateSpec, sheet: BatchSheet): BatchSession {
+async function buildPayrollBatch(template: SimpleTemplateSpec, sheet: BatchSheet): Promise<BatchSession> {
+  const { prepareSalaryPayslip } = await import('../../core/saudi-payroll/gosi-wps');
   const columns = new Map<string, string>();
   for (const [key, aliases] of Object.entries(payrollColumnAliases)) {
     const field = template.fields.find(field => field.key === key);
@@ -426,7 +426,8 @@ export function SimpleBatchTab({
         const nextSession = await buildCertificateBatch(certificate, nextSheet);
         if (revision === batchRevision.current) runProgressAndSet(nextSession);
       } else if (payrollRoster) {
-        runProgressAndSet(buildPayrollBatch(payrollRoster, nextSheet));
+        const nextSession = await buildPayrollBatch(payrollRoster, nextSheet);
+        if (revision === batchRevision.current) runProgressAndSet(nextSession);
       }
     } catch (error) {
       if (revision !== undefined && revision !== batchRevision.current) return;

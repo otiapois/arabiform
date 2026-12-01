@@ -152,7 +152,7 @@ function localAsset(asset, route, pattern) {
 }
 
 const featureModule = /^(?:pdf|harfbuzz|seal-harfbuzz|shaping|fonts|qr|zh-CN|commercial|WorkbenchRuntime|HrLandingShell|batch-render-worker|mena-hr-starters|saudi-(?:eosb|nitaqat)-engine|hijri-date-engine|tafqeet-engine|ActiveOverlays|ActiveModesHost|UtilityModes|PdfExtractor|ActiveFillPane|FillWorkbenchPane|DeferredFillView|GuidedStart|StarterGallerySlot|LocalCliCommand|WorkbenchStaticCopy|CustomTemplateModal|AdvancedRouteDetails)(?:[.-]|$)|\.worker(?:[.-]|$)/i
-const featureSource = /^(?:virtual:arabiform\/fonts(?:-cjk)?$|src\/core\/(?:commercial|pdf|shaping|qr)\/)/
+const featureSource = /^(?:virtual:arabiform\/fonts(?:-cjk)?$|src\/core\/(?:commercial|pdf|shaping|qr|saudi-payroll|custom-template)\/|src\/web\/p2\/custom-template-library\.ts$)/
 const workbenchModule = /^(?:App|WorkbenchApp|SimpleHomeApp|SimpleHomeShell|SimpleDocPreview|SimpleBatchTab|simple-templates|template-query)(?:[.-]|$)/i
 const reactSource = /^node_modules\/(?:react|react-dom|scheduler)\//
 

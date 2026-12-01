@@ -1,7 +1,10 @@
 import { lazy, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
 import type { P2PdfRequest, StampInput, StampMode } from '../../core/commercial/index';
+import type { LoadedCustomTemplate } from './custom-template-library';
 import {
   fmt,
+  payrollErrorMessage,
+  payrollNotices,
   SIMPLE_LOCALE_NAMES,
   SIMPLE_LOCALE_ORDER,
   SIMPLE_STRINGS,
@@ -21,7 +24,6 @@ import {
   previewEnglishWords,
   templatesForDocLang,
   type ActiveTemplateId,
-  type CustomUserTemplate,
   type SimpleFieldSpec,
   type SimpleTemplateSpec,
 } from './simple-templates';
@@ -114,7 +116,7 @@ export function SimpleHomeShell({
   const [activeTemplateId, setActiveTemplateId] = useState<ActiveTemplateId>(() =>
     initialTemplate?.id ?? defaultTemplateForDocLang(defaultDocLangForLocale(initialLocale)),
   );
-  const [customTemplates, setCustomTemplates] = useState<CustomUserTemplate[]>([]);
+  const [customTemplates, setCustomTemplates] = useState<LoadedCustomTemplate[]>([]);
 
   // Field values per template id so user edits persist when toggling templates
   const [valuesByTemplate, setValuesByTemplate] = useState<Record<string, Record<string, string>>>(() => {
@@ -173,6 +175,18 @@ export function SimpleHomeShell({
     () => (activeCustom ? undefined : findBuiltinTemplate(activeTemplateId)),
     [activeCustom, activeTemplateId],
   );
+  const payrollSelected = activeBuiltin?.id === 'salary-payslip';
+  const [payroll, setPayroll] = useState<typeof import('../../core/saudi-payroll/gosi-wps')>();
+  useEffect(() => {
+    if (!payrollSelected || payroll) return;
+    let current = true;
+    void import('../../core/saudi-payroll/gosi-wps').then(runtime => {
+      if (current) setPayroll(runtime);
+    }, () => {
+      if (current) setDownloadError(strings.downloadError);
+    });
+    return () => { current = false; };
+  }, [payrollSelected, payroll, strings.downloadError]);
 
   const activeValues = useMemo(() => {
     if (activeCustom) return valuesByTemplate[activeCustom.id] ?? activeCustom.defaults;
@@ -181,7 +195,7 @@ export function SimpleHomeShell({
   }, [activeCustom, activeBuiltin, valuesByTemplate]);
 
   const templateDefaultStamp: StampMode = activeCustom
-    ? (activeCustom.blankSections?.stamp === false ? 'hidden' : 'blank-slot')
+    ? activeCustom.defaultStamp
     : (activeBuiltin?.defaultStamp ?? 'hidden');
 
   const stampMode: StampMode = stampModeByTemplate[activeTemplateId] ?? templateDefaultStamp;
@@ -455,6 +469,7 @@ export function SimpleHomeShell({
               values: filteredValues,
               fields: activeCustom.kind === 'flat' ? activeCustom.draftSpecs : undefined,
               stamp: stampInput,
+              stampAnchor: activeCustom.stampAnchor,
               filename: `${stem}.pdf`,
             },
           };
@@ -467,8 +482,8 @@ export function SimpleHomeShell({
       setDownloadProgress(100);
       commercial.saveP2Download(artifact);
       setStatusMessage(fmt(strings.downloadedPdf, { filename: artifact.filename }));
-    } catch {
-      setDownloadError(strings.downloadError);
+    } catch (error) {
+      setDownloadError(payrollErrorMessage(locale, error) ?? strings.downloadError);
     } finally {
       window.clearTimeout(progressTimer);
       window.setTimeout(() => {
@@ -478,19 +493,28 @@ export function SimpleHomeShell({
     }
   }
 
-  function handleSaveCustomTemplate(tpl: CustomUserTemplate) {
-    setCustomTemplates((prev) => [tpl, ...prev]);
-    setValuesByTemplate((prev) => ({ ...prev, [tpl.id]: { ...tpl.defaults } }));
-    setDocLang(tpl.docLang);
-    setActiveTemplateId(tpl.id);
+  function handleSaveCustomTemplate(template: LoadedCustomTemplate, message: string) {
+    setCustomTemplates(previous => [template, ...previous.filter(entry => entry.id !== template.id)]);
+    setValuesByTemplate(previous => previous[template.id] ? previous : { ...previous, [template.id]: { ...template.defaults } });
+    setDocLang(template.docLang);
+    handleSelectTemplate(template.id);
     setCustomModalOpen(false);
-    setInvalidKeys([]);
-    setValidationBanner(false);
-    setStatusMessage(
-      tpl.kind === 'blank'
-        ? fmt(strings.customBlankSavedToast, { name: tpl.name, n: tpl.fields.length })
-        : fmt(strings.customSavedToast, { name: tpl.name, n: tpl.fields.length }),
-    );
+    setStatusMessage(message);
+  }
+
+  function handleDeleteCustomTemplate(id: LoadedCustomTemplate['id']) {
+    setCustomTemplates(previous => previous.filter(template => template.id !== id));
+    setValuesByTemplate(previous => {
+      const updated = { ...previous };
+      delete updated[id];
+      return updated;
+    });
+    setStampModeByTemplate(previous => {
+      const updated = { ...previous };
+      delete updated[id];
+      return updated;
+    });
+    if (activeTemplateId === id) handleSelectTemplate(defaultTemplateForDocLang(docLang));
   }
 
   const visibleBuiltins = useMemo(() => templatesForDocLang(docLang), [docLang]);
@@ -507,8 +531,8 @@ export function SimpleHomeShell({
     : [];
 
   const summary = useMemo(
-    () => (activeBuiltin ? computeTemplateSummary(activeBuiltin, activeValues) : null),
-    [activeBuiltin, activeValues],
+    () => (activeBuiltin ? computeTemplateSummary(activeBuiltin, activeValues, payroll?.prepareSalaryPayslip) : null),
+    [activeBuiltin, activeValues, payroll],
   );
 
   const previewStamp = useMemo(() => ({
@@ -541,7 +565,8 @@ export function SimpleHomeShell({
 
   function renderFieldControl(field: SimpleFieldSpec) {
     const id = `p2-field-${field.key}`;
-    const value = activeValues[field.key] ?? '';
+    const usesEstimate = field.key === 'gosi' && activeBuiltin?.id === 'salary-payslip' && Boolean(activeValues.payrollNationality);
+    const value = usesEstimate ? summary?.estimatedGosi?.toFixed(2) ?? '' : activeValues[field.key] ?? '';
     const isInvalid = invalidKeys.includes(field.key);
     const errId = `${id}-err`;
     return (
@@ -578,6 +603,7 @@ export function SimpleHomeShell({
             dir={field.dir}
             className="p2-input"
             value={value}
+            readOnly={usesEstimate}
             aria-required={field.required || undefined}
             aria-invalid={isInvalid || undefined}
             aria-describedby={isInvalid ? errId : undefined}
@@ -891,6 +917,12 @@ export function SimpleHomeShell({
               </div>
 
               <p className="p2-opt-note">{strings.optNote}</p>
+              {activeBuiltin?.id === 'salary-payslip' ? (
+                <div data-testid="p3-payroll-checks">
+                  <p className="p2-opt-note">{payrollNotices[locale].gosi}</p>
+                  <p className="p2-opt-note">{payrollNotices[locale].wps}</p>
+                </div>
+              ) : null}
 
               {validationBanner ? (
                 <div className="p2-alert-err" role="alert" data-testid="p2-validation-alert">
@@ -916,6 +948,7 @@ export function SimpleHomeShell({
                           id={id}
                           type={field.kind === 'date' ? 'date' : 'text'}
                           inputMode={field.kind === 'number' ? 'decimal' : undefined}
+                          dir={field.kind === 'number' || field.kind === 'date' ? 'ltr' : activeCustom.direction}
                           className="p2-input"
                           value={value}
                           aria-required={field.required || undefined}
@@ -1218,7 +1251,9 @@ export function SimpleHomeShell({
               <SimpleDocPreview
                 template={activeBuiltin}
                 customTemplate={activeCustom}
+                customDirection={activeCustom?.direction}
                 values={activeValues}
+                suppliedSummary={summary}
                 stamp={previewStamp}
                 strings={strings}
               />
@@ -1239,6 +1274,7 @@ export function SimpleHomeShell({
             strings={strings}
             onStatus={setStatusMessage}
             certificate={activeBuiltin && isAppreciationCertificate(activeBuiltin.id) ? activeBuiltin : undefined}
+            payroll={activeBuiltin?.id === 'salary-payslip' ? activeBuiltin : undefined}
           />
         </section>
 
@@ -1372,10 +1408,12 @@ export function SimpleHomeShell({
           <CustomTemplateModal
             open={customModalOpen}
             docLang={docLang}
+            locale={locale}
             strings={strings}
             advancedDesignerHref={advancedDesignerHref}
             onClose={() => setCustomModalOpen(false)}
             onSave={handleSaveCustomTemplate}
+            onDelete={handleDeleteCustomTemplate}
           />
         </Suspense>
       ) : null}
