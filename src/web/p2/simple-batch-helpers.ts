@@ -87,79 +87,62 @@ export function planUploadedMapping(
   fields: readonly Pick<FieldMetadata, 'name'>[],
   headers: readonly string[],
 ): FieldMappingPlan {
-  const mapping: Record<string, string> = {};
-  const matchKinds: Record<string, MappingMatchKind> = {};
+  const mapping = new Map<string, string>();
+  const matchKinds = new Map<string, MappingMatchKind>();
   const claimedHeaders = new Set<string>();
-  const matchedFields = new Set<string>();
+  const ambiguousFields = new Set<string>();
+  const ambiguousHeaders = new Set<string>();
 
-  // Pass 1: unique normalized exact match
-  for (const field of fields) {
-    const nf = normalizeBatchColumn(field.name);
-    if (!nf) continue;
-    const matches = headers.filter((h) => !claimedHeaders.has(h) && normalizeBatchColumn(h) === nf);
-    if (matches.length === 1) {
-      mapping[field.name] = matches[0]!;
-      matchKinds[field.name] = 'exact';
-      claimedHeaders.add(matches[0]!);
-      matchedFields.add(field.name);
+  function matchUnique(kind: 'exact' | 'alias' | 'suggested', candidatesFor: (name: string) => readonly string[]) {
+    const candidatesByField = new Map<string, string[]>();
+    const fieldCountByHeader = new Map<string, number>();
+    for (const { name } of fields) {
+      if (mapping.has(name) || ambiguousFields.has(name)) continue;
+      const matches = candidatesFor(name).filter((header) => !claimedHeaders.has(header));
+      if (!matches.length) continue;
+      candidatesByField.set(name, matches);
+      for (const header of matches) fieldCountByHeader.set(header, (fieldCountByHeader.get(header) ?? 0) + 1);
+    }
+    for (const [name, matches] of candidatesByField) {
+      const header = matches[0]!;
+      if (matches.length === 1 && fieldCountByHeader.get(header) === 1 && !ambiguousHeaders.has(header)) {
+        mapping.set(name, header);
+        matchKinds.set(name, kind);
+        claimedHeaders.add(header);
+      } else {
+        ambiguousFields.add(name);
+        for (const match of matches) ambiguousHeaders.add(match);
+      }
     }
   }
 
-  // Pass 2: unique known alias group match
-  for (const field of fields) {
-    if (matchedFields.has(field.name)) continue;
-    const groupIdx = aliasGroupIndex(normalizeBatchColumn(field.name));
-    if (groupIdx < 0) continue;
-    const matches = headers.filter((h) => !claimedHeaders.has(h) && aliasGroupIndex(normalizeBatchColumn(h)) === groupIdx);
-    if (matches.length === 1) {
-      mapping[field.name] = matches[0]!;
-      matchKinds[field.name] = 'alias';
-      claimedHeaders.add(matches[0]!);
-      matchedFields.add(field.name);
-    }
-  }
+  matchUnique('exact', (name) => {
+    const normalized = normalizeBatchColumn(name);
+    return normalized ? headers.filter((header) => normalizeBatchColumn(header) === normalized) : [];
+  });
+  matchUnique('alias', (name) => {
+    const group = aliasGroupIndex(normalizeBatchColumn(name));
+    return group === -1 ? [] : headers.filter((header) => aliasGroupIndex(normalizeBatchColumn(header)) === group);
+  });
+  matchUnique('suggested', (name) => {
+    const tokens = new Set(columnTokens(name));
+    return headers.filter((header) => columnTokens(header).some((token) => tokens.has(token)));
+  });
 
-  // Pass 3a: whole-word token suggestion (never arbitrary substring like "id" inside "paid")
-  let hasSuggested = false;
-  for (const field of fields) {
-    if (matchedFields.has(field.name)) continue;
-    const fieldToks = new Set(columnTokens(field.name));
-    if (fieldToks.size === 0) continue;
-    const matches = headers.filter((h) => {
-      if (claimedHeaders.has(h)) return false;
-      const hToks = columnTokens(h);
-      return hToks.length > 0 && hToks.some((t) => fieldToks.has(t));
-    });
-    if (matches.length === 1) {
-      mapping[field.name] = matches[0]!;
-      matchKinds[field.name] = 'suggested';
-      claimedHeaders.add(matches[0]!);
-      matchedFields.add(field.name);
-      hasSuggested = true;
-    }
-  }
-
-  // Pass 3b: positional suggestion ONLY if zero matches found across passes 1..3a, always flagged for confirmation
-  if (matchedFields.size === 0 && fields.length > 0 && headers.length > 0) {
+  if (!mapping.size && !ambiguousFields.size) {
     fields.forEach((field, idx) => {
       const header = headers[idx];
       if (header) {
-        mapping[field.name] = header;
-        matchKinds[field.name] = 'suggested';
-        matchedFields.add(field.name);
-        hasSuggested = true;
+        mapping.set(field.name, header);
+        matchKinds.set(field.name, 'suggested');
       }
     });
   }
 
-  for (const field of fields) {
-    if (!matchKinds[field.name]) matchKinds[field.name] = 'unmapped';
-  }
-
   return {
-    mapping,
-    matchKinds,
-    needsConfirmation: hasSuggested || matchedFields.size === 0,
+    mapping: Object.fromEntries(mapping),
+    matchKinds: Object.fromEntries(fields.map(({ name }) => [name, matchKinds.get(name) ?? 'unmapped'])),
+    needsConfirmation: !mapping.size || ambiguousFields.size > 0 || [...matchKinds.values()].includes('suggested'),
   };
 }
 
@@ -178,11 +161,12 @@ export function buildUploadedBatchResult(
   mapping: Readonly<Record<string, string>>,
   locale: SimpleLocale,
 ): UploadedBatchResult {
-  const mappedFields = pdf.fields.filter((f) => Boolean(mapping[f.name]));
+  const mappedFields = pdf.fields.filter((f) => Object.hasOwn(mapping, f.name) && Boolean(mapping[f.name]));
+  const mappedNames = new Set(mappedFields.map(({ name }) => name));
   const mappedHeaders = new Set(mappedFields.map((f) => mapping[f.name]!));
-  const unmappedFields = pdf.fields.filter((f) => !mapping[f.name]).map((f) => f.name);
+  const unmappedFields = pdf.fields.filter((f) => !mappedNames.has(f.name)).map((f) => f.name);
   const unmappedFieldsWithValue = pdf.fields
-    .filter((f) => !mapping[f.name] && Boolean(f.value?.trim()))
+    .filter((f) => !mappedNames.has(f.name) && Boolean(f.value?.trim()))
     .map((f) => f.name);
 
   const primaryHeader = mappedFields[0] ? mapping[mappedFields[0].name]! : (sheet.headers[0] ?? '');
@@ -196,15 +180,15 @@ export function buildUploadedBatchResult(
     const secondaryVal = (secondaryHeader ? row[secondaryHeader] : '')?.trim() ?? '';
 
     const hasMappedWarning = warnings.some((w) => mappedHeaders.has(w.column));
-    const fillValues: Record<string, string> = {};
+    const fillValues: Record<string, string> = Object.create(null);
     let nonEmptyCount = 0;
     let cannotClear = false;
     let missingRequired = false;
 
     for (const field of mappedFields) {
       const header = mapping[field.name]!;
-      const val = (row[header] ?? '').trim();
-      if (val) {
+      const val = row[header] ?? '';
+      if (val.trim()) {
         fillValues[field.name] = val;
         nonEmptyCount++;
       } else if (field.required) {

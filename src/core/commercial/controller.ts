@@ -7,6 +7,7 @@ import { inspectTemplate, preflightRow, prepareTemplatePreflight, type FieldDiag
   type RowPreflightResult } from '../pdf';
 import { appendPositionedText } from '../pdf/appearances';
 import { copyBundledFont } from '../pdf/bundled-fonts';
+import { matchChoice } from '../pdf/choice-match';
 import { appendFlattenedForm, createMergedPdf, createZip } from '../pdf/exports';
 import { createShaper, type FontBytes } from '../pdf/shaping';
 import { key, loadPdf, number, PdfIntakeError, rotationOf, type FieldMetadata } from '../pdf/template';
@@ -235,7 +236,15 @@ export async function buildCustomPdf(input: CustomPdfInput, options: P2Controlle
   const { fields } = await inspectTemplate(source);
   const values = validateFieldValues(input.values, new Set(fields.map(({ name }) => name)));
   let cjkFallbackFont = input.preflight?.cjkFallbackFont;
-  if (!input.preflight?.customFont && !cjkFallbackFont && Object.values(values).some((v) => cjkNeededPattern.test(v))) {
+  if (!input.preflight?.customFont && !cjkFallbackFont && fields.some(({ name, kind, choices }) => {
+    if (!Object.hasOwn(values, name)) return false;
+    const value = values[name]!;
+    if (kind === 'dropdown' && choices) {
+      const index = matchChoice(choices, value);
+      return index !== undefined && cjkNeededPattern.test(choices[index]!.label);
+    }
+    return kind === 'text' && cjkNeededPattern.test(value);
+  })) {
     cjkFallbackFont = options.cjkFont ?? await options.loadCjkFont?.();
   }
   const preflight: PreflightOptions = { ...input.preflight, fonts, ...(cjkFallbackFont ? { cjkFallbackFont } : {}) };
