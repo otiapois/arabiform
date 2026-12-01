@@ -90,6 +90,8 @@ import { lookupCsv, lookupWorkbook } from './m30-lookup-proof';
 import { archivePathProperty } from './m32-path-fuzz';
 import { statementArithmeticProperty, statementConflictProperty } from './m33-statement-fuzz';
 import { gosiHalalaProperty, portableTemplateProperty, savedSaudiPayslipProperty, wpsIdentityAndNetProperty } from './p3-payroll-template-fuzz';
+import { blankCustomPdfProperty, eosbDeductionsProperty, eosbPdfProperty, exactInvoiceProperty, invoicePdfProperty,
+  mixedCjkPdfProperty, quotedTsvProperty, rotatedFlattenProperty, uploadedBlankPdfProperty, uploadedHeaderProperty } from './r2-hardening-fuzz';
 
 const seed = 0x4a216d32;
 const encoder = new TextEncoder();
@@ -241,7 +243,49 @@ afterAll(() => {
   console.info(`fast-check seed ${seed}: ${acceptedCases} total accepted cases, ${discardedCases} discarded, ${failedProperties} failed properties.`);
   expect(discardedCases).toBe(0);
   expect(failedProperties).toBe(0);
-  expect(acceptedCases).toBeGreaterThanOrEqual(101_000);
+  expect(acceptedCases).toBeGreaterThanOrEqual(107_000);
+});
+
+describe('seeded R2 hardening', () => {
+  it('checks 1,400 exact EOSB estimates, deductions, resignation boundaries, and invalid inputs', async () => {
+    await verify(eosbDeductionsProperty(), 1_400);
+  }, 30_000);
+
+  it('reads exact net halalas, Tafqeet and Art. 85 notices from 16 EOSB PDFs', async () => {
+    await verify(await eosbPdfProperty(), 16);
+  }, 180_000);
+
+  it('reads 64 blank custom PDFs with only selected user-provided content', async () => {
+    await verify(blankCustomPdfProperty(), 64);
+  }, 180_000);
+
+  it('checks 1,400 exact-first, alias, suggestion, and ambiguous header plans', async () => {
+    await verify(uploadedHeaderProperty(), 1_400);
+  }, 30_000);
+
+  it('reads 64 filled PDFs with a write, a deliberate clear, and an untouched prefilled field', async () => {
+    await verify(await uploadedBlankPdfProperty(), 64);
+  }, 180_000);
+
+  it('checks 1,400 quoted TSV documents, malformed records, and physical row numbers', async () => {
+    await verify(quotedTsvProperty(), 1_400);
+  }, 30_000);
+
+  it('checks exact invoice line and tax rounding in 1,600 independent amounts', async () => {
+    await verify(exactInvoiceProperty(), 1_600);
+  }, 30_000);
+
+  it('reads rounded subtotals, taxes and final totals from 32 invoice PDFs', async () => {
+    await verify(invoicePdfProperty(), 32);
+  }, 180_000);
+
+  it('checks 24 mixed Arabic-CJK PDFs for lazy font loading and valid embedded glyphs', async () => {
+    await verify(await mixedCjkPdfProperty(), 24);
+  }, 180_000);
+
+  it('checks 32 merged PDFs for painted text, preserved page rotations, and zero widgets', async () => {
+    await verify(await rotatedFlattenProperty(), 32);
+  }, 180_000);
 });
 
 describe('seeded P3 Saudi payroll and portable custom templates', () => {
