@@ -59,7 +59,7 @@ async function downloadOnlyForm(page: Page) {
   const files = unzipSync(await readFile((await download.path())!));
   const pdfs = Object.entries(files).filter(([name]) => name.endsWith('.pdf'));
   expect(pdfs).toHaveLength(1);
-  return (await PDFDocument.load(pdfs[0][1])).getForm();
+  return (await PDFDocument.load(pdfs[0]![1])).getForm();
 }
 
 test('R2 suspends previous batch downloads while a replacement is read and never reuses a rejected roster', async ({ page }, info) => {
@@ -152,7 +152,7 @@ test('R2 reloading the same stamp works and a rejected replacement cannot restor
 
 test('R2 leaving Batch cancels an in-flight export and the accepted pair remains usable on return', async ({ page }) => {
   const manifest: Record<string, { file: string }> = JSON.parse(await readFile('dist/.vite/manifest.json', 'utf8'));
-  const adapterPath = base + manifest['src/web/commercial.ts'].file;
+  const adapterPath = base + manifest['src/web/commercial.ts']!.file;
   let reportStart!: () => void;
   let release!: () => void;
   const started = new Promise<void>(resolve => { reportStart = resolve; });
