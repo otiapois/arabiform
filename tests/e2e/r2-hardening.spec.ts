@@ -86,7 +86,8 @@ test('R2 suspends previous batch downloads while a replacement is read and never
   }
 
   await expect(ready).toBeEnabled();
-  await expect(page.getByTestId('p2-batch-result')).toContainText('replacement.pdf + current.tsv');
+  await expect(page.getByTestId('p2-batch-pdf-drop')).toContainText('replacement.pdf');
+  await expect(page.getByTestId('p2-batch-sheet-drop')).toContainText('current.tsv');
   const form = await downloadOnlyForm(page);
   expect(form.getTextField('ID').getText()).toBe('00123');
   expect(form.getTextField('NewName').getText()).toBe('New recipient');
