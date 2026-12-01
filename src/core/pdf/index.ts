@@ -114,7 +114,7 @@ function planRow(
     canonicalValue: PDFString | PDFHexString;
     choiceIndex?: number;
     quadding?: number;
-    review: boolean;
+    discardOriginal: boolean;
     placed: { widget: WidgetTarget; placement: Placement }[];
   }[] = [];
   const buttonPlans: { canonical: PDFDict; widgets: WidgetTarget[]; state: PDFName; selectedIndex?: number }[] = [];
@@ -183,6 +183,7 @@ function planRow(
     let choiceIndex: number | undefined;
     const policy = Object.hasOwn(maskPolicies, name) ? maskPolicies[name] : undefined;
     const review = field instanceof PDFTextField && policy !== undefined && policy !== 'none';
+    const discardOriginal = review || (field instanceof PDFTextField && value === '');
     const redacted = review && value.length > 0;
     if (field instanceof PDFDropdown) {
       if (field.isMultiselect() || !dropdownOptions?.length) {
@@ -206,7 +207,7 @@ function planRow(
       value = applyNumeralPolicy(value, typography?.numeralPolicy);
       const excess = meta.maxLength === undefined ? 0 : Array.from(value).length - meta.maxLength;
       // A shared parent value can belong to another field that must remain intact.
-      const parent = review ? canonical.lookupMaybe(key('Parent'), PDFDict) : undefined;
+      const parent = discardOriginal ? canonical.lookupMaybe(key('Parent'), PDFDict) : undefined;
       const inheritedValue = parent && ['V', 'DV', 'RV'].some((attribute) => fieldAttributes(parent, attribute) !== undefined);
       const unsupportedMode = !meta.supportsTextCapacity || inheritedValue;
       if (excess > 0) flag({ code: 'exceeds-maxlen', maxLengthExcess: excess });
@@ -283,7 +284,7 @@ function planRow(
       }
     }
     if (redacted) redactedFields.push(name);
-    plans.push({ field, canonicalValue, choiceIndex, quadding, placed, review });
+    plans.push({ field, canonicalValue, choiceIndex, quadding, placed, discardOriginal });
   }
 
   const fontSizes = Object.fromEntries(sizes);
@@ -339,7 +340,7 @@ export async function prepareTemplatePreflight(bytes: Uint8Array | ArrayBuffer, 
       try {
         const scratch = await PDFDocument.create();
         if (marks && layout.custom) await marked!.embedTashkeelFont(scratch, layout.custom, 'ArabiFormCustomPreflight', customGlyphIds, marks);
-        else await embedCustomFont(scratch, extraFont, 'ArabiFormCustomPreflight', customGlyphIds);
+        else await embedCustomFont(scratch, extraFont, 'ArabiFormCustomPreflight', customGlyphIds, Boolean(layout.fallback));
       } catch (cause) {
         throw new Error('invalid-custom-font', { cause });
       }
@@ -402,7 +403,8 @@ export async function preflightRow(
       const extraFont = custom ?? fallback!;
       try {
         embedded[family] = marks && custom ? (await marked!.embedTashkeelFont(doc, custom, name, customGlyphIds, marks)).font
-          : await embedCustomFont(doc, extraFont, name, customGlyphIds);
+          // The packaged CJK fallback is already a subset. Re-subsetting it can corrupt glyf outlines.
+          : await embedCustomFont(doc, extraFont, name, customGlyphIds, Boolean(fallback));
       } catch (cause) {
         throw new Error('invalid-custom-font', { cause });
       }
@@ -417,10 +419,10 @@ export async function preflightRow(
   }
   rawForm.set(key('NeedAppearances'), PDFBool.False);
   for (const { canonical, widgets, state, selectedIndex } of buttonPlans) applyButton(canonical, widgets, state, selectedIndex);
-  for (const { field, canonicalValue, choiceIndex, quadding, placed, review } of plans) {
+  for (const { field, canonicalValue, choiceIndex, quadding, placed, discardOriginal } of plans) {
     const canonical = field.acroField.dict;
     canonical.set(key('V'), canonicalValue);
-    if (review) {
+    if (discardOriginal) {
       canonical.delete(key('DV'));
       canonical.delete(key('RV'));
     }
@@ -429,7 +431,7 @@ export async function preflightRow(
     if (choiceIndices) canonical.set(key('I'), choiceIndices);
     for (const { widget, placement } of placed) {
       const dict = widget.widget.dict;
-      if (review) {
+      if (discardOriginal) {
         dict.delete(key('DV'));
         dict.delete(key('RV'));
         dict.delete(key('AP'));
@@ -447,6 +449,6 @@ export async function preflightRow(
     const mainFont = mainGlyph && embedded[mainGlyph.font];
     if (first && mainFont) field.acroField.setDefaultAppearance(`/${mainFont.name} ${first.placement.size} Tf 0 g`);
   }
-  if (plans.some(({ review }) => review)) removeUnreferencedObjects(doc);
+  if (plans.some(({ discardOriginal }) => discardOriginal)) removeUnreferencedObjects(doc);
   return { ...result, pdfBytes: await doc.save({ updateFieldAppearances: false }) };
 }

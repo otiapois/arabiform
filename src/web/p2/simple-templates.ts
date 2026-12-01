@@ -9,6 +9,7 @@ import type {
   P2PdfRequest,
   StampInput,
 } from '../../core/commercial/index';
+import { daysInGregorianMonth, gregorianDayNumber, parseGregorianDate } from '../../core/roster/iso-date';
 import type { MenaStarterId } from '../../core/templates/mena-starter-ids';
 import type { DocLanguage, SimpleLocale } from './simple-i18n';
 
@@ -746,21 +747,10 @@ export function isNonEmpty(v: string | undefined): boolean {
 export function computeLiveEosb(values: Record<string, string>) {
   const wageHalala = parseDecimalUnitsBigInt(values.monthlyWage, 2, true);
   const reason: 'termination' | 'resignation' = values.settlementReason === 'resignation' ? 'resignation' : 'termination';
-  const startStr = values.startDate?.trim() || '2021-01-01';
-  const endStr = values.endDate?.trim() || '2026-01-01';
-  const parseIso = (iso: string) => {
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-    if (!m) return null;
-    const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
-    const dt = new Date(Date.UTC(y, mo - 1, d));
-    if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
-    return { y, mo, d, dayNum: Math.floor(dt.getTime() / 86_400_000) };
-  };
-  const start = parseIso(startStr);
-  const end = parseIso(endStr);
-  const invalidWage = wageHalala === null || wageHalala <= 0n || wageHalala > 999_999_999_999_99n;
-  const invalidDates = !start || !end || end.dayNum < start.dayNum;
-  if (invalidWage || invalidDates) {
+  const start = parseGregorianDate(values.startDate?.trim() ?? '');
+  const end = parseGregorianDate(values.endDate?.trim() ?? '');
+  const invalidWage = wageHalala === null || wageHalala <= 0n || wageHalala > MAX_PREVIEW_CENTS;
+  if (invalidWage || !start || !end || end.dayNumber < start.dayNumber) {
     return {
       amount: 0,
       gross: 0,
@@ -770,16 +760,16 @@ export function computeLiveEosb(values: Record<string, string>) {
       fiveYearBoundary: false,
       reason,
       invalidWage,
-      invalidDates,
+      invalidDates: !start || !end || end.dayNumber < start.dayNumber,
+      invalidDateField: !start ? 'startDate' : 'endDate',
       invalidDeductions: undefined as 'invalid-amount' | 'negative-net-pay' | undefined,
     };
   }
-  const daysInMonth = (y: number, mo: number) => new Date(Date.UTC(y, mo, 0)).getUTCDate();
-  const anniversary = (y: number) => Math.floor(Date.UTC(y, start.mo - 1, Math.min(start.d, daysInMonth(y, start.mo))) / 86_400_000);
-  const lastYear = anniversary(end.y) <= end.dayNum ? end.y : end.y - 1;
-  const completedYears = lastYear - start.y;
+  const anniversary = (year: number) => gregorianDayNumber(year, start.month, Math.min(start.day, daysInGregorianMonth(year, start.month)));
+  const lastYear = anniversary(end.year) <= end.dayNumber ? end.year : end.year - 1;
+  const completedYears = lastYear - start.year;
   const lastAnn = anniversary(lastYear);
-  const partialDays = end.dayNum - lastAnn;
+  const partialDays = end.dayNumber - lastAnn;
   const daysInYear = anniversary(lastYear + 1) - lastAnn;
   const wholeUnits = Math.min(completedYears, 5) + 2 * Math.max(completedYears - 5, 0);
   const doubledUnits = BigInt(wholeUnits * daysInYear + partialDays * (completedYears < 5 ? 1 : 2));
@@ -793,7 +783,7 @@ export function computeLiveEosb(values: Record<string, string>) {
   let invalidDeductions: 'invalid-amount' | 'negative-net-pay' | undefined;
   if (rawDeductions) {
     const parsedDed = parseDecimalUnitsBigInt(rawDeductions, 2, true);
-    if (parsedDed === null || parsedDed > 999_999_999_999_99n) {
+    if (parsedDed === null || parsedDed > MAX_PREVIEW_CENTS) {
       invalidDeductions = 'invalid-amount';
     } else if (parsedDed > grossHalala) {
       invalidDeductions = 'negative-net-pay';
@@ -810,7 +800,7 @@ export function computeLiveEosb(values: Record<string, string>) {
     partialDays,
     fiveYearBoundary: reason === 'resignation' && exactlyFive,
     reason,
-    invalidWage: false,
+    invalidWage: grossHalala > MAX_PREVIEW_CENTS,
     invalidDates: false,
     invalidDeductions,
   };
@@ -1045,7 +1035,7 @@ export function computeTemplateSummary(
   const currency = values.currency || template.defaultCurrency || 'USD';
   if (template.id === 'eosb-settlement') {
     const eosb = computeLiveEosb(values);
-    const invalidField = eosb.invalidWage ? 'monthlyWage' : eosb.invalidDates ? 'endDate' : eosb.invalidDeductions ? 'deductions' : undefined;
+    const invalidField = eosb.invalidWage ? 'monthlyWage' : eosb.invalidDates ? eosb.invalidDateField : eosb.invalidDeductions ? 'deductions' : undefined;
     const invalidCode = eosb.invalidWage ? 'invalid-amount' : eosb.invalidDates ? 'invalid-date' : eosb.invalidDeductions;
     return {
       total: eosb.amount,
@@ -1221,8 +1211,8 @@ export function buildP2RequestForBuiltin(
     if (menaId === 'eosb-settlement') {
       put('EmployeeName', values.employeeName);
       put('EmployeeID', values.employeeId);
-      put('StartDate', values.startDate || '2021-01-01');
-      put('EndDate', values.endDate || '2026-01-01');
+      put('StartDate', values.startDate);
+      put('EndDate', values.endDate);
       put('MonthlyWage', values.monthlyWage);
       menaValues.Currency = 'SAR';
       const eosbDeductions = optStr(values.deductions);

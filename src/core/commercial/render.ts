@@ -8,6 +8,7 @@ import { createShaper, fitText, type FontBytes, type Placement } from '../pdf/sh
 import { cleanSafeBidiIssues } from '../prepress/bidi-tokens';
 import { embedStamp, stampLabelForTemplate, stampReservedDiameter, type StampBounds, type StampInput, type StampWarning } from '../stamp/embed-stamp';
 import { makeFilenames } from '../roster/filenames';
+import { applyNumeralPolicy } from '../shaping/numerals';
 import { spellTafqeetAmount } from '../tafqeet/engine';
 import { appreciationLabels } from './certificate-templates';
 import { spellChineseCents } from './chinese-rmb';
@@ -480,6 +481,7 @@ export async function buildBlankCustomPdf(
 
   function draw(item: TextBlock | ArabicTextBlock, atTop: number, x = margin, width = contentWidth,
     align: 'left' | 'right' | 'center' = 'left', color = ink) {
+    if (atTop - item.height < margin) throw new CommercialError('layout-overflow', item.key);
     if ('placement' in item) {
       arabic!.draw(item, atTop, x, color, elements);
       return;
@@ -499,6 +501,7 @@ export async function buildBlankCustomPdf(
   }
 
   function rule(key: string, y: number, x = margin, width = contentWidth, thickness = 0.5, color = lineColor) {
+    if (y - thickness / 2 < margin) throw new CommercialError('layout-overflow', key);
     page.drawLine({ start: { x, y }, end: { x: x + width, y }, thickness, color });
     elements.push({ key, kind: 'rule', bounds: { x: x - thickness / 2, y: y - thickness / 2,
       width: width + thickness, height: thickness } });
@@ -556,7 +559,8 @@ export async function buildBlankCustomPdf(
   if (input.sections.totals) {
     const rawPrice = valOf('unitPrice');
     if (rawPrice) {
-      const cents = parseCommercialCents(rawPrice, 'unitPrice');
+      const amount = language === 'ar' ? applyNumeralPolicy(rawPrice, 'western-ascii').replaceAll('٫', '.') : rawPrice;
+      const cents = parseCommercialCents(amount, 'unitPrice');
       const formatted = language === 'zh'
         ? `¥${formatCommercialCents(cents)}`
         : language === 'ar'
@@ -598,11 +602,12 @@ export async function buildBlankCustomPdf(
       rule('signerRightRule', top - lbl.height - val.height - 7, x, halfWidth);
     }
     if (diameter) {
+      if (top - diameter < margin) throw new CommercialError('layout-overflow', 'stamp');
       const stampX = language === 'ar' ? right - halfWidth / 2 : margin + halfWidth / 2;
       const stampTplId = language === 'zh' ? 'zh-receipt' : language === 'ar' ? 'receipt-voucher' : 'en-receipt';
       const embedded = await embedStamp(doc, page, stampInput, {
         x: stampX,
-        y: Math.max(margin + diameter / 2, top - diameter / 2),
+        y: top - diameter / 2,
         label: stampLabelForTemplate(stampTplId),
         drawLabel: (label, lx, ly) => {
           const w = diameter - 12;

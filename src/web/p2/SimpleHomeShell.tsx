@@ -144,7 +144,7 @@ export function SimpleHomeShell({
 
   // Honest 3-mode stamp state (monotonic token prevents stale bytes or silent fallback)
   const [stampModeByTemplate, setStampModeByTemplate] = useState<Record<string, StampMode>>({});
-  const [stampSourceUrl, setStampSourceUrl] = useState<string | null>(null);
+  const stampSourceRef = useRef<string | null>(null);
   const stampTokenRef = useRef(0);
   const [stampState, setStampState] = useState<{
     status: 'idle' | 'loading' | 'ready' | 'error';
@@ -153,6 +153,7 @@ export function SimpleHomeShell({
   }>({ status: 'idle', token: 0, processed: null });
   const stampProcessed = stampState.status === 'ready' ? stampState.processed : null;
   const [stampRemoveBg, setStampRemoveBg] = useState(true);
+  const stampRemoveBgRef = useRef(true);
   const [stampDiameterMm, setStampDiameterMm] = useState(38);
   const [stampMultiply, setStampMultiply] = useState(true);
   const [stampError, setStampError] = useState('');
@@ -289,31 +290,6 @@ export function SimpleHomeShell({
     else if (!allMenaOpen && el.open) el.close();
   }, [allMenaOpen]);
 
-  // Re-process uploaded stamp whenever source or removeWhiteBg changes (monotonic token invalidates stale results)
-  useEffect(() => {
-    const token = ++stampTokenRef.current;
-    if (!stampSourceUrl) {
-      setStampState({ status: 'idle', token, processed: null });
-      return;
-    }
-    setStampState({ status: 'loading', token, processed: null });
-    setStampError('');
-    void processStampImage(stampSourceUrl, stampRemoveBg).then(
-      (result) => {
-        if (stampTokenRef.current === token) {
-          setStampState({ status: 'ready', token, processed: result });
-          setStampError('');
-        }
-      },
-      () => {
-        if (stampTokenRef.current === token) {
-          setStampState({ status: 'error', token, processed: null });
-          setStampError(strings.stampBadType);
-        }
-      },
-    );
-  }, [stampSourceUrl, stampRemoveBg, strings.stampBadType]);
-
   function handleSelectLocale(next: SimpleLocale) {
     setLocale(next);
     setLangMenuOpen(false);
@@ -394,52 +370,61 @@ export function SimpleHomeShell({
     setDownloadError('');
   }
 
-  function handleStampFile(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  function beginStampProcessing() {
     const token = ++stampTokenRef.current;
     setStampState({ status: 'loading', token, processed: null });
     setStampError('');
     setDownloadError('');
+    return token;
+  }
+
+  function rejectStamp(token: number) {
+    if (stampTokenRef.current !== token) return;
+    setStampState({ status: 'error', token, processed: null });
+    setStampError(strings.stampBadType);
+  }
+
+  function processStampSource(source: string, token: number) {
+    stampSourceRef.current = source;
+    void processStampImage(source, stampRemoveBgRef.current).then(
+      (processed) => {
+        if (stampTokenRef.current === token) setStampState({ status: 'ready', token, processed });
+      },
+      () => rejectStamp(token),
+    );
+  }
+
+  function handleStampFile(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+    stampSourceRef.current = null;
+    const token = beginStampProcessing();
+    handleSetStampMode('image');
     if (!/\.(png|jpe?g)$/i.test(file.name) && !/^image\/(png|jpeg)$/.test(file.type)) {
-      setStampState({ status: 'error', token, processed: null });
-      setStampError(strings.stampBadType);
+      rejectStamp(token);
       return;
     }
     const reader = new FileReader();
     reader.onload = () => {
       if (stampTokenRef.current !== token) return;
-      if (typeof reader.result === 'string') {
-        setStampSourceUrl(reader.result);
-        handleSetStampMode('image');
-      } else {
-        setStampState({ status: 'error', token, processed: null });
-        setStampError(strings.stampBadType);
-      }
+      if (typeof reader.result === 'string') processStampSource(reader.result, token);
+      else rejectStamp(token);
     };
-    reader.onerror = () => {
-      if (stampTokenRef.current !== token) return;
-      setStampState({ status: 'error', token, processed: null });
-      setStampError(strings.stampBadType);
-    };
+    reader.onerror = () => rejectStamp(token);
     reader.readAsDataURL(file);
   }
 
   function handleSampleStamp(lowRes: boolean) {
-    const token = ++stampTokenRef.current;
-    setStampState({ status: 'loading', token, processed: null });
-    setStampError('');
-    setDownloadError('');
-    const url = generateSampleStampDataUrl(docLang, lowRes);
-    setStampSourceUrl(url);
+    const token = beginStampProcessing();
     handleSetStampMode('image');
+    processStampSource(generateSampleStampDataUrl(docLang, lowRes), token);
   }
 
   function handleToggleStampRemoveBg(checked: boolean) {
-    const token = ++stampTokenRef.current;
+    stampRemoveBgRef.current = checked;
     setStampRemoveBg(checked);
-    setStampState({ status: stampSourceUrl ? 'loading' : 'idle', token, processed: null });
-    setDownloadError('');
+    if (stampSourceRef.current) processStampSource(stampSourceRef.current, beginStampProcessing());
   }
 
   function openAdvancedWorkbench(hash = '') {
@@ -532,9 +517,11 @@ export function SimpleHomeShell({
 
     setDownloading(true);
     setDownloadProgress(28);
+    const stampToken = stampTokenRef.current;
     const progressTimer = window.setTimeout(() => setDownloadProgress(72), 45);
     try {
       const commercial = await import('../commercial');
+      if (stampTokenRef.current !== stampToken) return;
       const stampInput = buildStampInput();
       let request: P2PdfRequest;
       if (activeCustom) {
@@ -580,11 +567,12 @@ export function SimpleHomeShell({
       }
 
       const artifact = await commercial.createP2PdfDownload(request);
+      if (stampTokenRef.current !== stampToken) return;
       setDownloadProgress(100);
       commercial.saveP2Download(artifact);
       setStatusMessage(fmt(strings.downloadedPdf, { filename: artifact.filename }));
     } catch (error) {
-      setDownloadError(payrollErrorMessage(locale, error) ?? strings.downloadError);
+      if (stampTokenRef.current === stampToken) setDownloadError(payrollErrorMessage(locale, error) ?? strings.downloadError);
     } finally {
       window.clearTimeout(progressTimer);
       window.setTimeout(() => {
@@ -1397,6 +1385,7 @@ export function SimpleHomeShell({
           data-testid="p2-panel-batch"
         >
           <SimpleBatchTab
+            active={activeTab === 'batch'}
             locale={locale}
             strings={strings}
             onStatus={setStatusMessage}

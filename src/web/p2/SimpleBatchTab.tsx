@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import type { P2PdfRequest } from '../../core/commercial/index';
 import type { RosterRow } from '../../core/roster/index';
 import { fmt, payrollErrorMessage, payrollNotices, SIMPLE_STRINGS, type SimpleLocale, type SimpleUiStrings } from './simple-i18n';
@@ -237,12 +237,14 @@ function buildSampleBatch(locale: SimpleLocale, payroll?: SimpleTemplateSpec): B
 }
 
 export function SimpleBatchTab({
+  active,
   locale,
   strings,
   onStatus,
   certificate,
   payroll,
 }: {
+  active: boolean;
   locale: SimpleLocale;
   strings: SimpleUiStrings;
   onStatus: (message: string) => void;
@@ -252,6 +254,7 @@ export function SimpleBatchTab({
   const [pdfFile, setPdfFile] = useState<UploadedPdfInfo | null>(null);
   const [sheetFile, setSheetFile] = useState<UploadedSheetInfo | null>(null);
   const pdfFileRef = useRef<UploadedPdfInfo | null>(null);
+  const pdfPendingRef = useRef(false);
   const sheetFileRef = useRef<UploadedSheetInfo | null>(null);
   const [mappingPlan, setMappingPlan] = useState<FieldMappingPlan | null>(null);
   const [activeMapping, setActiveMapping] = useState<Record<string, string>>({});
@@ -272,6 +275,33 @@ export function SimpleBatchTab({
   const [downloading, setDownloading] = useState(false);
 
   const currentBatchSnap = () => `${pdfRevRef.current}:${sheetRevRef.current}:${sessionRevRef.current}`;
+
+  useLayoutEffect(() => {
+    if (!active) {
+      setDownloading(false);
+      setRunningStep((step) => step === 5 ? step : 0);
+      return;
+    }
+    return () => {
+      pdfRevRef.current++;
+      sheetRevRef.current++;
+      sessionRevRef.current++;
+      activeDownloadId.current++;
+      pdfPendingRef.current = false;
+    };
+  }, [active]);
+
+  function clearSession() {
+    const revision = ++sessionRevRef.current;
+    setDownloading(false);
+    setSession(null);
+    setRunningStep(0);
+    setMappingPlan(null);
+    setActiveMapping({});
+    setMappingConfirmed(true);
+    setError('');
+    return revision;
+  }
 
   function buildUploadedSession(
     pdf: UploadedPdfInfo,
@@ -316,12 +346,11 @@ export function SimpleBatchTab({
     if (!pdfFile || !sheetFile) return;
     sessionRevRef.current++;
     setDownloading(false);
-    const nextMapping = { ...activeMapping };
-    if (header) nextMapping[fieldName] = header;
-    else delete nextMapping[fieldName];
+    const nextMapping = { ...activeMapping, [fieldName]: header };
+    if (!header) delete nextMapping[fieldName];
     setActiveMapping(nextMapping);
     const hasMapped = Object.values(nextMapping).some(Boolean);
-    setMappingConfirmed(hasMapped);
+    setMappingConfirmed(hasMapped && !mappingPlan?.needsConfirmation);
     const nextSession = buildUploadedSession(pdfFile, sheetFile, nextMapping);
     setSession({ ...nextSession, builtinId });
     setRunningStep(5);
@@ -329,12 +358,15 @@ export function SimpleBatchTab({
 
   async function ingestPdf(file: File) {
     const pdfRev = ++pdfRevRef.current;
-    setDownloading(false);
-    setError('');
+    pdfFileRef.current = null;
+    pdfPendingRef.current = false;
+    setPdfFile(null);
+    clearSession();
     if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') {
       setError(strings.batchBadPdf);
       return;
     }
+    pdfPendingRef.current = true;
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       if (pdfRev !== pdfRevRef.current) return;
@@ -357,17 +389,16 @@ export function SimpleBatchTab({
         setRunningStep(0);
         setError(strings.batchBadPdf);
       }
+    } finally {
+      if (pdfRev === pdfRevRef.current) pdfPendingRef.current = false;
     }
   }
 
   async function ingestSheet(file: File) {
     const sheetRev = ++sheetRevRef.current;
-    setDownloading(false);
-    setSession(null);
-    setRunningStep(0);
-    setMappingPlan(null);
-    setMappingConfirmed(true);
-    setError('');
+    sheetFileRef.current = null;
+    setSheetFile(null);
+    const startingSession = clearSession();
     if (/\.xls$/i.test(file.name)) {
       setError(strings.batchLegacyXlsError);
       return;
@@ -380,7 +411,7 @@ export function SimpleBatchTab({
       const buf = await file.arrayBuffer();
       if (sheetRev !== sheetRevRef.current) return;
       const { readRoster } = await import('../../core/roster/index');
-      const usePayrollRoster = pdfFileRef.current ? undefined : payroll;
+      const usePayrollRoster = pdfFileRef.current || pdfPendingRef.current ? undefined : payroll;
       const roster = await readRoster(buf, file.name, usePayrollRoster ? {
         identifierColumns: payrollColumns(['employeeId', 'payrollNationalId', 'payrollIban', 'docNo'], usePayrollRoster),
         decimalColumns: payrollColumns(['baseSalary', 'housing', 'transport', 'gosi', 'deductions', 'payrollNetPay'], usePayrollRoster),
@@ -398,15 +429,17 @@ export function SimpleBatchTab({
       setSheetFile(nextSheet);
       if (pdfFileRef.current) {
         activateUploadedPair(pdfFileRef.current, nextSheet);
+      } else if (pdfPendingRef.current || sessionRevRef.current !== startingSession) {
+        return;
       } else if (certificate) {
         const nextSession = await buildCertificateBatch(certificate, nextSheet);
-        if (sheetRev === sheetRevRef.current && !pdfFileRef.current) runProgressAndSet(nextSession);
+        if (sheetRev === sheetRevRef.current && sessionRevRef.current === startingSession) runProgressAndSet(nextSession);
       } else if (usePayrollRoster) {
         const nextSession = await buildPayrollBatch(usePayrollRoster, nextSheet);
-        if (sheetRev === sheetRevRef.current && !pdfFileRef.current) runProgressAndSet(nextSession);
+        if (sheetRev === sheetRevRef.current && sessionRevRef.current === startingSession) runProgressAndSet(nextSession);
       }
     } catch (cause) {
-      if (sheetRev !== sheetRevRef.current) return;
+      if (sheetRev !== sheetRevRef.current || sessionRevRef.current !== startingSession) return;
       const message = cause instanceof Error ? cause.message : '';
       setError(message === 'certificate-columns' ? strings.batchCertificateColumns
         : message === 'payroll-columns' ? strings.payrollBatchColumns : strings.batchBadSheet);
@@ -438,6 +471,9 @@ export function SimpleBatchTab({
   }
 
   function handleSampleBatch() {
+    pdfRevRef.current++;
+    sheetRevRef.current++;
+    pdfPendingRef.current = false;
     setDownloading(false);
     setMappingPlan(null);
     setMappingConfirmed(true);
@@ -451,6 +487,7 @@ export function SimpleBatchTab({
     sessionRevRef.current++;
     activeDownloadId.current++;
     pdfFileRef.current = null;
+    pdfPendingRef.current = false;
     sheetFileRef.current = null;
     setDownloading(false);
     setPdfFile(null);
@@ -464,7 +501,7 @@ export function SimpleBatchTab({
   }
 
   async function handleDownload() {
-    if (!session || downloading) return;
+    if (!active || !session || downloading) return;
     if (session.source === 'uploaded' && pdfFile && !mappingConfirmed) {
       setError(strings.batchMappingNeedsConfirm);
       return;
@@ -700,7 +737,7 @@ export function SimpleBatchTab({
                     <span className="p2-batch-map-field"><bdi dir="auto">{field.name}</bdi></span>
                     <select
                       className="p2-input"
-                      value={activeMapping[field.name] ?? ''}
+                      value={Object.hasOwn(activeMapping, field.name) ? activeMapping[field.name] : ''}
                       onChange={(e) => handleMappingFieldChange(field.name, e.target.value)}
                       data-testid={`p2-batch-map-${field.name}`}
                     >
