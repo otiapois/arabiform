@@ -2,9 +2,9 @@
 
 [English](README.md) · [العربية](README.md#العربية) · **简体中文**
 
-**单据 PDF 自动填表——在浏览器本地快速生成中文/英文/阿语商用 A4 单据、用 Excel/CSV 批量填充双语表单，并运行沙特 HR 与阿语金额大写计算器，100% 本地运行（`connect-src 'none'`，首屏冷入口仅 `6.0 kB`，零上传，MIT 开源）。**
+**单据 PDF 自动填表——在浏览器本地快速生成中文/英文/阿语商用 A4 单据与荣誉/结业证书、用 Excel/CSV 批量填充双语表单，并运行沙特 HR 与阿语金额大写计算器，100% 本地运行（`connect-src 'none'`，首屏冷入口仅 `5,989 B`，零上传，MIT 开源）。**
 
-**v4.3.0 更新。** 支持中文、英文和阿语表彰及结业证书，可生成单份 PDF，或从 CSV、Excel 名单生成一批。阿语版自动换算回历日期，默认留出手工盖章位置。[证书字段与批量流程](docs/subsystems/commercial-pdf.md#appreciation-and-completion-certificates)
+**v4.3.0 更新。** 新增中文、英文、阿语三语表彰/结业证书模板（支持单份 PDF 或 Excel/CSV 批量导出，阿语自动派生回历日期、默认留空手盖章位），上线第 7 个零脚本（`0 B` JS）阿语 SEO 落地页 [شهادة شكر وتقدير PDF](https://otiapois.github.io/arabiform/ar/arabic-appreciation-certificate-pdf/)，主按钮升级 WCAG AAA `9.93:1` 对比度并接入永久防回归护栏（`96,015` 固定种子模糊用例）。[证书字段与批量流程](docs/subsystems/commercial-pdf.md#appreciation-and-completion-certificates)
 
 [打开中文单据工作台 (`?lang=zh`)](https://otiapois.github.io/arabiform/?lang=zh) · [英文版 (`?lang=en`)](https://otiapois.github.io/arabiform/?lang=en) · [阿语 RTL (`?lang=ar`)](https://otiapois.github.io/arabiform/?lang=ar) · [高级多工具工作台 (`?mode=advanced`)](https://otiapois.github.io/arabiform/?mode=advanced&lang=zh) · [SmartBio 国内镜像](https://www.smartbiocreator.top/tools/arabiform/?lang=zh)
 
@@ -12,7 +12,7 @@
 
 | 你当前的紧急需求 | 一键本地打开 | 本机直接完成 |
 | --- | --- | --- |
-| **1 分钟快速生成中文 / 英文 / 阿语商用 PDF 单据** | [简体中文 (`?lang=zh`)](https://otiapois.github.io/arabiform/?lang=zh) · [English (`?lang=en`)](https://otiapois.github.io/arabiform/?lang=en) · [العربية (`?lang=ar`)](https://otiapois.github.io/arabiform/?lang=ar) | 15 款 A4 模板（人民币大写 + 本地 OFL 中文字体子集、USD 英文大写、SAR/海湾阿语大写），实时预览且空选填栏自动隐藏，支持 `+ 自定义模板` 与诚实三态可选签章（留空手盖 / 上传自有印章图去白底 / 隐藏，零假章）。 |
+| **1 分钟快速生成中文 / 英文 / 阿语商用 PDF 或荣誉证书** | [简体中文 (`?lang=zh`)](https://otiapois.github.io/arabiform/?lang=zh) · [English (`?lang=en`)](https://otiapois.github.io/arabiform/?lang=en) · [العربية (`?lang=ar`)](https://otiapois.github.io/arabiform/?lang=ar) · [阿语表彰证书](https://otiapois.github.io/arabiform/ar/arabic-appreciation-certificate-pdf/) | 15 款 A4 模板含三语荣誉/结业证书（人民币大写 + 本地 OFL 中文字体子集、USD 英文大写、SAR/海湾阿语大写与回历），实时预览且空选填栏自动隐藏，支持 `+ 自定义模板` 与诚实三态可选签章（留空手盖 / 上传自有印章图去白底 / 隐藏，零假章）。 |
 | **沙特离职金 / 金额大写 / 伊历换算 / Nitaqat 比例估算** | [离职金估算](https://otiapois.github.io/arabiform/ar/saudi-end-of-service-calculator-pdf/) · [8 币种大写](https://otiapois.github.io/arabiform/ar/tafqeet-numbers-to-arabic-words/) · [伊历↔公历](https://otiapois.github.io/arabiform/ar/hijri-gregorian-date-converter-pdf/) · [Nitaqat 估算](https://otiapois.github.io/arabiform/ar/saudi-nitaqat-calculator/) | 独立本地估算工具（非 HRSD/Qiwa 官方；遵循第 85 条满 5 年辞职按 1/3），一键带入双语 PDF 凭证或导出单行 CSV。 |
 | **从 Excel/CSV 批量填英阿双语 HR 与财务 PDF** | [英文工作台](https://otiapois.github.io/arabiform/arabic-pdf-form-filler/) · [阿语工作台](https://otiapois.github.io/arabiform/ar/pdf-mail-merge/) · [考勤与请假](https://otiapois.github.io/arabiform/ar/arabic-hr-attendance-leave-pdf/) · [采购单与工资单](https://otiapois.github.io/arabiform/ar/arabic-purchase-order-payslip-pdf/) | 10 款内置 A4 双语 AcroForm 模板，自动 `{{Tafqeet}}` 与 `{{HijriDate}}`，保护 `00123` / `PO-00123` 前导零，Web Worker 导出 ZIP/PDF。 |
 | **排查阿语音符裁剪、BiDi 混排错乱与打印边距** | [EN 混排预检](https://otiapois.github.io/arabiform/arabic-pdf-bidi-preflight/) · [AR 混排预检](https://otiapois.github.io/arabiform/ar/arabic-pdf-bidi-preflight/) · [前导零指南](https://otiapois.github.io/arabiform/preserve-leading-zeros-pdf/) | HarfBuzz 字形边界预检（PyMuPDF 4× 实测 0 像素裁剪）、10 项 BiDi 检查、隐藏控制符安全清理与 5 mm 印前检查。 |

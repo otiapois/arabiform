@@ -6,13 +6,13 @@
 
 [Open Auto-Fill PDF Forms (GitHub Pages)](https://otiapois.github.io/arabiform/) · [Arabic RTL (`?lang=ar`)](https://otiapois.github.io/arabiform/?lang=ar) · [Simplified Chinese (`?lang=zh`)](https://otiapois.github.io/arabiform/?lang=zh) · [Full Advanced Workbench (`?mode=advanced`)](https://otiapois.github.io/arabiform/?mode=advanced) · [SmartBio Tools Mirror](https://www.smartbiocreator.top/tools/arabiform/)
 
-**New in v4.3.0.** Choose an Arabic, English or Simplified Chinese appreciation certificate. Generate one PDF or use a CSV or Excel roster for the same template. The Arabic guide is available at `/ar/arabic-appreciation-certificate-pdf/` in the build. [Certificate fields and batch workflow](docs/subsystems/commercial-pdf.md#appreciation-and-completion-certificates)
+**New in v4.3.0.** Generate Arabic (`شهادة شكر وتقدير` with automatic tabular Hijri date), English, or Simplified Chinese appreciation & completion certificates as one PDF or an Excel/CSV batch (`0` tofu, blank stamp frame by default, WCAG AAA `9.93:1` primary button contrast, `5,989 B` cold entry JS, `96,015` fixed-seed fuzz cases). Open the script-free (`0 B` JS) Arabic guide at [شهادة شكر وتقدير PDF](https://otiapois.github.io/arabiform/ar/arabic-appreciation-certificate-pdf/). [Certificate fields and batch workflow](docs/subsystems/commercial-pdf.md#appreciation-and-completion-certificates)
 
 ### What do you need to do right now? (5-Second Router)
 
 | Your Urgent Job | Open Locally in 1 Click | What Runs on Your Device |
 | --- | --- | --- |
-| **Generate 1 Clean Commercial PDF Fast (EN / 简体中文 / AR)** | [English (`?lang=en`)](https://otiapois.github.io/arabiform/?lang=en) · [العربية (`?lang=ar`)](https://otiapois.github.io/arabiform/?lang=ar) · [简体中文 (`?lang=zh`)](https://otiapois.github.io/arabiform/?lang=zh) | 15 A4 templates (USD, RMB financial uppercase via local OFL CJK font, SAR/GCC Tafqeet), live A4 preview with empty-field auto-hide, `+ Custom template` modal, and honest optional 3-mode stamp (hand-stamp frame / upload your own image / hide — zero fake seals). |
+| **Generate 1 Clean Commercial PDF or Appreciation Certificate (EN / 简体中文 / AR)** | [English (`?lang=en`)](https://otiapois.github.io/arabiform/?lang=en) · [العربية (`?lang=ar`)](https://otiapois.github.io/arabiform/?lang=ar) · [简体中文 (`?lang=zh`)](https://otiapois.github.io/arabiform/?lang=zh) · [شهادة شكر وتقدير](https://otiapois.github.io/arabiform/ar/arabic-appreciation-certificate-pdf/) | 15 A4 templates incl. the 3-language Appreciation Certificate Trio (USD, RMB financial uppercase via local OFL CJK font, SAR/GCC Tafqeet + Hijri date), live A4 preview with empty-field auto-hide, `+ Custom template` modal, and honest optional 3-mode stamp (hand-stamp frame / upload your own image / hide — zero fake seals). |
 | **Calculate Saudi EOSB, Tafqeet, Hijri Date, or Nitaqat Ratio** | [Saudi EOSB](https://otiapois.github.io/arabiform/ar/saudi-end-of-service-calculator-pdf/) · [Tafqeet (8 Currencies)](https://otiapois.github.io/arabiform/ar/tafqeet-numbers-to-arabic-words/) · [Hijri ↔ Gregorian](https://otiapois.github.io/arabiform/ar/hijri-gregorian-date-converter-pdf/) · [Saudi Nitaqat](https://otiapois.github.io/arabiform/ar/saudi-nitaqat-calculator/) | Instant independent estimation aids (not affiliated with HRSD/Qiwa; Art. 85 exact 5-year `1/3` resignation rule) with 1-click PDF handoff & CSV backup. |
 | **Batch-Fill Arabic/English HR & Finance PDFs from Excel/CSV** | [EN Form Filler](https://otiapois.github.io/arabiform/arabic-pdf-form-filler/) · [AR Mail Merge](https://otiapois.github.io/arabiform/ar/pdf-mail-merge/) · [HR Attendance & Leave](https://otiapois.github.io/arabiform/ar/arabic-hr-attendance-leave-pdf/) · [PO & Payslip](https://otiapois.github.io/arabiform/ar/arabic-purchase-order-payslip-pdf/) | 10 built-in A4 bilingual AcroForm starters, auto `{{Tafqeet}}` & `{{HijriDate}}`, leading-zero ID protection (`00123`, `PO-00123`), Web Worker ZIP/PDF export. |
 | **Catch Clipped Arabic Diacritics, BiDi Flips & Print Margins** | [EN BiDi Preflight](https://otiapois.github.io/arabiform/arabic-pdf-bidi-preflight/) · [AR BiDi Preflight](https://otiapois.github.io/arabiform/ar/arabic-pdf-bidi-preflight/) · [Leading Zeros Guide](https://otiapois.github.io/arabiform/preserve-leading-zeros-pdf/) | HarfBuzz ink-bounds preflight (`0` clipped pixels verified at PyMuPDF 4×), 10-point BiDi check, safe hidden-mark cleanup, and print-margin audit. |
@@ -20,7 +20,7 @@
 <details>
 <summary>Full technical capability catalog (browser workbench & offline CLI)</summary>
 
-Open `/?mode=advanced` (or the **Advanced settings** drawer on `/`) for the full power workbench in English, Arabic RTL, or Simplified Chinese: create reusable AcroForm templates from scratch or over flat/scanned PDFs (`Design fields`), assemble multi-template per-person print packets with bilingual TOCs, generate itemized statements, compare template versions or batch exports for selective reprinting, extract saved AcroForm values to CSV/XLSX, verify delivered PDFs or QR receipts against SHA-256 custody manifests, consolidate cross-batch custody ledgers, and generate copy-paste POSIX/PowerShell CLI recipes. See [Static build](#static-build) for all 15 route paths.
+Open `/?mode=advanced` (or the **Advanced settings** drawer on `/`) for the full power workbench in English, Arabic RTL, or Simplified Chinese: create reusable AcroForm templates from scratch or over flat/scanned PDFs (`Design fields`), assemble multi-template per-person print packets with bilingual TOCs, generate itemized statements, compare template versions or batch exports for selective reprinting, extract saved AcroForm values to CSV/XLSX, verify delivered PDFs or QR receipts against SHA-256 custody manifests, consolidate cross-batch custody ledgers, and generate copy-paste POSIX/PowerShell CLI recipes. See [Static build](#static-build) for all 16 route paths (including 7 script-free `0 B` JS static guides).
 
 </details>
 
@@ -439,19 +439,19 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 
 ## العربية
 
-**الجديد في v4.3.0.** اختر شهادة شكر أو إتمام دورة بالعربية أو الإنجليزية أو الصينية المبسطة. نزّل ملف PDF واحدًا أو املأ القالب من جدول Excel أو CSV. يفتح دليل شهادات الشكر القالب العربي مباشرة، ويُترك مكان الختم فارغًا.
-
 [English](#arabiform) · **العربية** · [简体中文](README.zh-CN.md)
 
-**تعبئة وإنشاء نماذج PDF التجارية بالعربية والإنجليزية والصينية المبسّطة، وتعبئة دفعات Excel/CSV، وتشغيل حاسبات نهاية الخدمة والتفقيط ونطاقات محليًا 100% داخل المتصفح (`connect-src 'none'`، `6.0 kB` JavaScript أولي، صفر رفع ملفات، مفتوح المصدر بترخيص MIT).**
+**تعبئة وإنشاء نماذج PDF التجارية بالعربية والإنجليزية والصينية المبسّطة، وتعبئة دفعات Excel/CSV، وتشغيل حاسبات نهاية الخدمة والتفقيط ونطاقات محليًا 100% داخل المتصفح (`connect-src 'none'`، `5,989 B` JavaScript أولي، صفر رفع ملفات، مفتوح المصدر بترخيص MIT).**
 
 [افتح تعبئة وإنشاء نماذج PDF (العربية)](https://otiapois.github.io/arabiform/?lang=ar) · [واجهة الأدوات الكاملة (`?mode=advanced`)](https://otiapois.github.io/arabiform/?mode=advanced&lang=ar) · [مرآة SmartBio](https://www.smartbiocreator.top/tools/arabiform/?lang=ar)
+
+**الجديد في v4.3.0.** أنشئ [شهادة شكر وتقدير PDF](https://otiapois.github.io/arabiform/ar/arabic-appreciation-certificate-pdf/) (صفحة دليل ثابتة سابعة بـ `0 B` JavaScript) أو شهادة إتمام دورة بالعربية مع التاريخ الهجري الحسابي، أو بالإنجليزية، أو بالصينية المبسّطة — كملف واحد أو دفعة من Excel/CSV مع تباين أزرار WCAG AAA (`9.93:1`) و`96,015` عينة fuzz دون أختام وهمية.
 
 ### ماذا تحتاج إنجازه الآن؟ (دليل الوصول خلال 5 ثوانٍ)
 
 | مهمّتك العاجلة | افتح الأداة محليًا بنقرة واحدة | ما يُنفَّذ على جهازك |
 | --- | --- | --- |
-| **إنشاء ملف PDF تجاري سريع (عربي / إنجليزي / صيني)** | [العربية (`?lang=ar`)](https://otiapois.github.io/arabiform/?lang=ar) · [English (`?lang=en`)](https://otiapois.github.io/arabiform/?lang=en) · [简体中文 (`?lang=zh`)](https://otiapois.github.io/arabiform/?lang=zh) | 15 قالبًا تجاريًا معزول اللغة بمقاس A4 (تفقيط عربي، USD، CNY مع خط CJK محلي)، معاينة A4 فورية تخفي الحقول الفارغة، نافذة `+ قالب مخصص`، وختم اختياري صادق (إطار للختم اليدوي / رفع صورتك / إخفاء — صفر أختام وهمية). |
+| **إنشاء ملف PDF تجاري أو شهادة شكر وتقدير (عربي / إنجليزي / صيني)** | [العربية (`?lang=ar`)](https://otiapois.github.io/arabiform/?lang=ar) · [English (`?lang=en`)](https://otiapois.github.io/arabiform/?lang=en) · [简体中文 (`?lang=zh`)](https://otiapois.github.io/arabiform/?lang=zh) · [شهادة شكر وتقدير](https://otiapois.github.io/arabiform/ar/arabic-appreciation-certificate-pdf/) | 15 قالبًا تجاريًا معزول اللغة بمقاس A4 تشمل ثلاثية شهادات الشكر والتقدير، معاينة A4 فورية تخفي الحقول الفارغة، نافذة `+ قالب مخصص`، وختم اختياري صادق (إطار للختم اليدوي / رفع صورتك / إخفاء — صفر أختام وهمية). |
 | **حساب مكافأة نهاية الخدمة، التفقيط، التاريخ الهجري، أو نسبة نطاقات** | [نهاية الخدمة](https://otiapois.github.io/arabiform/ar/saudi-end-of-service-calculator-pdf/) · [التفقيط (8 عملات)](https://otiapois.github.io/arabiform/ar/tafqeet-numbers-to-arabic-words/) · [هجري ↔ ميلادي](https://otiapois.github.io/arabiform/ar/hijri-gregorian-date-converter-pdf/) · [نطاقات التقديرية](https://otiapois.github.io/arabiform/ar/saudi-nitaqat-calculator/) | حاسبات تقديرية مستقلة (غير تابعة لـ HRSD أو قوى؛ قاعدة المادة 85 للثلث عند 5 سنوات بالضبط) مع نقل فوري إلى قوالب PDF ونسخة CSV. |
 | **تعبئة نماذج الموارد البشرية والمالية PDF من Excel/CSV** | [تعبئة PDF بالعربية](https://otiapois.github.io/arabiform/ar/pdf-mail-merge/) · [الحضور والإجازات](https://otiapois.github.io/arabiform/ar/arabic-hr-attendance-leave-pdf/) · [أمر شراء وكشف راتب](https://otiapois.github.io/arabiform/ar/arabic-purchase-order-payslip-pdf/) | 10 قوالب A4 ثنائية اللغة، تفقيط تلقائي `{{Tafqeet}}` وتاريخ هجري `{{HijriDate}}`، حفظ الأصفار البادئة (`00123`، `PO-00123`)، تصدير ZIP/PDF عبر Web Worker. |
 | **فحص قصّ التشكيل واتجاه النص العربي (BiDi) وهوامش الطباعة** | [فحص النص العربي والطباعة](https://otiapois.github.io/arabiform/ar/arabic-pdf-bidi-preflight/) · [حفظ الأصفار البادئة (EN)](https://otiapois.github.io/arabiform/preserve-leading-zeros-pdf/) | فحص حدود الحروف والتشكيل عبر HarfBuzz (0 بكسل مقصوص بدقة 4× في PyMuPDF)، فحص BiDi من 10 نقاط، وتدقيق هوامش الأمان للطباعة. |
@@ -459,7 +459,7 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 <details>
 <summary>فهرس القدرات التقنية الكاملة (واجهة المتصفح `/?mode=advanced` وسطر الأوامر CLI)</summary>
 
-افتح `/?mode=advanced` للوصول الكامل إلى إنشاء قوالب AcroForm من الصفر أو فوق ملفات PDF المسطّحة والممسوحة ضوئيًا، وتجميع حزم المستندات لكل شخص مع فهرس ثنائي اللغة، وإصدار الكشوف المفصّلة، ومقارنة الدفعات لإعادة الطباعة الانتقائية، واستخراج قيم الحقول إلى CSV/XLSX، والتحقّق من بصمات SHA-256 ورموز QR، ودمج سجلات الحيازة، وبناء أوامر سطر الأوامر الجاهزة للنسخ (POSIX وPowerShell). راجع [قسم بناء الموقع](#بناء-الموقع-ونشره) لقائمة المسارات الـ 15 الكاملة.
+افتح `/?mode=advanced` للوصول الكامل إلى إنشاء قوالب AcroForm من الصفر أو فوق ملفات PDF المسطّحة والممسوحة ضوئيًا، وتجميع حزم المستندات لكل شخص مع فهرس ثنائي اللغة، وإصدار الكشوف المفصّلة، ومقارنة الدفعات لإعادة الطباعة الانتقائية، واستخراج قيم الحقول إلى CSV/XLSX، والتحقّق من بصمات SHA-256 ورموز QR، ودمج سجلات الحيازة، وبناء أوامر سطر الأوامر الجاهزة للنسخ (POSIX وPowerShell). راجع [قسم بناء الموقع](#بناء-الموقع-ونشره) لقائمة المسارات الـ 16 الكاملة (منها 7 أدلة ثابتة بـ `0 B` JavaScript).
 
 </details>
 
