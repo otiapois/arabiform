@@ -4,7 +4,7 @@ import * as actions from './startup-actions';
 import type { translator } from './labels';
 import type { MenaStarterLaunch } from './mena-routes';
 
-const root = document.querySelector('#root')!;
+const root = document.querySelector<HTMLDivElement>('#root')!;
 const base = import.meta.env.BASE_URL;
 const routePath = '/' + (location.pathname.startsWith(base) ? location.pathname.slice(base.length).replace(/\/$/, '') : '');
 
@@ -26,15 +26,20 @@ if (import.meta.env.DEV) {
       await Promise.all([import('./labels'), import('./mena-routes'), import('./bidi-preflight-route')]);
     const devMena = (Object.keys(menaPaths) as Array<keyof typeof menaPaths>).find(key => menaPaths[key] === routePath);
     const devCompanion = (Object.values(companionPaths) as string[]).includes(routePath);
+    const devCertificate = routePath === '/ar/arabic-appreciation-certificate-pdf';
     const arabic = routePath === workbenchPaths.ar
-      || routePath === bidiPreflightPaths.ar || Boolean(devMena || devCompanion);
+      || routePath === bidiPreflightPaths.ar || Boolean(devMena || devCompanion || devCertificate);
     const locale = arabic ? 'ar' : 'en';
     document.documentElement.lang = locale;
     document.documentElement.dir = arabic ? 'rtl' : 'ltr';
 
     const href = (path: string) => base + path.slice(1) + (base !== '/' && path !== '/' ? '/' : '');
 
-    if (devCompanion) {
+    if (devCertificate) {
+      void import('./pages/AppreciationCertificateLandingShell').then(({ AppreciationCertificateLandingShell }) => {
+        createRoot(root).render(<AppreciationCertificateLandingShell href={href} />);
+      });
+    } else if (devCompanion) {
       if (routePath === companionPaths.eosb) {
         void import('./pages/SaudiEosbLandingShell').then(({ SaudiEosbLandingShell }) => {
           createRoot(root).render(<SaudiEosbLandingShell href={href} engineUrl={base + 'src/core/calculators/saudi-eosb.ts'} />);
@@ -77,8 +82,8 @@ if (import.meta.env.DEV) {
       const initialTab = params.get('tab') === 'batch' || location.hash === '#tab=batch' ? 'batch' : 'single';
       document.documentElement.lang = simpleLocale;
       document.documentElement.dir = simpleLocale === 'ar' ? 'rtl' : 'ltr';
-      void import('./p2/SimpleHomeShell').then(({ SimpleHomeShell }) => {
-        createRoot(root).render(<SimpleHomeShell initialLocale={simpleLocale} initialTab={initialTab} base={base} />);
+      void import('./SimpleHomeApp').then(({ mountSimpleHome }) => {
+        mountSimpleHome(root, { initialLocale: simpleLocale, initialTab, base, drainQueued: () => [], onMounted() {} });
       });
     } else {
       const workbench = routePath === workbenchPaths[locale];

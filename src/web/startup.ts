@@ -11,12 +11,8 @@ export type WorkbenchEntryMode = 'default' | 'advanced';
 export type StartupLocale = 'en' | 'ar' | 'zh-CN';
 
 function normalizeLocale(raw: string | null | undefined): StartupLocale | null {
-  if (!raw) return null;
-  const v = raw.trim().toLowerCase();
-  if (v === 'ar' || v.startsWith('ar-')) return 'ar';
-  if (v === 'zh' || v === 'zh-cn' || v.startsWith('zh-')) return 'zh-CN';
-  if (v === 'en' || v.startsWith('en-')) return 'en';
-  return null;
+  const lang = raw?.trim().toLowerCase().split('-', 1)[0];
+  return lang === 'zh' ? 'zh-CN' : lang === 'ar' || lang === 'en' ? lang : null;
 }
 
 function resolveSimpleLocale(params: URLSearchParams): StartupLocale {
@@ -40,7 +36,8 @@ if (import.meta.env.DEV) {
   void import('./main');
 } else {
   const root = document.querySelector<HTMLDivElement>('#root')!;
-  const path = location.pathname;
+  const { pathname: path, hash } = location;
+  const startsDemo = hash === '#bidi-preflight-demo' || hash.startsWith('#mena-starter=');
   const base = import.meta.env.BASE_URL;
   const params = new URLSearchParams(location.search);
   const mode = entryMode(params);
@@ -48,8 +45,7 @@ if (import.meta.env.DEV) {
   const isSimpleHome = Boolean(root.querySelector('[data-simple-home="true"]'));
 
   if (isSimpleHome) {
-    const hash = location.hash;
-    const forceAdvanced = mode === 'advanced' || hash === '#bidi-preflight-demo' || hash.startsWith('#mena-starter=');
+    const forceAdvanced = mode === 'advanced' || startsDemo;
     const initialLocale = resolveSimpleLocale(params);
 
     if (forceAdvanced) {
@@ -127,12 +123,11 @@ if (import.meta.env.DEV) {
       root.addEventListener('input', captureSimpleValue, true);
       root.addEventListener('change', captureSimpleValue, true);
 
-      if (initialLocale !== 'en' || initialTab !== 'single') activateSimple();
+      if (initialLocale !== 'en' || initialTab !== 'single' || params.has('template')) activateSimple();
     }
   } else {
     const arabic = document.documentElement.lang === 'ar';
     const isWorkbench = path === base || path.replace(/\/$/, '') === base + 'ar/pdf-mail-merge';
-    const hash = isWorkbench ? location.hash : '';
     const queued: WorkbenchIntent[] = [];
     let loading = false;
 
@@ -146,7 +141,7 @@ if (import.meta.env.DEV) {
         arabic,
         locale: arabic ? 'ar' : 'en',
         path,
-        hash,
+        hash: isWorkbench ? hash : '',
         actions,
         mode,
         ready(receive) {
@@ -178,6 +173,6 @@ if (import.meta.env.DEV) {
 
     for (const event of actions.fillEventTypes) root.addEventListener(event, capture, true);
     document.addEventListener('keydown', captureShortcut, true);
-    if (hash === '#bidi-preflight-demo' || hash.startsWith('#mena-starter=')) activate();
+    if (isWorkbench && startsDemo) activate();
   }
 }

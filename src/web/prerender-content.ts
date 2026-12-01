@@ -19,3 +19,4 @@ export { SaudiEosbLandingShell, eosbLanding } from './pages/SaudiEosbLandingShel
 export { HijriDateLandingShell, hijriLanding } from './pages/HijriDateLandingShell';
 export { NitaqatLandingShell, nitaqatLanding } from './pages/NitaqatLandingShell';
 export { ProcurementPayslipLandingShell, procurementPayrollLanding } from './pages/ProcurementPayslipLandingShell';
+export { AppreciationCertificateLandingShell, appreciationCertificateLanding } from './pages/AppreciationCertificateLandingShell';

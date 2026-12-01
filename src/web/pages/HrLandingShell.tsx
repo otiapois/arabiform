@@ -1,5 +1,6 @@
 import { bidiPreflightPaths, workbenchPaths } from '../bidi-preflight-route';
 import { menaPaths, menaStarterHash } from '../mena-routes';
+import { LandingFaqList } from './LandingFaqList';
 
 const samples = [
   ['attendance-sheet', 'سجل الحضور والانصراف الشهري'],
@@ -137,14 +138,7 @@ export function HrLandingShell({ href }: { href: (path: string) => string }) {
             <p className="editorial-eyebrow">إجابات مباشرة وشفافة</p>
             <h2 id="hr-faq">أسئلة شائعة</h2>
           </div>
-          <dl className="bidi-faq-grid">
-            {hrLanding.faq.map(([question, answer]) => (
-              <div className="bidi-faq-item" key={question}>
-                <dt>{question}</dt>
-                <dd>{answer}</dd>
-              </div>
-            ))}
-          </dl>
+          <LandingFaqList faq={hrLanding.faq} microdataLanguage="ar" />
         </section>
 
         <nav className="bidi-related-nav" aria-label="روابط ArabiForm">

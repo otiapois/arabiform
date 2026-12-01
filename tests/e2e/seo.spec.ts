@@ -2,12 +2,13 @@ import { readdir } from 'node:fs/promises';
 import { expect, noOverflow, test } from './browser';
 
 const calculators = ['/ar/saudi-end-of-service-calculator-pdf', '/ar/hijri-gregorian-date-converter-pdf', '/ar/saudi-nitaqat-calculator'];
-const routes = ['/', '/arabic-pdf-form-filler', '/ar/pdf-mail-merge', '/arabic-pdf-bidi-preflight', '/ar/arabic-pdf-bidi-preflight',
-  '/preserve-leading-zeros-pdf', '/privacy-and-proof', '/ar/tafqeet-numbers-to-arabic-words',
-  '/ar/arabic-receipt-voucher-pdf', '/ar/arabic-tax-invoice-quote-pdf', '/ar/arabic-hr-attendance-leave-pdf', '/ar/arabic-purchase-order-payslip-pdf',
-  ...calculators];
+const entryFreeLandings = ['/arabic-pdf-bidi-preflight', '/ar/arabic-pdf-bidi-preflight', '/ar/arabic-receipt-voucher-pdf',
+  '/ar/arabic-tax-invoice-quote-pdf', '/ar/arabic-hr-attendance-leave-pdf', '/ar/arabic-purchase-order-payslip-pdf',
+  '/ar/arabic-appreciation-certificate-pdf'];
+const routes = ['/', '/arabic-pdf-form-filler', '/ar/pdf-mail-merge', '/preserve-leading-zeros-pdf', '/privacy-and-proof',
+  '/ar/tafqeet-numbers-to-arabic-words', ...calculators, ...entryFreeLandings];
 
-test('five direct prerendered routes serve distinct metadata and production headers', async ({ page, request }) => {
+test('sixteen direct prerendered routes serve distinct metadata and production headers', async ({ page, request }) => {
   const files = await readdir('dist', { recursive: true });
   expect(files.filter(path => path.endsWith('.html'))).toHaveLength(routes.length);
   const titles = new Set<string>();
@@ -31,6 +32,9 @@ test('five direct prerendered routes serve distinct metadata and production head
         language: doc.documentElement.lang, direction: doc.documentElement.dir,
         namedForms: doc.querySelectorAll('form[name]').length, heading: doc.querySelector('h1')!.textContent,
         schema: Array.from(doc.querySelectorAll('script[type="application/ld+json"]'), node => JSON.parse(node.textContent!)),
+        scriptCount: doc.querySelectorAll('script').length,
+        microdata: Array.from(doc.querySelectorAll('[itemscope][itemtype]:not([itemprop])'), node => node.getAttribute('itemtype')),
+        questions: doc.querySelectorAll('[itemtype="https://schema.org/FAQPage"] [itemprop="mainEntity"] [itemprop="acceptedAnswer"] [itemprop="text"]').length,
       };
     }, await response!.text());
     titles.add(meta.title);
@@ -39,8 +43,15 @@ test('five direct prerendered routes serve distinct metadata and production head
     expect(meta.heading).toBeTruthy();
     expect(meta.description).toBeTruthy();
     expect(new URL(meta.canonical).pathname).toBe(route);
-    expect(meta.schema.map(entry => entry['@type']).sort()).toEqual(['FAQPage', 'SoftwareApplication']);
-    expect(meta.schema.find(entry => entry['@type'] === 'FAQPage').mainEntity.length).toBeGreaterThan(0);
+    if (entryFreeLandings.includes(route)) {
+      expect(meta.scriptCount).toBe(0);
+      expect(meta.microdata.sort()).toEqual(['https://schema.org/FAQPage', 'https://schema.org/SoftwareApplication']);
+      expect(meta.questions).toBeGreaterThan(0);
+      await expect(page.locator('script')).toHaveCount(0);
+    } else {
+      expect(meta.schema.map(entry => entry['@type']).sort()).toEqual(['FAQPage', 'SoftwareApplication']);
+      expect(meta.schema.find(entry => entry['@type'] === 'FAQPage').mainEntity.length).toBeGreaterThan(0);
+    }
     expect(meta.language).toBe(route.startsWith('/ar/') ? 'ar' : 'en');
     expect(meta.direction).toBe(route.startsWith('/ar/') ? 'rtl' : 'ltr');
     expect(meta.namedForms).toBe(0);

@@ -2,6 +2,7 @@ import { createRoot, hydrateRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { SimpleHomeShell, type SimpleHomeReadyApi } from './p2/SimpleHomeShell';
 import type { SimpleLocale } from './p2/simple-i18n';
+import { readTemplateQuery } from './p2/template-query';
 
 export type SimpleQueuedAction =
   | { kind: 'click'; selector: string }
@@ -55,6 +56,7 @@ function replayAction(action: SimpleQueuedAction) {
 
 export function mountSimpleHome(root: HTMLDivElement, options: SimpleEntryOptions) {
   const { initialLocale, initialTab, base, drainQueued, onMounted } = options;
+  const initialTemplate = readTemplateQuery(location.search);
   let flushed = false;
   const handleReady = (api: SimpleHomeReadyApi) => {
     if (flushed) return;
@@ -74,17 +76,11 @@ export function mountSimpleHome(root: HTMLDivElement, options: SimpleEntryOption
     }
   };
 
-  const element = (
-    <SimpleHomeShell
-      initialLocale={initialLocale}
-      initialTab={initialTab}
-      base={base}
-      onReady={handleReady}
-    />
-  );
+  const initialProps = { initialLocale, initialTab, initialTemplate, base };
+  const element = <SimpleHomeShell {...initialProps} onReady={handleReady} />;
 
   // Use hydrateRoot when the server-rendered EN default matches; otherwise mount fresh with createRoot to avoid mismatch warnings.
-  if (initialLocale === 'en' && initialTab === 'single' && root.querySelector('[data-simple-home="true"]')) {
+  if (initialLocale === 'en' && initialTab === 'single' && !initialTemplate && root.querySelector('[data-simple-home="true"]')) {
     hydrateRoot(root, element);
   } else {
     const reactRoot = createRoot(root);

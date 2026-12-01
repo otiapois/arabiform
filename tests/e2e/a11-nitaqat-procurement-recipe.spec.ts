@@ -45,7 +45,7 @@ test('A11 both Arabic routes are two clicks from home, mount-local, and cold wit
   await page.locator('a.locale').click();
   await expect(page).toHaveURL(workbench);
   const sitemap = await (await request.get(base + 'sitemap.xml')).text();
-  expect([...sitemap.matchAll(/<loc>/g)]).toHaveLength(15);
+  expect([...sitemap.matchAll(/<loc>/g)]).toHaveLength(16);
   const scripts = scriptsRequested(page);
   for (const [path, idle] of [[nitaqat, ['calculator.js']], [procurement, []]] as const) {
     const previous = scripts.length;
@@ -61,8 +61,22 @@ test('A11 both Arabic routes are two clicks from home, mount-local, and cold wit
     const canonical = await page.locator('link[rel="canonical"]').getAttribute('href');
     expect(new URL(canonical!).pathname).toBe(path);
     expect(sitemap).toContain('<loc>' + canonical + '</loc>');
-    const schemas = await page.locator('script[type="application/ld+json"]').allTextContents();
-    const structured = schemas.map(schema => JSON.parse(schema));
+    const structured = path === nitaqat
+      ? (await page.locator('script[type="application/ld+json"]').allTextContents()).map(schema => JSON.parse(schema))
+      : await page.locator('[itemscope][itemtype]:not([itemprop])').evaluateAll(items => items.map(item => ({
+        '@type': item.getAttribute('itemtype')?.split('/').at(-1),
+        mainEntity: Array.from(item.querySelectorAll('[itemprop="mainEntity"]'), entity => ({
+          '@type': entity.getAttribute('itemtype')?.split('/').at(-1),
+          name: entity.querySelector('[itemprop="name"]')?.textContent,
+          acceptedAnswer: {
+            '@type': entity.querySelector('[itemprop="acceptedAnswer"]')?.getAttribute('itemtype')?.split('/').at(-1),
+            text: entity.querySelector('[itemprop="acceptedAnswer"] [itemprop="text"]')?.textContent,
+          },
+        })),
+      })));
+    if (path === procurement) {
+      await expect(page.locator('script, [itemprop~="aggregateRating"], [itemprop~="ratingValue"], [itemprop~="reviewRating"]')).toHaveCount(0);
+    }
     expect(structured.map(schema => schema['@type']).sort()).toEqual(['FAQPage', 'SoftwareApplication']);
     const faq = await page.locator('.a11-faq-list > div').evaluateAll(rows => rows.map(row => ({
       '@type': 'Question',
@@ -70,7 +84,7 @@ test('A11 both Arabic routes are two clicks from home, mount-local, and cold wit
       acceptedAnswer: { '@type': 'Answer', text: row.querySelector('dd')!.textContent },
     })));
     expect(structured.find(schema => schema['@type'] === 'FAQPage').mainEntity).toEqual(faq);
-    expect(schemas.join('')).not.toMatch(/aggregateRating|ratingValue|reviewRating/);
+    expect(JSON.stringify(structured)).not.toMatch(/aggregateRating|ratingValue|reviewRating/);
     await expect(page.locator('style, [style], form[name]')).toHaveCount(0);
     const description = (await page.locator('meta[name="description"]').getAttribute('content'))!;
     expect(description.length).toBeLessThanOrEqual(155);

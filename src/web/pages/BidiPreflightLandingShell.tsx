@@ -1,5 +1,6 @@
 import { bidiPreflightDemoHash, bidiPreflightPaths, workbenchPaths } from '../bidi-preflight-route';
 import { CompetitorProofCard } from '../components/CompetitorProofCard';
+import { LandingFaqList } from './LandingFaqList';
 
 export const bidiPreflightLandings = {
   en: {
@@ -260,14 +261,7 @@ export function BidiPreflightLandingShell({ locale, href }: {
               {arabic ? 'أسئلة شائعة' : 'Frequently asked questions'}
             </h2>
           </div>
-          <dl className="bidi-faq-grid">
-            {copy.faq.map(([question, answer]) => (
-              <div className="bidi-faq-item" key={question}>
-                <dt>{question}</dt>
-                <dd>{answer}</dd>
-              </div>
-            ))}
-          </dl>
+          <LandingFaqList faq={copy.faq} microdataLanguage={locale} />
         </section>
 
         <nav

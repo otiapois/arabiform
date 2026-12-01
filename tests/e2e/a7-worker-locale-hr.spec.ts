@@ -254,8 +254,8 @@ test('A7 entry-free Arabic HR guide opens both real leading-zero starter ZIPs', 
     await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
     expect(new URL((await page.locator('link[rel="canonical"]').getAttribute('href'))!).pathname).toBe(hrRoute);
-    const structured = await page.locator('script[type="application/ld+json"]').allTextContents();
-    expect(structured.some(copy => JSON.parse(copy)['@type'] === 'SoftwareApplication')).toBe(true);
+    await expect(page.locator('[itemscope][itemtype="https://schema.org/SoftwareApplication"]')).toHaveCount(1);
+    await expect(page.locator('script')).toHaveCount(0);
     if (id === 'attendance-sheet') {
       await auditPage(page, 'idle');
       const screenDir = process.env.ARABIFORM_A7_SCREENSHOT_DIR;

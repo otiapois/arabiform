@@ -1,5 +1,6 @@
 import { workbenchPaths } from '../bidi-preflight-route';
 import { companionPaths, menaStarterHash } from '../mena-routes';
+import { LandingFaqList } from './LandingFaqList';
 
 export const procurementPayrollLanding = {
   path: companionPaths.procurementPayroll,
@@ -109,7 +110,7 @@ export function ProcurementPayslipLandingShell({ href }: { href: (path: string) 
             <p className="editorial-eyebrow">إجابات مباشرة وشفافة</p>
             <h2 id="procurement-payroll-faq">أسئلة شائعة</h2>
           </div>
-          <dl className="a11-faq-list">{procurementPayrollLanding.faq.map(([question, answer]) => <div key={question}><dt>{question}</dt><dd>{answer}</dd></div>)}</dl>
+          <LandingFaqList faq={procurementPayrollLanding.faq} microdataLanguage="ar" className="a11-faq-list" itemClassName="" />
         </section>
 
         <nav className="a11-nav" aria-label="أدوات ArabiForm">
