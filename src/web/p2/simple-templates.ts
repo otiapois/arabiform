@@ -1,3 +1,4 @@
+import { isAppreciationCertificate } from '../../core/commercial/certificate-templates';
 import type {
   CommercialPdfInput,
   CommercialTemplateId,
@@ -10,6 +11,8 @@ import type {
 } from '../../core/commercial/index';
 import type { MenaStarterId } from '../../core/templates/mena-starter-ids';
 import type { DocLanguage, SimpleLocale } from './simple-i18n';
+
+export { isAppreciationCertificate, type AppreciationCertificateId } from '../../core/commercial/certificate-templates';
 
 export type BuiltinTemplateId = P2MenaTemplateId | CommercialTemplateId;
 export type ActiveTemplateId = BuiltinTemplateId | `custom:${string}`;
@@ -73,6 +76,17 @@ export const ALL_MENA_STARTER_CATALOG: readonly {
   { id: 'attendance-sheet', title: { ar: 'كشف حضور وانصراف', en: 'Attendance Sheet', 'zh-CN': '月度考勤表' }, desc: { ar: 'سجل شهري للموظف', en: 'Monthly employee log', 'zh-CN': '员工月度考勤记录' } },
   { id: 'leave-request', title: { ar: 'طلب إجازة', en: 'Leave Request Form', 'zh-CN': '双语请假申请表' }, desc: { ar: 'نوع الإجازة والأيام والتواريخ', en: 'Leave type, days & dates', 'zh-CN': '假别、天数与起止日期' } },
 ];
+
+const appreciationFields = [
+  { key: 'clientOrEmployee', labelKey: 'certificateRecipient', layer: 1, required: true },
+  { key: 'companyName', labelKey: 'certificateIssuer', layer: 1, required: true },
+  { key: 'description', labelKey: 'certificateReason', layer: 1, required: true },
+  { key: 'date', labelKey: 'date', layer: 1, required: true, kind: 'date', dir: 'ltr' },
+  { key: 'hours', labelKey: 'certificateHours', layer: 2, kind: 'number', dir: 'ltr' },
+  { key: 'docNo', labelKey: 'certificateSerial', layer: 2, dir: 'auto' },
+  { key: 'signerRight', labelKey: 'certificateSignatory', layer: 2 },
+] as const satisfies readonly (SimpleFieldSpec & { key: keyof CommercialPdfInput })[];
+const appreciationSubtitle = { ar: 'للتقدير وإتمام الدورات', en: 'For recognition and course completion', 'zh-CN': '适用于表彰与培训结业' };
 
 export const BUILTIN_TEMPLATES: readonly SimpleTemplateSpec[] = [
   // ========= ARABIC / BILINGUAL MENA (4) =========
@@ -598,6 +612,63 @@ export const BUILTIN_TEMPLATES: readonly SimpleTemplateSpec[] = [
       signerRight: '华星贸易有限公司 人力资源部',
     },
   },
+  {
+    id: 'ar-certificate-appreciation',
+    docLang: 'ar',
+    badge: { ar: 'هجري وميلادي', en: 'Hijri and Gregorian', 'zh-CN': '回历与公历' },
+    title: { ar: 'شهادة شكر وتقدير', en: 'Certificate of Appreciation (Arabic)', 'zh-CN': '阿语感谢与表彰证书' },
+    subtitle: appreciationSubtitle,
+    defaultStamp: 'blank-slot',
+    hasMoneyTotal: false,
+    fields: appreciationFields,
+    defaults: {
+      clientOrEmployee: 'سَلْمَى بِنْتُ يَاسِين',
+      companyName: 'مركز النور للتدريب',
+      description: 'تقديرًا لجهودها في إتمام دورة إدارة المشاريع',
+      date: '2026-11-30',
+      hours: '12',
+      docNo: '00123',
+      signerRight: 'مدير التدريب',
+    },
+  },
+  {
+    id: 'en-certificate',
+    docLang: 'en',
+    badge: { ar: 'بالإنجليزية', en: 'English', 'zh-CN': '英文' },
+    title: { ar: 'شهادة تقدير بالإنجليزية', en: 'Certificate of Appreciation', 'zh-CN': '英文表彰证书' },
+    subtitle: appreciationSubtitle,
+    defaultStamp: 'blank-slot',
+    hasMoneyTotal: false,
+    fields: appreciationFields,
+    defaults: {
+      clientOrEmployee: 'Avery Morgan',
+      companyName: 'Northfield Training Center',
+      description: 'For completing the Project Management Foundations course.',
+      date: '2026-11-30',
+      hours: '12',
+      docNo: '00123',
+      signerRight: 'Training Director',
+    },
+  },
+  {
+    id: 'zh-appreciation',
+    docLang: 'zh',
+    badge: { ar: 'بالصينية المبسطة', en: 'Simplified Chinese', 'zh-CN': '简体中文' },
+    title: { ar: 'شهادة تقدير بالصينية', en: 'Certificate of Honor (Chinese)', 'zh-CN': '荣誉证书' },
+    subtitle: appreciationSubtitle,
+    defaultStamp: 'blank-slot',
+    hasMoneyTotal: false,
+    fields: appreciationFields,
+    defaults: {
+      clientOrEmployee: '周子昂',
+      companyName: '华星培训中心',
+      description: '圆满完成项目管理课程，特颁此证。',
+      date: '2026-11-30',
+      hours: '12',
+      docNo: '00123',
+      signerRight: '培训主管',
+    },
+  },
 ];
 
 export function templatesForDocLang(docLang: DocLanguage): readonly SimpleTemplateSpec[] {
@@ -817,6 +888,9 @@ export function computeTemplateSummary(
   template: SimpleTemplateSpec,
   values: Record<string, string>,
 ): { total: number; subtotal: number; taxAmount: number; currency: string; eosb?: ReturnType<typeof computeLiveEosb> } {
+  if (isAppreciationCertificate(template.id)) {
+    return { total: 0, subtotal: 0, taxAmount: 0, currency: '' };
+  }
   const currency = values.currency || template.defaultCurrency || 'USD';
   if (template.id === 'eosb-settlement') {
     const eosb = computeLiveEosb(values);
@@ -865,6 +939,14 @@ export function buildP2RequestForBuiltin(
   values: Record<string, string>,
   stamp: StampInput,
 ): P2PdfRequest {
+  if (isAppreciationCertificate(template.id)) {
+    const input: CommercialPdfInput = { stamp };
+    for (const { key } of appreciationFields) {
+      const value = optStr(values[key]);
+      if (value !== undefined) input[key] = value;
+    }
+    return { kind: 'commercial', templateId: template.id, input };
+  }
   if (template.docLang === 'ar') {
     const menaId = template.id as P2MenaTemplateId;
     const menaValues: Record<string, string> = {};

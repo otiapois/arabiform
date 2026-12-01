@@ -1,14 +1,17 @@
 import type { StampInput } from '../stamp/embed-stamp';
+import { APPRECIATION_CERTIFICATE_IDS, CERTIFICATE_TEMPLATES } from './certificate-templates';
 import type { EnglishCurrency } from './english-words';
 
 export const COMMERCIAL_TEMPLATE_IDS = [
   'en-invoice', 'en-receipt', 'en-quotation', 'en-payslip',
   'zh-quotation', 'zh-receipt', 'zh-payslip', 'zh-certificate',
+  ...APPRECIATION_CERTIFICATE_IDS,
 ] as const;
 
 export type CommercialTemplateId = typeof COMMERCIAL_TEMPLATE_IDS[number];
-export type CommercialLanguage = 'en' | 'zh';
-export type CommercialKind = 'items' | 'receipt' | 'payslip' | 'certificate';
+export type CommercialLanguage = 'ar' | 'en' | 'zh';
+type LegacyCommercialKind = 'items' | 'receipt' | 'payslip' | 'certificate';
+export type CommercialKind = LegacyCommercialKind | 'appreciation';
 
 export interface CommercialLineItem {
   description: string;
@@ -32,6 +35,7 @@ export interface CommercialPdfInput {
   paymentTerms?: string;
   paymentMethod?: string;
   description?: string;
+  hours?: string;
   employeeId?: string;
   department?: string;
   position?: string;
@@ -68,7 +72,7 @@ const optionalByKind = {
   receipt: [...common, 'paymentTerms', 'paymentMethod', 'description'],
   payslip: [...common, 'employeeId', 'department', 'position', 'payPeriod', 'allowances', 'deductions'],
   certificate: [...common, 'employeeId', 'department', 'startDate', 'endDate', 'certificateType'],
-} as const satisfies Record<CommercialKind, readonly (keyof CommercialPdfInput)[]>;
+} as const satisfies Record<LegacyCommercialKind, readonly (keyof CommercialPdfInput)[]>;
 const requiredByKind = {
   items: ['lineItems.description', 'lineItems.unitPrice'],
   receipt: ['clientOrEmployee', 'amount'],
@@ -76,10 +80,10 @@ const requiredByKind = {
   certificate: ['clientOrEmployee', 'position'],
 } as const;
 
-function define(id: CommercialTemplateId, language: CommercialLanguage, title: string, kind: CommercialKind): CommercialTemplateDefinition {
+function define(id: CommercialTemplateId, language: 'en' | 'zh', title: string, kind: LegacyCommercialKind) {
   return { id, language, title, kind, requiredFields: requiredByKind[kind],
     optionalFields: language === 'en' ? [...optionalByKind[kind], 'currency'] : optionalByKind[kind],
-    ...(kind !== 'certificate' && { defaultCurrency: language === 'en' ? 'USD' : 'CNY' }) };
+    ...(kind !== 'certificate' && { defaultCurrency: language === 'en' ? 'USD' : 'CNY' }) } satisfies CommercialTemplateDefinition;
 }
 
 export const COMMERCIAL_TEMPLATES = {
@@ -91,6 +95,7 @@ export const COMMERCIAL_TEMPLATES = {
   'zh-receipt': define('zh-receipt', 'zh', '收款收据', 'receipt'),
   'zh-payslip': define('zh-payslip', 'zh', '工资单', 'payslip'),
   'zh-certificate': define('zh-certificate', 'zh', '在职证明', 'certificate'),
+  ...CERTIFICATE_TEMPLATES,
 } as const satisfies Record<CommercialTemplateId, CommercialTemplateDefinition>;
 
 const en = {
