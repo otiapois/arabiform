@@ -30,7 +30,7 @@ import { generateStudioTemplate, renderStarterTemplate, STUDIO_TEMPLATE_IDS } fr
 import { generateMenaStarterTemplate, MENA_STARTER_IDS } from '../src/core/templates/mena-starters';
 import { generateNitaqatSummaryPdf, generateNitaqatSummaryTemplate } from '../src/core/templates/saudi-nitaqat-summary';
 import { calculateSaudiNitaqat, SAUDI_NITAQAT_DISCLAIMER } from '../src/core/calculators/saudi-nitaqat';
-import { buildCommercialPdf, createP2PdfDownload } from '../src/core/commercial/index';
+import { buildCommercialPdf, createP2MergedPdf, createP2PdfDownload, type P2PdfRequest } from '../src/core/commercial/index';
 import { estimatedSaudiPayslip } from '../src/core/templates/mena-procurement-payroll';
 import { convertTafqeet } from '../src/core/tafqeet/engine';
 import { HIJRI_DATE_FIELD, hijriSourceRow } from '../src/core/calculators/hijri-fields';
@@ -1827,5 +1827,47 @@ for (const id of Object.keys(p25Certificates) as Array<keyof typeof p25Certifica
   }
 }
 
-await writeFile(resolve(root, 'manifest.json'), JSON.stringify({ cases, merged: { pdf: mergedName, rows: staged.map(({ filename }) => filename) }, mixedMerged, m4Merged, coveredMerged, choiceZip, watermarkProofs, qrProofs, impositionProofs, studioProofs, m20Proof, packetProof, m24Proofs, m27Summary, m28Proofs, m29Proof, m30Proof, m32Proof, m33Proof, m34Proof, m35Proof, menaStarterProofs, nitaqatSummaryProof, p3PayrollProofs, commercialProofs, leadingZeros: { csv: ids, xlsx: ids }, m2Templates: m2TemplateResults, publicTemplates: templateResults }, null, 2));
+const r2Rotations = [0, 90, 180, 270];
+const r2Form = await PDFDocument.create({ updateMetadata: false });
+const r2Fields = r2Form.getForm();
+const r2Recipient = r2Fields.createTextField('Recipient');
+const r2Reference = r2Fields.createTextField('Reference');
+for (const rotation of r2Rotations) {
+  const page = r2Form.addPage([420, 300]);
+  page.setRotation(degrees(rotation));
+  r2Recipient.addToPage(page, { x: 37, y: 180, width: 344, height: 44 });
+  r2Reference.addToPage(page, { x: 37, y: 99, width: 344, height: 32 });
+}
+r2Reference.setText('OLD NOTE 00017');
+r2Reference.acroField.dict.set(key('DV'), PDFHexString.fromText('OLD NOTE 00017'));
+const r2Source = await r2Form.save();
+const r2Before = await snapshotSource(r2Source);
+const r2Requests: P2PdfRequest[] = [];
+const r2Merged = { pdf: 'r2-mixed-rotated-merged.pdf', rows: [] as string[], rotations: r2Rotations, chinese: ['张三', '李明'] };
+for (const [index, arabic] of ['عَلِيّ', 'مُحَمَّد'].entries()) {
+  const values = { Recipient: `${arabic} ${r2Merged.chinese[index]}`, Reference: '' };
+  const filename = `r2-mixed-rotated-${index + 1}.pdf`;
+  const request = { kind: 'custom', input: { bytes: r2Source, values, filename } } as const;
+  const artifact = await createP2PdfDownload(request, { ...settings, cjkFont });
+  const editable = (await PDFDocument.load(artifact.bytes)).getForm();
+  assert.equal(editable.getTextField('Recipient').getText(), values.Recipient);
+  const cleared = editable.getTextField('Reference');
+  assert.equal(cleared.getText() ?? '', '');
+  assert(!cleared.acroField.dict.has(key('DV')));
+  await writeFile(resolve(root, filename), artifact.bytes);
+  cases.push({ before: r2Before, after: filename, values, label: `R2 mixed rotated custom form ${index + 1}`, customFont: true });
+  r2Requests.push(request);
+  r2Merged.rows.push(filename);
+}
+const r2Print = await createP2MergedPdf(r2Requests, { ...settings, cjkFont }, r2Merged.pdf);
+const r2Printed = await PDFDocument.load(r2Print.bytes);
+assert(!r2Printed.catalog.has(key('AcroForm')));
+assert.deepEqual(r2Printed.getPages().map(page => page.getRotation().angle), [...r2Rotations, ...r2Rotations]);
+for (const page of r2Printed.getPages()) {
+  assert((page.node.Annots()?.asArray() ?? []).every(ref =>
+    r2Printed.context.lookup(ref, PDFDict).get(key('Subtype')) !== key('Widget')));
+}
+await writeFile(resolve(root, r2Merged.pdf), r2Print.bytes);
+
+await writeFile(resolve(root, 'manifest.json'), JSON.stringify({ cases, merged: { pdf: mergedName, rows: staged.map(({ filename }) => filename) }, mixedMerged, m4Merged, coveredMerged, choiceZip, watermarkProofs, qrProofs, impositionProofs, studioProofs, m20Proof, packetProof, m24Proofs, m27Summary, m28Proofs, m29Proof, m30Proof, m32Proof, m33Proof, m34Proof, m35Proof, menaStarterProofs, nitaqatSummaryProof, p3PayrollProofs, commercialProofs, r2Merged, leadingZeros: { csv: ids, xlsx: ids }, m2Templates: m2TemplateResults, publicTemplates: templateResults }, null, 2));
 console.log(`pdf-lib: ${cases.length} fills verified, 4 protections rejected, CSV/XLSX IDs and ZIP verified (${root}).`);

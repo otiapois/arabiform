@@ -304,6 +304,27 @@ def check_merged(spec, directory):
     return index
 
 
+def check_r2_merged(spec, directory):
+    checked = check_merged(spec, directory)
+    rotations = spec["rotations"]
+    with fitz.open(directory / spec["pdf"]) as merged:
+        assert merged.xref_get_key(merged.pdf_catalog(), "AcroForm") == ("null", "null")
+        assert checked == len(spec["chinese"]) * len(rotations)
+        for page in merged:
+            row, index = divmod(page.number, len(rotations))
+            assert page.rotation == rotations[index]
+            # Verify painted glyphs here. The PDF generator separately checks the stored /V.
+            # PyMuPDF 1.26.7 can fault while extracting the mixed-run ActualText overlay.
+            printed = page.get_text(flags=fitz.TEXTFLAGS_TEXT | fitz.TEXT_IGNORE_ACTUALTEXT)
+            words = spec["chinese"][row]
+            assert words in printed and "OLD NOTE" not in printed, (page.number, printed)
+            glyphs = {code: gid for span in page.get_texttrace() for code, gid, *_ in span["chars"]}
+            assert all(glyphs.get(ord(char), 0) > 0 for char in words), (page.number, "missing CJK outlines")
+            assert any(gid > 0 and 0x600 <= code <= 0x6FF for code, gid in glyphs.items()), (page.number, "missing Arabic glyphs")
+    return {"pagesPixelIdenticalAt4x": checked, "rotations": rotations, "orphanWidgets": 0,
+            "acroFormPresent": False, "missingMixedGlyphs": 0}
+
+
 def check_cover_ink(page, footer):
     width, height, samples = render(page)
     reds = samples[::CHANNELS]
@@ -1647,6 +1668,7 @@ def main():
     m33 = check_m33_statements(manifest["m33Proof"], path.parent) if "m33Proof" in manifest else None
     m34 = check_m34_prepress(manifest["m34Proof"], path.parent) if "m34Proof" in manifest else None
     m35 = check_m35_ledger(manifest["m35Proof"], path.parent) if "m35Proof" in manifest else None
+    r2_merged = check_r2_merged(manifest["r2Merged"], path.parent) if "r2Merged" in manifest else None
     inks = [item["minWidgetEdgeInsetAt4x"] for result in results for item in result["widgets"] if item["minWidgetEdgeInsetAt4x"] is not None]
     summary = {
         "engine": f"PyMuPDF {fitz.__version__}", "scale": 4, "cases": results, "mergedPagesPixelIdentical": merged,
@@ -1668,12 +1690,16 @@ def main():
         **({"m33Proof": m33} if m33 else {}),
         **({"m34Proof": m34} if m34 else {}),
         **({"m35Proof": m35} if m35 else {}),
+        **({"r2Merged": r2_merged} if r2_merged else {}),
         "minWidgetEdgeInsetAt4x": min(inks) if inks else None,
         "leadingZeros": manifest.get("leadingZeros", {}), "m2Templates": manifest.get("m2Templates", []),
         "publicTemplates": manifest.get("publicTemplates", []),
     }
     path.with_name(f"{path.stem}-verification.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"{summary['engine']}: {len(results)} fills, {len(inks)} ink-bearing widgets, 0 clipped ink pixels, 0 changed pixels outside mapped widgets, {merged} identical merged pages, {zipped} identical flattened ZIP pages.")
+    if r2_merged:
+        print(f"R2: {r2_merged['pagesPixelIdenticalAt4x']} identical mixed-language pages at 4x, "
+              f"rotations {r2_merged['rotations']}, 0 orphan widgets, no AcroForm and 0 missing mixed glyphs.")
     designed = [item["designer"] for item in results if "designer" in item]
     if m35:
         print(f"M35: {m35['pages']} pages, {m35['bilingualBatchRows']} bilingual batch rows, {m35['fullTemplateHashes']} exact template digests, "
