@@ -2,27 +2,28 @@
 
 [English](README.md) · [العربية](README.md#العربية) · **简体中文**
 
-**在浏览器本地解决阿语 PDF 断字/截字、用 Excel/CSV 批量填充英阿双语人事财务表单，并运行沙特 HR/金额大写本地计算器——100% 本地运行（`connect-src 'none'`，零上传，MIT 开源）。**
+**单据 PDF 自动填表——在浏览器本地快速生成中文/英文/阿语商用 A4 单据、用 Excel/CSV 批量填充双语表单，并运行沙特 HR 与阿语金额大写计算器，100% 本地运行（`connect-src 'none'`，首屏冷入口仅 `6.1 kB`，零上传，MIT 开源）。**
 
-[打开 GitHub Pages 托管工作台](https://otiapois.github.io/arabiform/) · [SmartBio 国内镜像](https://www.smartbiocreator.top/tools/arabiform/)
+[打开中文单据工作台 (`?lang=zh`)](https://otiapois.github.io/arabiform/?lang=zh) · [英文版 (`?lang=en`)](https://otiapois.github.io/arabiform/?lang=en) · [阿语 RTL (`?lang=ar`)](https://otiapois.github.io/arabiform/?lang=ar) · [高级多工具工作台 (`?mode=advanced`)](https://otiapois.github.io/arabiform/?mode=advanced&lang=zh) · [SmartBio 国内镜像](https://www.smartbiocreator.top/tools/arabiform/?lang=zh)
 
 ### 5 秒按需直达
 
 | 你当前的紧急需求 | 一键本地打开 | 本机直接完成 |
 | --- | --- | --- |
-| **沙特离职金 / 金额大写 / 伊历换算 / Nitaqat 比例估算** | [离职金估算](https://otiapois.github.io/arabiform/ar/saudi-end-of-service-calculator-pdf/) · [8 币种大写](https://otiapois.github.io/arabiform/ar/tafqeet-numbers-to-arabic-words/) · [伊历↔公历](https://otiapois.github.io/arabiform/ar/hijri-gregorian-date-converter-pdf/) · [Nitaqat 估算](https://otiapois.github.io/arabiform/ar/saudi-nitaqat-calculator/) | 独立本地估算工具（非 HRSD/Qiwa 官方），一键带入双语 PDF 凭证或导出单行 CSV。 |
+| **1 分钟快速生成中文 / 英文 / 阿语商用 PDF 单据** | [简体中文 (`?lang=zh`)](https://otiapois.github.io/arabiform/?lang=zh) · [English (`?lang=en`)](https://otiapois.github.io/arabiform/?lang=en) · [العربية (`?lang=ar`)](https://otiapois.github.io/arabiform/?lang=ar) | 12 款语种隔离 A4 模板（人民币大写 + 本地 OFL 中文字体子集、USD 英文大写、SAR/海湾阿语大写），实时预览且空选填栏自动隐藏，支持 `+ 自定义模板` 与诚实三态可选签章（留空手盖 / 上传自有印章图去白底 / 隐藏，零假章）。 |
+| **沙特离职金 / 金额大写 / 伊历换算 / Nitaqat 比例估算** | [离职金估算](https://otiapois.github.io/arabiform/ar/saudi-end-of-service-calculator-pdf/) · [8 币种大写](https://otiapois.github.io/arabiform/ar/tafqeet-numbers-to-arabic-words/) · [伊历↔公历](https://otiapois.github.io/arabiform/ar/hijri-gregorian-date-converter-pdf/) · [Nitaqat 估算](https://otiapois.github.io/arabiform/ar/saudi-nitaqat-calculator/) | 独立本地估算工具（非 HRSD/Qiwa 官方；遵循第 85 条满 5 年辞职按 1/3），一键带入双语 PDF 凭证或导出单行 CSV。 |
 | **从 Excel/CSV 批量填英阿双语 HR 与财务 PDF** | [英文工作台](https://otiapois.github.io/arabiform/arabic-pdf-form-filler/) · [阿语工作台](https://otiapois.github.io/arabiform/ar/pdf-mail-merge/) · [考勤与请假](https://otiapois.github.io/arabiform/ar/arabic-hr-attendance-leave-pdf/) · [采购单与工资单](https://otiapois.github.io/arabiform/ar/arabic-purchase-order-payslip-pdf/) | 10 款内置 A4 双语 AcroForm 模板，自动 `{{Tafqeet}}` 与 `{{HijriDate}}`，保护 `00123` / `PO-00123` 前导零，Web Worker 导出 ZIP/PDF。 |
 | **排查阿语音符裁剪、BiDi 混排错乱与打印边距** | [EN 混排预检](https://otiapois.github.io/arabiform/arabic-pdf-bidi-preflight/) · [AR 混排预检](https://otiapois.github.io/arabiform/ar/arabic-pdf-bidi-preflight/) · [前导零指南](https://otiapois.github.io/arabiform/preserve-leading-zeros-pdf/) | HarfBuzz 字形边界预检（PyMuPDF 4× 实测 0 像素裁剪）、10 项 BiDi 检查、隐藏控制符安全清理与 5 mm 印前检查。 |
 
 <details>
-<summary>展开完整技术能力清单（浏览器工作台 + 离线 CLI）</summary>
+<summary>展开完整技术能力清单（`/?mode=advanced` 高级工作台 + 离线 CLI）</summary>
 
-ArabiForm 还支持从零创建或在扁平/扫描 PDF 上手动绘制 AcroForm 字段（Design fields）、多模板按人组包并生成双语目录、分项明细单、模板/批次差异对比与选择性重印、已填 PDF 反向提取 CSV/XLSX、SHA-256/二维码交接清单验真、跨批次台账合并，以及一键生成 POSIX/PowerShell 离线 CLI 配方命令。全部 15 条静态路由见[静态部署](#静态部署)。
+打开 `/?mode=advanced`（或首页底部的「高级设置」入口）即可使用中/英/阿三语完整专业工作台：从零创建或在扁平/扫描 PDF 上手动绘制 AcroForm 字段（Design fields）、多模板按人组包并生成双语目录、分项明细单、模板/批次差异对比与选择性重印、已填 PDF 反向提取 CSV/XLSX、SHA-256/二维码交接清单验真、跨批次台账合并，以及一键生成 POSIX/PowerShell 离线 CLI 配方命令。全部 15 条静态路由见[静态部署](#静态部署)。
 
 </details>
 
 **免费自助使用 vs. 可选定制模板服务**：
-- **免费自助（MIT 开源）**：可无限制使用完整本地工作台、全部 10 款中东双语模板、4 个离线计算器与命令行工具，免登录、零上传。
+- **免费自助（MIT 开源）**：可无限制使用极简默认单据生成器、完整 `/?mode=advanced` 工作台、全部 12 款商用模板 + 10 款中东双语模板、4 个离线计算器与命令行工具，免登录、零上传。
 - **需要团队专属英阿双语 PDF 模板或映射定制？** 参阅[商业与定制服务说明](docs/subsystems/commercial-and-seo.md#commercial-configuration)，或在本仓库提交脱敏表头说明的 Issue。
 
 ---
@@ -97,9 +98,9 @@ ArabiForm 还支持从零创建或在扁平/扫描 PDF 上手动绘制 AcroForm 
 
 发票模板中的 15% 增值税只用于合成示例。该模板用于 PDF 排版，未做数字签名，未获 ZATCA 认证，也不执行 ZATCA 第二阶段电子发票的签名或报送。[命令行示例](docs/subsystems/cli-automation.md#tafqeet-and-mena-starter-walkthrough) · [批量填充所用字段](docs/subsystems/roster-mapper.md#tafqeet-amount-in-words)
 
-## 商业单据 PDF 引擎
+## 商业单据 PDF 引擎与极简默认工作台
 
-v4.2.0 提供八种可通过代码调用的英文和简体中文商业模板。引擎生成 A4 PDF、写出准确的金额大写，并收起空选填栏。多份 PDF 可以打包为 ZIP。签章可隐藏、留空手盖，也可嵌入用户提供的 PNG 或 JPEG。中文字体从本地按需加载。 [模板输入与接口](docs/subsystems/commercial-pdf.md)
+v4.2.0 默认打开极简双标签页工作台（**单份快速生成**与**表格批量生成**），首屏冷入口 JS 瘦身 98.2% 至 `6.1 kB` 原始 / `2.4 kB` gzip，同时在 `/?mode=advanced` 完整保留所有进阶工具。内置 12 款语种隔离 A4 商业模板（4 款纯英文 USD、4 款纯简体中文 CNY 并按需加载本地 OFL 中文字体子集与人民币大写、4 款中东高频快捷卡并可展开全部 10 款中东双语模板），支持 **+ 自定义模板** 弹窗与空选填栏自动收起；可选签章仅提供 **留空手盖**、**上传自有印章图**（本地自动去白底、32–45 mm 等比缩放、`/Multiply` 正片叠底与非 CA 法律提示）或 **隐藏**，绝不预置假章。 [模板输入与接口](docs/subsystems/commercial-pdf.md)
 
 ## 沙特离职补偿估算与伊斯兰历换算
 

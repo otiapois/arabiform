@@ -2,27 +2,28 @@
 
 **English** · [العربية](#العربية) · [简体中文](README.zh-CN.md)
 
-**Fix broken Arabic PDF letters, batch-fill bilingual HR & finance forms from Excel/CSV, and run local Saudi HR/Tafqeet calculators — 100% inside your browser (`connect-src 'none'`, zero file uploads, MIT open source).**
+**Auto-fill PDF forms, generate clean English / Simplified Chinese / Arabic commercial A4 PDFs, batch-fill from Excel/CSV, and run local Saudi HR & Tafqeet calculators — 100% inside your browser (`connect-src 'none'`, `6.1 kB` cold entry JS, zero file uploads, MIT open source).**
 
-[Open Hosted Workbench (GitHub Pages)](https://otiapois.github.io/arabiform/) · [SmartBio Tools Mirror](https://www.smartbiocreator.top/tools/arabiform/)
+[Open Auto-Fill PDF Forms (GitHub Pages)](https://otiapois.github.io/arabiform/) · [Arabic RTL (`?lang=ar`)](https://otiapois.github.io/arabiform/?lang=ar) · [Simplified Chinese (`?lang=zh`)](https://otiapois.github.io/arabiform/?lang=zh) · [Full Advanced Workbench (`?mode=advanced`)](https://otiapois.github.io/arabiform/?mode=advanced) · [SmartBio Tools Mirror](https://www.smartbiocreator.top/tools/arabiform/)
 
 ### What do you need to do right now? (5-Second Router)
 
 | Your Urgent Job | Open Locally in 1 Click | What Runs on Your Device |
 | --- | --- | --- |
-| **Calculate Saudi EOSB, Tafqeet, Hijri Date, or Nitaqat Ratio** | [Saudi EOSB](https://otiapois.github.io/arabiform/ar/saudi-end-of-service-calculator-pdf/) · [Tafqeet (8 Currencies)](https://otiapois.github.io/arabiform/ar/tafqeet-numbers-to-arabic-words/) · [Hijri ↔ Gregorian](https://otiapois.github.io/arabiform/ar/hijri-gregorian-date-converter-pdf/) · [Saudi Nitaqat](https://otiapois.github.io/arabiform/ar/saudi-nitaqat-calculator/) | Instant independent estimation aids (not affiliated with HRSD/Qiwa) with 1-click handoff to printable bilingual PDF vouchers & CSV. |
+| **Generate 1 Clean Commercial PDF Fast (EN / 简体中文 / AR)** | [English (`?lang=en`)](https://otiapois.github.io/arabiform/?lang=en) · [العربية (`?lang=ar`)](https://otiapois.github.io/arabiform/?lang=ar) · [简体中文 (`?lang=zh`)](https://otiapois.github.io/arabiform/?lang=zh) | 12 language-isolated A4 templates (USD, RMB financial uppercase via local OFL CJK font, SAR/GCC Tafqeet), live A4 preview with empty-field auto-hide, `+ Custom template` modal, and honest optional 3-mode stamp (hand-stamp frame / upload your own image / hide — zero fake seals). |
+| **Calculate Saudi EOSB, Tafqeet, Hijri Date, or Nitaqat Ratio** | [Saudi EOSB](https://otiapois.github.io/arabiform/ar/saudi-end-of-service-calculator-pdf/) · [Tafqeet (8 Currencies)](https://otiapois.github.io/arabiform/ar/tafqeet-numbers-to-arabic-words/) · [Hijri ↔ Gregorian](https://otiapois.github.io/arabiform/ar/hijri-gregorian-date-converter-pdf/) · [Saudi Nitaqat](https://otiapois.github.io/arabiform/ar/saudi-nitaqat-calculator/) | Instant independent estimation aids (not affiliated with HRSD/Qiwa; Art. 85 exact 5-year `1/3` resignation rule) with 1-click PDF handoff & CSV backup. |
 | **Batch-Fill Arabic/English HR & Finance PDFs from Excel/CSV** | [EN Form Filler](https://otiapois.github.io/arabiform/arabic-pdf-form-filler/) · [AR Mail Merge](https://otiapois.github.io/arabiform/ar/pdf-mail-merge/) · [HR Attendance & Leave](https://otiapois.github.io/arabiform/ar/arabic-hr-attendance-leave-pdf/) · [PO & Payslip](https://otiapois.github.io/arabiform/ar/arabic-purchase-order-payslip-pdf/) | 10 built-in A4 bilingual AcroForm starters, auto `{{Tafqeet}}` & `{{HijriDate}}`, leading-zero ID protection (`00123`, `PO-00123`), Web Worker ZIP/PDF export. |
 | **Catch Clipped Arabic Diacritics, BiDi Flips & Print Margins** | [EN BiDi Preflight](https://otiapois.github.io/arabiform/arabic-pdf-bidi-preflight/) · [AR BiDi Preflight](https://otiapois.github.io/arabiform/ar/arabic-pdf-bidi-preflight/) · [Leading Zeros Guide](https://otiapois.github.io/arabiform/preserve-leading-zeros-pdf/) | HarfBuzz ink-bounds preflight (`0` clipped pixels verified at PyMuPDF 4×), 10-point BiDi check, safe hidden-mark cleanup, and print-margin audit. |
 
 <details>
 <summary>Full technical capability catalog (browser workbench & offline CLI)</summary>
 
-ArabiForm also creates reusable AcroForm templates from scratch or over flat/scanned PDFs (`Design fields`), assembles multi-template per-person print packets with bilingual TOCs, generates itemized statements, compares template versions or batch exports for selective reprinting, extracts saved AcroForm values to CSV/XLSX, verifies delivered PDFs or QR receipts against SHA-256 custody manifests, consolidates cross-batch custody ledgers, and generates copy-paste POSIX/PowerShell CLI recipes. See [Static build](#static-build) for all 15 route paths.
+Open `/?mode=advanced` (or the **Advanced settings** drawer on `/`) for the full power workbench in English, Arabic RTL, or Simplified Chinese: create reusable AcroForm templates from scratch or over flat/scanned PDFs (`Design fields`), assemble multi-template per-person print packets with bilingual TOCs, generate itemized statements, compare template versions or batch exports for selective reprinting, extract saved AcroForm values to CSV/XLSX, verify delivered PDFs or QR receipts against SHA-256 custody manifests, consolidate cross-batch custody ledgers, and generate copy-paste POSIX/PowerShell CLI recipes. See [Static build](#static-build) for all 15 route paths.
 
 </details>
 
 **Free DIY vs. Optional Custom Setup**:
-- **Do It Yourself — Free forever (MIT)**: Use the full local browser workbench, all 10 bilingual MENA starters, calculators, and the offline CLI directly with no sign-up and no upload limits.
+- **Do It Yourself — Free forever (MIT)**: Use the minimalist default PDF generator, full `/?mode=advanced` workbench, all 12 commercial + 10 bilingual MENA starters, calculators, and the offline CLI directly with no sign-up and no upload limits.
 - **Need a custom bilingual Arabic/English AcroForm template built or mapped for your team?** See our [optional custom template & batch setup guide](docs/subsystems/commercial-and-seo.md#commercial-configuration) or open a GitHub issue on this repository with anonymized sample headers.
 
 ## Fill your first PDF
@@ -60,9 +61,9 @@ Use the Arabic Tafqeet page (`ar/tafqeet-numbers-to-arabic-words/`) to write one
 
 The starter invoice uses 15% VAT for its synthetic example only. It provides PDF formatting, carries no digital signature or ZATCA certification, and does not perform ZATCA Phase 2 signing or submission. [CLI examples](docs/subsystems/cli-automation.md#tafqeet-and-mena-starter-walkthrough) · [Batch field requirements](docs/subsystems/roster-mapper.md#tafqeet-amount-in-words)
 
-## Commercial PDF engine
+## Commercial PDF engine & minimalist default view
 
-The v4.2.0 core exposes eight English and Simplified Chinese commercial templates for use from code. It writes A4 PDFs with exact amount-in-words formatting, omits blank optional sections, and can package multiple results into a ZIP. A document can hide its stamp area, reserve an empty frame for a physical stamp, or place a supplied PNG or JPEG. See the typed interface, template inputs and font limits in the [commercial PDF contract](docs/subsystems/commercial-pdf.md).
+v4.2.0 opens into a streamlined two-tab browser workspace (**One PDF, fast** and **Batch from a sheet**) with `6.1 kB` raw / `2.4 kB` gzip cold entry JS (`-98.2%` vs v4.0.0) while preserving the full multi-tool workbench at `/?mode=advanced`. Choose from 12 language-isolated commercial A4 templates (4 pure English USD, 4 pure Simplified Chinese CNY with RMB financial uppercase rendered via an on-demand local OFL CJK font subset, and 4 quick MENA cards plus all 10 bilingual MENA starters), build or map your own layout in **+ Custom template**, and auto-hide blank optional fields in both live A4 preview and downloaded PDFs. The optional stamp control strictly offers **Stamp by hand** (blank frame), **Upload image** (local white-background removal, `32–45 mm` scale, `/Multiply` blending, non-CA notice), or **Hide** — never fake pre-stamped seals. See the typed interface, template inputs and font limits in the [commercial PDF contract](docs/subsystems/commercial-pdf.md).
 
 ## Saudi end-of-service and Hijri date calculators
 
@@ -437,27 +438,28 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 
 [English](#arabiform) · **العربية** · [简体中文](README.zh-CN.md)
 
-**عالج تقطّع الحروف العربية في ملفات PDF، وعبّئ نماذج الموارد البشرية والمالية ثنائية اللغة دفعةً واحدة من Excel/CSV، واستخدم حاسبات نهاية الخدمة والتفقيط ونطاقات محليًا 100% داخل المتصفح (`connect-src 'none'`، صفر رفع ملفات، مفتوح المصدر بترخيص MIT).**
+**تعبئة وإنشاء نماذج PDF التجارية بالعربية والإنجليزية والصينية المبسّطة، وتعبئة دفعات Excel/CSV، وتشغيل حاسبات نهاية الخدمة والتفقيط ونطاقات محليًا 100% داخل المتصفح (`connect-src 'none'`، `6.1 kB` JavaScript أولي، صفر رفع ملفات، مفتوح المصدر بترخيص MIT).**
 
-[افتح واجهة العمل العربية (GitHub Pages)](https://otiapois.github.io/arabiform/ar/pdf-mail-merge/) · [مرآة SmartBio](https://www.smartbiocreator.top/tools/arabiform/ar/pdf-mail-merge/)
+[افتح تعبئة وإنشاء نماذج PDF (العربية)](https://otiapois.github.io/arabiform/?lang=ar) · [واجهة الأدوات الكاملة (`?mode=advanced`)](https://otiapois.github.io/arabiform/?mode=advanced&lang=ar) · [مرآة SmartBio](https://www.smartbiocreator.top/tools/arabiform/?lang=ar)
 
 ### ماذا تحتاج إنجازه الآن؟ (دليل الوصول خلال 5 ثوانٍ)
 
 | مهمّتك العاجلة | افتح الأداة محليًا بنقرة واحدة | ما يُنفَّذ على جهازك |
 | --- | --- | --- |
-| **حساب مكافأة نهاية الخدمة، التفقيط، التاريخ الهجري، أو نسبة نطاقات** | [نهاية الخدمة](https://otiapois.github.io/arabiform/ar/saudi-end-of-service-calculator-pdf/) · [التفقيط (8 عملات)](https://otiapois.github.io/arabiform/ar/tafqeet-numbers-to-arabic-words/) · [هجري ↔ ميلادي](https://otiapois.github.io/arabiform/ar/hijri-gregorian-date-converter-pdf/) · [نطاقات التقديرية](https://otiapois.github.io/arabiform/ar/saudi-nitaqat-calculator/) | حاسبات تقديرية مستقلة (غير تابعة لـ HRSD أو قوى) مع نقل فوري إلى قوالب PDF جاهزة للطباعة أو CSV. |
+| **إنشاء ملف PDF تجاري سريع (عربي / إنجليزي / صيني)** | [العربية (`?lang=ar`)](https://otiapois.github.io/arabiform/?lang=ar) · [English (`?lang=en`)](https://otiapois.github.io/arabiform/?lang=en) · [简体中文 (`?lang=zh`)](https://otiapois.github.io/arabiform/?lang=zh) | 12 قالبًا تجاريًا معزول اللغة بمقاس A4 (تفقيط عربي، USD، CNY مع خط CJK محلي)، معاينة A4 فورية تخفي الحقول الفارغة، نافذة `+ قالب مخصص`، وختم اختياري صادق (إطار للختم اليدوي / رفع صورتك / إخفاء — صفر أختام وهمية). |
+| **حساب مكافأة نهاية الخدمة، التفقيط، التاريخ الهجري، أو نسبة نطاقات** | [نهاية الخدمة](https://otiapois.github.io/arabiform/ar/saudi-end-of-service-calculator-pdf/) · [التفقيط (8 عملات)](https://otiapois.github.io/arabiform/ar/tafqeet-numbers-to-arabic-words/) · [هجري ↔ ميلادي](https://otiapois.github.io/arabiform/ar/hijri-gregorian-date-converter-pdf/) · [نطاقات التقديرية](https://otiapois.github.io/arabiform/ar/saudi-nitaqat-calculator/) | حاسبات تقديرية مستقلة (غير تابعة لـ HRSD أو قوى؛ قاعدة المادة 85 للثلث عند 5 سنوات بالضبط) مع نقل فوري إلى قوالب PDF ونسخة CSV. |
 | **تعبئة نماذج الموارد البشرية والمالية PDF من Excel/CSV** | [تعبئة PDF بالعربية](https://otiapois.github.io/arabiform/ar/pdf-mail-merge/) · [الحضور والإجازات](https://otiapois.github.io/arabiform/ar/arabic-hr-attendance-leave-pdf/) · [أمر شراء وكشف راتب](https://otiapois.github.io/arabiform/ar/arabic-purchase-order-payslip-pdf/) | 10 قوالب A4 ثنائية اللغة، تفقيط تلقائي `{{Tafqeet}}` وتاريخ هجري `{{HijriDate}}`، حفظ الأصفار البادئة (`00123`، `PO-00123`)، تصدير ZIP/PDF عبر Web Worker. |
 | **فحص قصّ التشكيل واتجاه النص العربي (BiDi) وهوامش الطباعة** | [فحص النص العربي والطباعة](https://otiapois.github.io/arabiform/ar/arabic-pdf-bidi-preflight/) · [حفظ الأصفار البادئة (EN)](https://otiapois.github.io/arabiform/preserve-leading-zeros-pdf/) | فحص حدود الحروف والتشكيل عبر HarfBuzz (0 بكسل مقصوص بدقة 4× في PyMuPDF)، فحص BiDi من 10 نقاط، وتدقيق هوامش الأمان للطباعة. |
 
 <details>
-<summary>فهرس القدرات التقنية الكاملة (واجهة المتصفح وسطر الأوامر CLI)</summary>
+<summary>فهرس القدرات التقنية الكاملة (واجهة المتصفح `/?mode=advanced` وسطر الأوامر CLI)</summary>
 
-يدعم ArabiForm أيضًا إنشاء قوالب AcroForm قابلة لإعادة الاستخدام أو وضع حقول فوق ملفات PDF المسطّحة والممسوحة ضوئيًا، وتجميع حزم المستندات لكل شخص مع فهرس ثنائي اللغة، وإصدار الكشوف المفصّلة، ومقارنة الدفعات لإعادة الطباعة الانتقائية، واستخراج قيم الحقول إلى CSV/XLSX، والتحقّق من بصمات SHA-256 ورموز QR، ودمج سجلات الحيازة، وبناء أوامر سطر الأوامر الجاهزة للنسخ (POSIX وPowerShell). راجع [قسم بناء الموقع](#بناء-الموقع-ونشره) لقائمة المسارات الكاملة.
+افتح `/?mode=advanced` للوصول الكامل إلى إنشاء قوالب AcroForm من الصفر أو فوق ملفات PDF المسطّحة والممسوحة ضوئيًا، وتجميع حزم المستندات لكل شخص مع فهرس ثنائي اللغة، وإصدار الكشوف المفصّلة، ومقارنة الدفعات لإعادة الطباعة الانتقائية، واستخراج قيم الحقول إلى CSV/XLSX، والتحقّق من بصمات SHA-256 ورموز QR، ودمج سجلات الحيازة، وبناء أوامر سطر الأوامر الجاهزة للنسخ (POSIX وPowerShell). راجع [قسم بناء الموقع](#بناء-الموقع-ونشره) لقائمة المسارات الـ 15 الكاملة.
 
 </details>
 
 **الاستخدام الذاتي المجاني مقابل الإعداد المخصّص الاختياري**:
-- **مجاني بالكامل (MIT)**: استخدم واجهة المتصفح المحلية وجميع القوالب العشرة والحاسبات وأداة سطر الأوامر دون حساب ودون رفع أي ملفات.
+- **مجاني بالكامل (MIT)**: استخدم الواجهة المبسّطة، وواجهة `/?mode=advanced` الكاملة، وجميع القوالب التجارية وقوالب الشرق الأوسط العشرة والحاسبات وأداة سطر الأوامر دون حساب ودون رفع أي ملفات.
 - **هل تحتاج تصميم قالب PDF عربي/إنجليزي مخصّص لفريقك؟** راجع [دليل خيارات القوالب المخصّصة](docs/subsystems/commercial-and-seo.md#commercial-configuration) أو افتح تذكرة في GitHub بعناوين أعمدة تجريبية خالية من البيانات الخاصة.
 
 ### تعبئة أول ملف PDF
@@ -495,9 +497,9 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 
 نسبة ضريبة القيمة المضافة 15٪ مخصّصة للمثال الاصطناعي في قالب الفاتورة. القالب أداة تنسيق PDF، وهو غير موقّع رقميًا وغير معتمد من هيئة الزكاة والضريبة والجمارك (ZATCA). لا يوقّع الفواتير أو يرسلها ضمن المرحلة الثانية من الفوترة الإلكترونية. [أمثلة الطرفية](docs/subsystems/cli-automation.md#tafqeet-and-mena-starter-walkthrough) · [أعمدة التفقيط](docs/subsystems/roster-mapper.md#tafqeet-amount-in-words)
 
-### محرك المستندات التجارية
+### محرك المستندات التجارية والواجهة المبسّطة
 
-تتضمّن نواة الإصدار 4.2.0 ثمانية قوالب تجارية بالإنجليزية والصينية المبسّطة يمكن استخدامها برمجيًا. تُنشئ ملفات PDF بحجم A4 وتكتب المبالغ بالحروف وتحذف الحقول الاختيارية الفارغة. يمكن جمع المستندات في ملف ZIP. اختر إخفاء موضع الختم أو ترك إطار فارغ للختم اليدوي أو إدراج صورة PNG أو JPEG من جهازك. [عقد المحرك البرمجي](docs/subsystems/commercial-pdf.md)
+يفتح الإصدار 4.2.0 على واجهة مبسّطة من تبويبَين («ملف واحد بسرعة» و«دفعة من جدول») بحجم `6.1 kB` خام / `2.4 kB` gzip عند التحميل الأولي (انخفاض 98.2% مقارنة بالإصدار 4.0.0) مع إبقاء واجهة الأدوات الكاملة متاحة عبر `/?mode=advanced`. اختر من 12 قالبًا تجاريًا معزول اللغة بمقاس A4 (4 إنجليزية بـ USD، و4 صينية مبسّطة بـ CNY عبر خط CJK محلي يُحمَّل عند الحاجة، و4 بطاقات عربية/ثنائية سريعة مع الوصول إلى جميع قوالب الشرق الأوسط الـ 10)، أو أنشئ قالبك عبر «+ قالب مخصص». تُخفى الحقول الاختيارية الفارغة تلقائيًا في المعاينة وفي ملف PDF المُنزَّل، ويوفّر خيار الختم ثلاث حالات صادقة فقط: إطار للختم اليدوي، أو رفع صورة من جهازك مع إزالة الخلفية البيضاء ومزج `/Multiply`، أو الإخفاء دون أي أختام وهمية. [عقد المحرك البرمجي](docs/subsystems/commercial-pdf.md)
 
 ### حاسبة نهاية الخدمة ومحول التاريخ الهجري
 
