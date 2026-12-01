@@ -10,12 +10,14 @@ import {
   planCommercialDocument,
   type P2ControllerOptions,
 } from '../../src/core/commercial';
+import { encodeCustomTemplatePdf } from '../../src/core/custom-template/template-store';
 import { inspectTemplate } from '../../src/core/pdf';
 import { embeddedCustomProgram } from '../../src/core/pdf/custom-font';
 import { readRoster } from '../../src/core/roster';
 import { convertTafqeet } from '../../src/core/tafqeet/engine';
+import { materializeCustomTemplate } from '../../src/web/p2/custom-template-library';
 import { buildUploadedBatchResult, planUploadedMapping } from '../../src/web/p2/simple-batch-helpers';
-import { buildP2RequestForBuiltin, computeTemplateSummary, findBuiltinTemplate } from '../../src/web/p2/simple-templates';
+import { buildP2RequestForBuiltin, buildP2RequestForCustom, computeTemplateSummary, findBuiltinTemplate } from '../../src/web/p2/simple-templates';
 import { pageOperators, pdfOperators } from './m29-proof';
 
 let fontOptions: P2ControllerOptions;
@@ -183,6 +185,38 @@ it('AF-R1-05 mapped blank erases prior default and rich values as well as the no
   expect(unchanged.getText()).toBe('KEEP 00109');
   expect(getAppearance(unchanged).getContents()).toEqual(getAppearance(before.getTextField('Office')).getContents());
 }, 15_000);
+
+it('AF-R1-05 single AcroForm input tracks deliberate empty edits separately from untouched fields', async () => {
+  const doc = await PDFDocument.create();
+  const page = doc.addPage();
+  const fields = [
+    { key: 'Reference', label: 'Reference', required: true },
+    { key: 'Office', label: 'Office', required: true },
+    { key: 'Recipient', label: 'Recipient', required: false },
+  ];
+  for (const [index, { key }] of fields.entries()) {
+    const field = doc.getForm().createTextField(key);
+    field.addToPage(page, { x: 30, y: 750 - index * 40, width: 220, height: 25 });
+    if (key === 'Recipient') field.enableRequired();
+    else field.setText(key === 'Reference' ? 'Old record 00017' : 'KEEP 00109');
+  }
+  const template = await materializeCustomTemplate({
+    schemaVersion: 1, id: 'custom:filled', kind: 'acroform', name: 'Sample form',
+    docLang: 'en', direction: 'ltr', pdfBase64: encodeCustomTemplatePdf(await doc.save()), fields,
+  });
+  expect(Object.hasOwn(template.defaults, 'Reference')).toBe(false);
+  expect(Object.hasOwn(template.defaults, 'Office')).toBe(false);
+  const required = template.fields.map(({ required }) => required);
+  expect(required).toEqual([false, false, true]);
+  const request = buildP2RequestForCustom(template, { ...template.defaults, Reference: '', Recipient: 'Current record' }, { mode: 'hidden' });
+  if (request.kind !== 'custom') throw new Error('Expected custom PDF request');
+  expect(request.input.values).toEqual({ Reference: '', Recipient: 'Current record' });
+  const { bytes } = await createP2PdfDownload(request, fontOptions);
+  const result = (await PDFDocument.load(bytes)).getForm();
+  expect(result.getTextField('Reference').getText() ?? '').toBe('');
+  expect(result.getTextField('Office').getText()).toBe('KEEP 00109');
+  expect(result.getTextField('Recipient').getText()).toBe('Current record');
+});
 
 it('AF-R1-07 uses the same Money half-up amount in preview and rendered invoice', async () => {
   const template = findBuiltinTemplate('en-invoice')!;

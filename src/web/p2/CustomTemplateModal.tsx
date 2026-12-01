@@ -116,7 +116,7 @@ export default function CustomTemplateModal({
     pageHeight: number;
     rotation?: number;
     imageUrl?: string;
-    acroFields?: { key: string; label: string; rect?: readonly [number, number, number, number] }[];
+    acroFields?: { key: string; label: string; required: boolean; rect?: readonly [number, number, number, number] }[];
   } | null>(null);
   const [pdfPreviewState, setPdfPreviewState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [activeTool, setActiveTool] = useState<BoxKind>('text');
@@ -225,6 +225,7 @@ export default function CustomTemplateModal({
           return {
             key: f.name,
             label: f.name || fmt(strings.customFieldPlaceholder, { n: idx + 1 }),
+            required: f.required,
             rect,
           };
         });
@@ -431,7 +432,7 @@ export default function CustomTemplateModal({
     void runLibraryAction(async () => {
       const source = { ...templateHeader(), pdfBase64: encodeCustomTemplatePdf(uploaded.pdfBytes) };
       const boxes = placedBoxes.map(({ kind, label, x, y, w, h }) => ({ kind, label, x, y, w, h }));
-      const fields = uploaded.acroFields?.map(({ key, label }, idx) => ({ key, label: label.trim() || key, required: idx < 2 }));
+      const fields = uploaded.acroFields?.map(({ key, label, required }) => ({ key, label: label.trim() || key, required }));
       const record = validateCustomTemplate(fields
         ? { ...source, kind: 'acroform', stampMode: 'hidden', fields }
         : { ...source, kind: 'flat', stampMode: boxes.some(({ kind }) => kind === 'stamp') ? 'blank-slot' : 'hidden', boxes });

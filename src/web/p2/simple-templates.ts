@@ -11,6 +11,7 @@ import type {
 } from '../../core/commercial/index';
 import { daysInGregorianMonth, gregorianDayNumber, parseGregorianDate } from '../../core/roster/iso-date';
 import type { MenaStarterId } from '../../core/templates/mena-starter-ids';
+import type { LoadedCustomTemplate } from './custom-template-library';
 import type { DocLanguage, SimpleLocale } from './simple-i18n';
 
 export function isAppreciationCertificate(id: string): id is AppreciationCertificateId {
@@ -60,6 +61,32 @@ export interface CustomUserTemplate {
     stamp: boolean;
   };
   readonly defaults: Record<string, string>;
+}
+
+export function buildP2RequestForCustom(
+  template: LoadedCustomTemplate, values: Record<string, string>, stamp: StampInput,
+): P2PdfRequest {
+  if (template.kind === 'blank') {
+    return { kind: 'blank', input: {
+      title: template.name, docLang: template.docLang,
+      sections: template.blankSections ?? { header: true, party: false, items: false, totals: false, stamp: false },
+      fields: template.fields, values, stamp,
+    } };
+  }
+  const entries = template.fields.flatMap(({ key }) => {
+    if (!Object.hasOwn(values, key)) return [];
+    const value = values[key]!.trim();
+    return value || template.kind === 'acroform' ? [[key, value] as const] : [];
+  });
+  const stem = template.name.replace(/[^\w\u0600-\u06ff\u4e00-\u9fff-]+/g, '-') || 'custom-form';
+  return { kind: 'custom', input: {
+    bytes: template.pdfBytes!,
+    values: Object.fromEntries(entries),
+    fields: template.kind === 'flat' ? template.draftSpecs : undefined,
+    stamp,
+    stampAnchor: template.stampAnchor,
+    filename: `${stem}.pdf`,
+  } };
 }
 
 export const ALL_MENA_STARTER_CATALOG: readonly {
