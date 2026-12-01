@@ -2,7 +2,7 @@
 
 **English** · [العربية](#العربية) · [简体中文](README.zh-CN.md)
 
-**Auto-fill PDF forms, generate clean English / Simplified Chinese / Arabic commercial A4 PDFs, batch-fill from Excel/CSV, and run local Saudi HR & Tafqeet calculators — 100% inside your browser (`connect-src 'none'`, `6.1 kB` cold entry JS, zero file uploads, MIT open source).**
+**Auto-fill PDF forms, generate clean English / Simplified Chinese / Arabic commercial A4 PDFs, batch-fill from Excel/CSV, and run local Saudi HR & Tafqeet calculators — 100% inside your browser (`connect-src 'none'`, `6.0 kB` cold entry JS, zero file uploads, MIT open source).**
 
 [Open Auto-Fill PDF Forms (GitHub Pages)](https://otiapois.github.io/arabiform/) · [Arabic RTL (`?lang=ar`)](https://otiapois.github.io/arabiform/?lang=ar) · [Simplified Chinese (`?lang=zh`)](https://otiapois.github.io/arabiform/?lang=zh) · [Full Advanced Workbench (`?mode=advanced`)](https://otiapois.github.io/arabiform/?mode=advanced) · [SmartBio Tools Mirror](https://www.smartbiocreator.top/tools/arabiform/)
 
@@ -25,7 +25,7 @@ Open `/?mode=advanced` (or the **Advanced settings** drawer on `/`) for the full
 </details>
 
 **Free DIY vs. Optional Custom Setup**:
-- **Do It Yourself — Free forever (MIT)**: Use the minimalist default PDF generator, full `/?mode=advanced` workbench, all 12 commercial + 10 bilingual MENA starters, calculators, and the offline CLI directly with no sign-up and no upload limits.
+- **Do It Yourself — Free forever (MIT)**: Use the minimalist default PDF generator, full `/?mode=advanced` workbench, all 15 commercial templates and 10 bilingual MENA starters, calculators, and the offline CLI locally without signing in.
 - **Need a custom bilingual Arabic/English AcroForm template built or mapped for your team?** See our [optional custom template & batch setup guide](docs/subsystems/commercial-and-seo.md#commercial-configuration) or open a GitHub issue on this repository with anonymized sample headers.
 
 ## Fill your first PDF
@@ -65,7 +65,7 @@ The starter invoice uses 15% VAT for its synthetic example only. It provides PDF
 
 ## Commercial PDF engine & minimalist default view
 
-The default route opens into a streamlined two-tab browser workspace (**One PDF, fast** and **Batch from a sheet**) with `6.1 kB` raw / `2.4 kB` gzip cold entry JS (`-98.2%` vs v4.0.0) while preserving the full multi-tool workbench at `/?mode=advanced`. Choose from 15 commercial A4 templates, including the three appreciation certificates and four quick MENA cards, plus all 10 bilingual MENA starters, build or map your own layout in **+ Custom template**, and auto-hide blank optional fields in both live A4 preview and downloaded PDFs. The optional stamp control strictly offers **Stamp by hand** (blank frame), **Upload image** (local white-background removal, `32–45 mm` scale, `/Multiply` blending, non-CA notice), or **Hide** — never fake pre-stamped seals. See the typed interface, template inputs and font limits in the [commercial PDF contract](docs/subsystems/commercial-pdf.md).
+The default route opens into a streamlined two-tab browser workspace (**One PDF, fast** and **Batch from a sheet**) with `6.0 kB` raw / `2.4 kB` gzip cold entry JS (`-98.2%` vs v4.0.0) while preserving the full multi-tool workbench at `/?mode=advanced`. Choose from 15 commercial A4 templates, including the three appreciation certificates and four quick MENA cards, plus all 10 bilingual MENA starters, build or map your own layout in **+ Custom template**, and auto-hide blank optional fields in both live A4 preview and downloaded PDFs. The optional stamp control strictly offers **Stamp by hand** (blank frame), **Upload image** (local white-background removal, `32–45 mm` scale, `/Multiply` blending, non-CA notice), or **Hide** — never fake pre-stamped seals. See the typed interface, template inputs and font limits in the [commercial PDF contract](docs/subsystems/commercial-pdf.md).
 
 ## Saudi end-of-service and Hijri date calculators
 
@@ -395,7 +395,7 @@ For Windows development, keep the checkout, worktrees, dependencies, and Python 
 
 ## Static build
 
-`npm run build` writes fifteen static routes to `dist/` along with local assets, a sitemap, `robots.txt`, Cloudflare Pages `_headers` and `_redirects`, and license notices. Cloudflare Pages and local production preview redirect `/ar` and `/ar/` to `/ar/pdf-mail-merge`.
+`npm run build` writes sixteen static routes to `dist/` along with local assets, a sitemap, `robots.txt`, Cloudflare Pages `_headers` and `_redirects`, and license notices. Cloudflare Pages and local production preview redirect `/ar` and `/ar/` to `/ar/pdf-mail-merge`.
 
 - `/`
 - `/arabic-pdf-form-filler`
@@ -415,10 +415,11 @@ Use these eight Arabic feature page paths relative to the mount.
 - Hijri–Gregorian date converter `ar/hijri-gregorian-date-converter-pdf/`
 - Saudi Nitaqat ratio estimator `ar/saudi-nitaqat-calculator/`
 - Purchase order and salary payslip `ar/arabic-purchase-order-payslip-pdf/`
+- Appreciation and completion certificates `ar/arabic-appreciation-certificate-pdf/`
 
 The Arabic HR guide is static HTML with no entry JavaScript. The samples open in the Arabic workbench. Simplified Chinese is a workbench language selected in the header.
 
-Set `SITE_URL` to the public HTTPS origin (scheme and host only) and `VITE_BASE` to the path where `dist/` will be served. The default base is `/`. Run a separate build and strict release check for `/`, `/arabiform/` and `/tools/arabiform/`, with the same origin and base for each build and verification pair. The gate rejects mismatched metadata or an `https://arabiform.example` fallback. In v4.2.0, cold entry JavaScript must be at most 15,000 raw bytes and 6,000 gzip bytes at all three mounts. The workbench, PDF, CJK embedding font, HarfBuzz and QR code load locally when an action needs them. Each page has its own canonical. Both landing pairs link back to each other as `en` and `ar`, with English as `x-default`. [Commercial and SEO contract](docs/subsystems/commercial-and-seo.md)
+Set `SITE_URL` to the public HTTPS origin (scheme and host only) and `VITE_BASE` to the path where `dist/` will be served. The default base is `/`. Run a separate build and strict release check for `/`, `/arabiform/` and `/tools/arabiform/`, with the same origin and base for each build and verification pair. The gate rejects mismatched metadata or an `https://arabiform.example` fallback. Workbenches have a cold-entry limit of 6,500 raw bytes and 2,600 gzip bytes at all three mounts. The workbench, PDF, CJK embedding font, HarfBuzz and QR code load locally when an action needs them. Each page has its own canonical. Both landing pairs link back to each other as `en` and `ar`, with English as `x-default`. [Commercial and SEO contract](docs/subsystems/commercial-and-seo.md)
 
 | Public URL | `SITE_URL` | `VITE_BASE` |
 | --- | --- | --- |
@@ -442,7 +443,7 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 
 [English](#arabiform) · **العربية** · [简体中文](README.zh-CN.md)
 
-**تعبئة وإنشاء نماذج PDF التجارية بالعربية والإنجليزية والصينية المبسّطة، وتعبئة دفعات Excel/CSV، وتشغيل حاسبات نهاية الخدمة والتفقيط ونطاقات محليًا 100% داخل المتصفح (`connect-src 'none'`، `6.1 kB` JavaScript أولي، صفر رفع ملفات، مفتوح المصدر بترخيص MIT).**
+**تعبئة وإنشاء نماذج PDF التجارية بالعربية والإنجليزية والصينية المبسّطة، وتعبئة دفعات Excel/CSV، وتشغيل حاسبات نهاية الخدمة والتفقيط ونطاقات محليًا 100% داخل المتصفح (`connect-src 'none'`، `6.0 kB` JavaScript أولي، صفر رفع ملفات، مفتوح المصدر بترخيص MIT).**
 
 [افتح تعبئة وإنشاء نماذج PDF (العربية)](https://otiapois.github.io/arabiform/?lang=ar) · [واجهة الأدوات الكاملة (`?mode=advanced`)](https://otiapois.github.io/arabiform/?mode=advanced&lang=ar) · [مرآة SmartBio](https://www.smartbiocreator.top/tools/arabiform/?lang=ar)
 
@@ -503,7 +504,7 @@ See the [Cloudflare Pages checklist](docs/launch/cloudflare-pages-7day-launch.md
 
 ### محرك المستندات التجارية والواجهة المبسّطة
 
-تفتح الصفحة الرئيسية واجهة مبسّطة من تبويبَين («ملف واحد بسرعة» و«دفعة من جدول») بحجم `6.1 kB` خام / `2.4 kB` gzip عند التحميل الأولي (انخفاض 98.2% مقارنة بالإصدار 4.0.0) مع إبقاء واجهة الأدوات الكاملة متاحة عبر `/?mode=advanced`. اختر من 15 قالبًا تجاريًا معزول اللغة بمقاس A4 تشمل شهادات الشكر بثلاث لغات وأربع بطاقات سريعة، مع الوصول إلى جميع قوالب الشرق الأوسط العشرة، أو أنشئ قالبك عبر «+ قالب مخصص». تُخفى الحقول الاختيارية الفارغة تلقائيًا في المعاينة وفي ملف PDF المُنزَّل، ويوفّر خيار الختم ثلاث حالات صادقة فقط: إطار للختم اليدوي، أو رفع صورة من جهازك مع إزالة الخلفية البيضاء ومزج `/Multiply`، أو الإخفاء دون أي أختام وهمية. [عقد المحرك البرمجي](docs/subsystems/commercial-pdf.md)
+تفتح الصفحة الرئيسية واجهة مبسّطة من تبويبَين («ملف واحد بسرعة» و«دفعة من جدول») بحجم `6.0 kB` خام / `2.4 kB` gzip عند التحميل الأولي (انخفاض 98.2% مقارنة بالإصدار 4.0.0) مع إبقاء واجهة الأدوات الكاملة متاحة عبر `/?mode=advanced`. اختر من 15 قالبًا تجاريًا معزول اللغة بمقاس A4 تشمل شهادات الشكر بثلاث لغات وأربع بطاقات سريعة، مع الوصول إلى جميع قوالب الشرق الأوسط العشرة، أو أنشئ قالبك عبر «+ قالب مخصص». تُخفى الحقول الاختيارية الفارغة تلقائيًا في المعاينة وفي ملف PDF المُنزَّل، ويوفّر خيار الختم ثلاث حالات صادقة فقط: إطار للختم اليدوي، أو رفع صورة من جهازك مع إزالة الخلفية البيضاء ومزج `/Multiply`، أو الإخفاء دون أي أختام وهمية. [عقد المحرك البرمجي](docs/subsystems/commercial-pdf.md)
 
 ### حاسبة نهاية الخدمة ومحول التاريخ الهجري
 

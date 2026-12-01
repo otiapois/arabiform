@@ -2,7 +2,7 @@
 
 [English](README.md) · [العربية](README.md#العربية) · **简体中文**
 
-**单据 PDF 自动填表——在浏览器本地快速生成中文/英文/阿语商用 A4 单据、用 Excel/CSV 批量填充双语表单，并运行沙特 HR 与阿语金额大写计算器，100% 本地运行（`connect-src 'none'`，首屏冷入口仅 `6.1 kB`，零上传，MIT 开源）。**
+**单据 PDF 自动填表——在浏览器本地快速生成中文/英文/阿语商用 A4 单据、用 Excel/CSV 批量填充双语表单，并运行沙特 HR 与阿语金额大写计算器，100% 本地运行（`connect-src 'none'`，首屏冷入口仅 `6.0 kB`，零上传，MIT 开源）。**
 
 **v4.3.0 更新。** 支持中文、英文和阿语表彰及结业证书，可生成单份 PDF，或从 CSV、Excel 名单生成一批。阿语版自动换算回历日期，默认留出手工盖章位置。[证书字段与批量流程](docs/subsystems/commercial-pdf.md#appreciation-and-completion-certificates)
 
@@ -102,7 +102,7 @@
 
 ## 商业单据 PDF 引擎与极简默认工作台
 
-v4.2.0 默认打开极简双标签页工作台（**单份快速生成**与**表格批量生成**），首屏冷入口 JS 瘦身 98.2% 至 `6.1 kB` 原始 / `2.4 kB` gzip，同时在 `/?mode=advanced` 完整保留所有进阶工具。内置 15 款 A4 商业模板，包含中英阿三种表彰与结业证书及 4 款中东高频快捷卡，并可展开全部 10 款中东双语模板，支持 **+ 自定义模板** 弹窗与空选填栏自动收起；可选签章仅提供 **留空手盖**、**上传自有印章图**（本地自动去白底、32–45 mm 等比缩放、`/Multiply` 正片叠底与非 CA 法律提示）或 **隐藏**，绝不预置假章。 [模板输入与接口](docs/subsystems/commercial-pdf.md)
+v4.2.0 默认打开极简双标签页工作台（**单份快速生成**与**表格批量生成**），首屏冷入口 JS 瘦身 98.2% 至 `6.0 kB` 原始 / `2.4 kB` gzip，同时在 `/?mode=advanced` 完整保留所有进阶工具。内置 15 款 A4 商业模板，包含中英阿三种表彰与结业证书及 4 款中东高频快捷卡，并可展开全部 10 款中东双语模板，支持 **+ 自定义模板** 弹窗与空选填栏自动收起；可选签章仅提供 **留空手盖**、**上传自有印章图**（本地自动去白底、32–45 mm 等比缩放、`/Multiply` 正片叠底与非 CA 法律提示）或 **隐藏**，绝不预置假章。 [模板输入与接口](docs/subsystems/commercial-pdf.md)
 
 ## 沙特离职补偿估算与伊斯兰历换算
 
@@ -346,12 +346,13 @@ npm run test:e2e
 
 ## 静态部署
 
-`npm run build` 将十五条静态路由、站点地图、`robots.txt`、本地资源及许可文件写入 `dist/`。每条路由都有自己的 canonical。表单填充与混排印前两组页面各有英阿互相指向的 `hreflang`，`x-default` 指向各自的英文页。以下是阿语功能页面相对于挂载路径的地址。
+`npm run build` 将十六条静态路由、站点地图、`robots.txt`、本地资源及许可文件写入 `dist/`。每条路由都有自己的 canonical。表单填充与混排印前两组页面各有英阿互相指向的 `hreflang`，`x-default` 指向各自的英文页。以下是阿语功能页面相对于挂载路径的地址。
 
 - 阿语金额大写 `ar/tafqeet-numbers-to-arabic-words/`
 - 阿语收付款凭证 `ar/arabic-receipt-voucher-pdf/`
 - 阿语税务发票和报价单 `ar/arabic-tax-invoice-quote-pdf/`
 - 阿语员工考勤和请假 `ar/arabic-hr-attendance-leave-pdf/`
+- 阿语表彰和结业证书 `ar/arabic-appreciation-certificate-pdf/`
 - 沙特离职补偿估算 `ar/saudi-end-of-service-calculator-pdf/`
 - 伊斯兰历与公历换算 `ar/hijri-gregorian-date-converter-pdf/`
 - 沙特 Nitaqat 本地化用工比例估算 `ar/saudi-nitaqat-calculator/`
