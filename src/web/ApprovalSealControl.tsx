@@ -45,33 +45,51 @@ const ar: typeof en = {
   preview: 'عرض الختم على ملف PDF', field: 'الحقل', page: 'الصفحة',
 };
 
+const zh: typeof en = {
+  gallery: '印章预设', enable: '添加正式审批印章', clear: '清除印章',
+  labelEn: '英文标签', labelAr: '阿语标签', issueDate: '签发日期', corner: '角落位置',
+  primary: '主行（阿拉伯语）', secondary: '副行（英语）', frame: '边框样式', ink: '印泥颜色',
+  subline: '附加行', none: '无', date: '日期', batch: '批次号',
+  scope: '会显示在记录预览、合并打印 PDF 以及扁平化 ZIP 副本中。',
+  fonts: '使用内置阿拉伯语与无衬线字体打印。',
+  import: '导入印章预设', export: '导出印章预设',
+  imported: '已载入印章预设。', invalidFile: '请选择有效的印章预设 JSON 文件（不超过 4 KB）。',
+  invalid: '请输入中/阿标签（各不超过 32 字符）及有效签发日期后再保存或打印。',
+  invalidReusable: '请输入两行印章文字（各不超过 32 字符）后再保存预设或打印。',
+  waiting: '有通过预检的记录后将显示印章。',
+  checking: '正在检查当前 PDF 上的印章位置…',
+  other: '当前无法生成打印预览，请核对打印设置。',
+  preview: '在 PDF 上查看印章', field: '字段', page: '页',
+};
+
 const corners = {
-  'top-left': ['Top left', 'أعلى اليسار'],
-  'top-right': ['Top right', 'أعلى اليمين'],
-  'bottom-left': ['Bottom left', 'أسفل اليسار'],
-  'bottom-right': ['Bottom right', 'أسفل اليمين'],
-} satisfies Record<ApprovalSealSettings['placement'], readonly [string, string]>;
+  'top-left': ['Top left', 'أعلى اليسار', '左上'],
+  'top-right': ['Top right', 'أعلى اليمين', '右上'],
+  'bottom-left': ['Bottom left', 'أسفل اليسار', '左下'],
+  'bottom-right': ['Bottom right', 'أسفل اليمين', '右下'],
+} satisfies Record<ApprovalSealSettings['placement'], readonly [string, string, string]>;
 
 const frames = {
-  'rectangular-double-border': ['Double rectangle', 'مستطيل مزدوج'],
-  'rounded-badge': ['Rounded badge', 'مستطيل مستدير'],
-  'circular-ring': ['Circular ring', 'حلقة دائرية'],
-} satisfies Record<SealPreset['geometry'], readonly [string, string]>;
+  'rectangular-double-border': ['Double rectangle', 'مستطيل مزدوج', '双线矩形'],
+  'rounded-badge': ['Rounded badge', 'مستطيل مستدير', '圆角徽章'],
+  'circular-ring': ['Circular ring', 'حلقة دائرية', '圆形印环'],
+} satisfies Record<SealPreset['geometry'], readonly [string, string, string]>;
 
 const inks = {
-  'deep-navy': ['Deep navy', 'كحلي داكن'],
-  'forest-green': ['Forest green', 'أخضر داكن'],
-  'crimson-red': ['Crimson red', 'أحمر قرمزي'],
-  charcoal: ['Charcoal', 'رمادي فحمي'],
-} satisfies Record<SealPreset['ink'], readonly [string, string]>;
+  'deep-navy': ['Deep navy', 'كحلي داكن', '深藏青'],
+  'forest-green': ['Forest green', 'أخضر داكن', '森林绿'],
+  'crimson-red': ['Crimson red', 'أحمر قرمزي', '印章红'],
+  charcoal: ['Charcoal', 'رمادي فحمي', '炭灰'],
+} satisfies Record<SealPreset['ink'], readonly [string, string, string]>;
 
 type Props = { desk: ReturnType<typeof useWorkbench>; arabic: boolean };
 
 export default function ApprovalSealControl({ desk, arabic }: Props) {
   const { approvalSeal, sealSettingsBlocked, exporting } = desk;
   const reusable = approvalSeal && 'version' in approvalSeal ? approvalSeal : undefined;
-  const copy = arabic ? ar : en;
-  const locale = arabic ? 1 : 0;
+  const isZh = !arabic && typeof document !== 'undefined' && document.documentElement.lang === 'zh-CN';
+  const copy = arabic ? ar : isZh ? zh : en;
+  const locale = arabic ? 1 : isZh ? 2 : 0;
   const read = useRef(0);
   const [importStatus, setImportStatus] = useState<'loaded' | 'invalid'>();
 

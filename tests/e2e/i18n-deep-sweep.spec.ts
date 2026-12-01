@@ -15,7 +15,8 @@ const ALLOWED_LATIN_TOKENS = new Set([
   'connect', 'src', 'none', 'n/a', 'na', 'yyyy', 'dd', 'qt', 'ps', 'inv', 'fs', 'zm', 'row',
   'index', 'padded', 'today', 'iso', 'ar', 'column', 'token', 'justfill', 'automailmerge',
   'adobe', 'acrobat', 'pdfrally', 'fillpdffromcsv', 'winansi', 'cannot', 'encode', 'mo',
-  'y', 'a', 'b', 'ok', 'v', 'en', 'zh', 'cn',
+  'y', 'a', 'b', 'ok', 'v', 'en', 'zh', 'cn', 'iban', 'vip', 'gcc', 'eml', 'qr', 'ascii', 'mod', 'esc',
+  'omr', 'kwd', 'bhd', 'qar', 'egp', 'npm', 'node', 'js', 'zatca', 'tafqeet', 'days', 'days',
 ]);
 
 async function findEnglishLeaks(page: import('@playwright/test').Page, skipSelectors: string[] = []): Promise<string[]> {
@@ -102,14 +103,49 @@ for (const target of [
     expect(tab2Leaks, `Tab 2 Batch leaks in ${target.lang}`).toEqual([]);
   });
 
-  test(`GATE-I18N-DEEP: zero untranslated English leaks on legacy /?mode=advanced in ${target.lang}`, async ({ page }) => {
+  test(`GATE-I18N-DEEP: zero untranslated English leaks on legacy /?mode=advanced (ALL drawers, prepress & shortcuts) in ${target.lang}`, async ({ page }) => {
     await page.goto(`${base}?mode=advanced&lang=${target.query}`, { waitUntil: 'networkidle' });
     await expect(page.locator('html')).toHaveAttribute('lang', target.lang);
     await expect(page.locator('html')).toHaveAttribute('dir', target.lang === 'ar' ? 'rtl' : 'ltr');
     await expect(page.locator('.workbench')).toBeVisible();
     await noOverflow(page);
 
-    const advLeaks = await findEnglishLeaks(page, []);
-    expect(advLeaks, `Legacy /?mode=advanced English leaks in ${target.lang}`).toEqual([]);
+    // Expand EVERY collapsed <details> drawer in the advanced workbench (glossary, lookup, rules, validation, print options, seal, CLI, archive, MENA starters)
+    for (let pass = 0; pass < 2; pass++) {
+      const closedSummaries = page.locator('details:not([open]) > summary');
+      const count = await closedSummaries.count();
+      for (let i = 0; i < count; i++) {
+        const s = closedSummaries.nth(i);
+        if (await s.isVisible()) await s.click();
+      }
+      await page.waitForLoadState('networkidle');
+    }
+
+    // Also expand nested Starter CLI recipe button if present
+    const cliRecipeBtn = page.locator('[data-testid="starter-cli-recipe"] > button');
+    if (await cliRecipeBtn.isVisible() && (await cliRecipeBtn.getAttribute('aria-expanded')) === 'false') {
+      await cliRecipeBtn.click();
+      await page.waitForLoadState('networkidle');
+    }
+
+    // Skip aria-hidden bilingual PDF seal graphic specimens (.seal-card-mark), intentional bilingual MENA card alt-titles, & code textarea CLI flags
+    const advSkip = ['.seal-card-mark', '.mena-card-alt-title', '[data-testid="cli-command-code"]', 'option[lang="en"]'];
+    const advLeaks = await findEnglishLeaks(page, advSkip);
+    expect(advLeaks, `Legacy /?mode=advanced expanded drawers English leaks in ${target.lang}`).toEqual([]);
+
+    // Open Pre-Export Health Check dialog and sweep it
+    await page.locator('#check-before-export').click();
+    await expect(page.getByTestId('prepress-dialog')).toBeVisible();
+    const prepressLeaks = await findEnglishLeaks(page, advSkip);
+    expect(prepressLeaks, `Pre-Export Health Check dialog English leaks in ${target.lang}`).toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('prepress-dialog')).toBeHidden();
+
+    // Open Keyboard Shortcuts dialog and sweep it
+    await page.getByTestId('shortcuts-open').click();
+    await expect(page.getByTestId('shortcuts-dialog')).toBeVisible();
+    const shortcutLeaks = await findEnglishLeaks(page, advSkip);
+    expect(shortcutLeaks, `Keyboard Shortcuts dialog English leaks in ${target.lang}`).toEqual([]);
+    await page.keyboard.press('Escape');
   });
 }

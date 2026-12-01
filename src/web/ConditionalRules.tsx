@@ -85,6 +85,43 @@ const ar: typeof en = {
   missingTokens: 'أعمدة الجدول غير المتاحة',
 };
 
+const zh: typeof en = {
+  help: '每个字段按第一条命中的规则生效，匹配计数包含当前表格修改。',
+  wait: '请先选择 PDF 与表格，并至少映射一个字段后再添加规则。',
+  replace: '载入该样例将替换当前文件和设置。',
+  add: '添加规则',
+  rule: '规则 {index}',
+  field: 'PDF 字段',
+  fieldChoose: '选择已映射字段',
+  fieldMissing: '请为此规则选择一个已映射的 PDF 字段。',
+  column: '表格列',
+  columnChoose: '选择表格列',
+  columnMissing: '请为此规则选择当前表格中的一列。',
+  unavailable: '不可用',
+  operator: '判断条件',
+  operators: {
+    'equals': '等于', 'not-equals': '不等于', 'contains': '包含', 'is-blank': '为空',
+    'is-not-blank': '非空', 'gte-number': '大于等于（数值）', 'lte-number': '小于等于（数值）',
+  },
+  operand: '比较值',
+  action: '执行动作',
+  actions: { 'set-text': '填入文本', 'set-checkbox': '设置复选框', 'set-choice': '选择选项', 'clear-field': '清空字段' },
+  value: '填充值',
+  tokenUse: '使用',
+  tokenHelp: '可引用同一行的单元格内容，请使用准确列名。',
+  choiceChoose: '选择 PDF 选项',
+  blank: '（空白）',
+  checked: '勾选',
+  unchecked: '不勾选',
+  up: '上移',
+  down: '下移',
+  remove: '删除规则',
+  matches: '命中 {count} / {total} 行',
+  invalid: '请检查比较值和执行动作；数值比较需填写有效数字。',
+  invalidChoice: '请选择此 PDF 字段允许的选项值。',
+  missingTokens: '缺少对应的表格列',
+};
+
 const operators = Object.keys(en.operators) as Operator[];
 const emptyColumns: readonly string[] = [];
 
@@ -95,7 +132,8 @@ function defaultAction(type: Action['type']): Action {
 }
 
 export default function ConditionalRules({ desk, arabic }: { desk: ReturnType<typeof useWorkbench>; arabic: boolean }) {
-  const copy = arabic ? ar : en;
+  const isZh = !arabic && typeof document !== 'undefined' && document.documentElement.lang === 'zh-CN';
+  const copy = arabic ? ar : isZh ? zh : en;
   const id = useId();
   const { conditionalRules: rules, changeConditionalRules: change, fields, mapping, virtualMappings, rows } = desk;
   const columns = desk.sheet?.headers ?? emptyColumns;
@@ -149,7 +187,7 @@ export default function ConditionalRules({ desk, arabic }: { desk: ReturnType<ty
           aria-describedby={desk.template || desk.roster ? `${id}-replace` : undefined}
           onClick={() => void desk.loadSample('conditional')}>{arabic
             ? <span>جرّب مثال <bdi dir="ltr">VIP</bdi> و<bdi dir="ltr">Standard</bdi> الاصطناعي</span>
-            : 'Try Synthetic VIP/Standard Example'}</button>
+            : isZh ? '试用 VIP / 普通分级样例' : 'Try Synthetic VIP/Standard Example'}</button>
       </div>
       {(desk.template || desk.roster) && <p className="quiet" id={`${id}-replace`}>{copy.replace}</p>}
       {!available && <p className="quiet">{copy.wait}</p>}

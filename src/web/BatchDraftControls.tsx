@@ -39,10 +39,28 @@ const ar: typeof en = {
   lookup: 'أزل جدول البحث لحفظ المسودة أو تحميلها. تحفظ المسودة معلومات الجدول الأساسي فقط.',
 };
 
+const zh: typeof en = {
+  title: '批次草稿',
+  save: '保存草稿',
+  load: '载入草稿',
+  help: '将修改和设置保存到本机文件，不写入云端或浏览器存储；恢复时请先选择原 PDF、表格及工作表。',
+  saved: '草稿已保存。',
+  restored: '草稿已载入，将按恢复后的修改重新检查批次。',
+  saving: '正在准备草稿…',
+  loading: '正在校验草稿…',
+  saveError: '未能保存草稿。',
+  invalid: '这不是有效的 ArabiForm 批次草稿，当前批次保持不变。',
+  sources: '该草稿对应不同的 PDF、表格或工作表，请先选择原始文件和工作表再载入。',
+  font: '该草稿使用了不同的自定义字体，请先选择原字体文件再重新载入。',
+  changed: '校验草稿期间批次内容已变化，请使用当前文件重试。',
+  lookup: '请先移除查找表再保存或载入批次草稿（草稿仅记录主表）。',
+};
+
 type Notice = Exclude<keyof typeof en, 'title' | 'save' | 'load' | 'help' | 'lookup'>;
 
 export default function BatchDraftControls({ desk, arabic }: { desk: ReturnType<typeof useWorkbench>; arabic: boolean }) {
-  const labels = arabic ? ar : en;
+  const isZh = !arabic && typeof document !== 'undefined' && document.documentElement.lang === 'zh-CN';
+  const labels = arabic ? ar : isZh ? zh : en;
   const [notice, setNotice] = useState<Notice>();
   const pending = notice === 'saving' || notice === 'loading';
   const alert = notice === 'invalid' || notice === 'sources' || notice === 'font' || notice === 'saveError' || notice === 'changed';

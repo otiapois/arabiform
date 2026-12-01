@@ -45,7 +45,7 @@ export default function PrepressCheck({ desk, language, open, initialDemo, publi
 }) {
   const { arabic, labels } = language;
   const locale = arabic ? 'ar' : 'en';
-  const copy = prepressCopy[locale];
+  const copy = prepressCopy[language.locale === 'zh-CN' ? 'zh-CN' : locale];
   const dialog = useRef<HTMLDialogElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   const initialDemoSettled = useRef(false);

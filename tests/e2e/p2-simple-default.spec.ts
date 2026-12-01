@@ -64,7 +64,7 @@ test('P2 default home delivers clean action header, single 🌐 dropdown with ro
   expect(await page.evaluate(() => [
     localStorage.getItem('arabiform.locale'),
     localStorage.getItem('smart-tools-language'),
-  ])).toEqual(['zh-CN', 'zh-CN']);
+  ])).toEqual(['zh-CN', 'zh']);
 
   // AF-04 & AF-15: ZH default quotation has ZERO Arabic & ZERO fake stamp!
   const preview = page.getByTestId('p2-a4-preview');
@@ -78,6 +78,13 @@ test('P2 default home delivers clean action header, single 🌐 dropdown with ro
   await page.getByTestId('p2-tpl-zh-certificate').click();
   await expect(page.getByTestId('p2-result-card')).toHaveCount(0);
   await expect(page.getByTestId('p2-a4-stamp-slot')).toBeVisible();
+  await expect(page.getByTestId('p2-a4-stamp-slot')).toContainText('公司盖章处');
+
+  // PM-P2-02: Switching docLang to English inside ZH UI pins blank stamp slot strictly to "Company stamp"
+  await page.getByTestId('p2-doclang-en').click();
+  await page.getByTestId('p2-stamp-mode-blank').click();
+  await expect(page.getByTestId('p2-a4-stamp-slot')).toContainText('Company stamp');
+  await expect(page.getByTestId('p2-a4-stamp-slot')).not.toContainText('公司盖章处');
 
   // Switch to Arabic via dropdown: RTL, EOSB Art. 84/85 live calculation + exact 5-year = 1/3 notice + 10 MENA catalog
   await langTrigger.click();

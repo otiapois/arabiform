@@ -38,6 +38,23 @@ const ar: typeof en = {
   lookup: 'جدول البحث مرفق. عند تشغيل سطر الأوامر، حدّد الملفين وعمودي المفتاح وأوراق العمل التي اخترتها.',
 };
 
+const zh: typeof en = {
+  setup: '请在本机 ArabiForm 项目目录运行以下命令，并把示例 PDF、表格与输出目录替换为实际路径。',
+  preset: '选择 PDF 和表格后点击「导出映射预设」；修改设置后请重新导出最新的 JSON 预设文件。',
+  blocked: '请先修正当前工作表、分组、字段映射或打印设置，再使用命令行导出。',
+  archiveBlocked: '请先修正归档路径设置，再导出命令行所需的映射预设。',
+  scope: '命令会检查源表格的全部行，仅在所有行均通过预检时写入 PDF；浏览器内的修改需先同步回源表格。',
+  tabOnly: '自定义字体与封面指纹仅在当前标签页生效，不会随映射预设写入命令行。',
+  date: '后续批次运行时，可修改或移除日期参数以控制基于日期的计算值。',
+  command: '批量填表命令',
+  sheet: '工作表',
+  grouping: '分组列',
+  copy: '复制命令',
+  copied: '命令已复制。',
+  copyFailed: '无法访问剪贴板，已选中命令以便手动复制。',
+  lookup: '当前已附加查找表，运行本地命令行时请同时传入两份源文件、关联列及对应工作表。',
+};
+
 function nameArgument(flag: '--sheet' | '--group-by', value: string): string {
   // Bare arguments must survive both POSIX shells and the Windows npm.cmd wrapper.
   if (/^[A-Za-z0-9]/.test(value) && !/[^A-Za-z0-9_.-]/.test(value)) return `${flag} ${value}`;
@@ -47,7 +64,8 @@ function nameArgument(flag: '--sheet' | '--group-by', value: string): string {
 }
 
 export default function LocalCliCommand({ desk, arabic }: { desk?: ReturnType<typeof useWorkbench>; arabic: boolean }) {
-  const labels = arabic ? ar : en;
+  const chinese = !arabic && typeof document !== 'undefined' && document.documentElement.lang === 'zh-CN';
+  const labels = arabic ? ar : chinese ? zh : en;
   const sourceDate = desk?.roster?.localDate;
   const sheetName = desk?.roster?.sheetName;
   const groupBy = desk?.groupByColumn;
@@ -67,7 +85,6 @@ export default function LocalCliCommand({ desk, arabic }: { desk?: ReturnType<ty
   const [notice, setNotice] = useState<{ command: string; text: string }>();
   const [recipeOpen, setRecipeOpen] = useState(false);
   const starter = desk?.template?.starter;
-  const chinese = document.documentElement.lang === 'zh-CN';
 
   async function copyCommand() {
     try {

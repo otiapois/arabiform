@@ -20,6 +20,16 @@ const ar: typeof en = {
   characterKeys: 'فعّل اختصارات المفاتيح المفردة في هذه الصفحة',
 };
 
+const zh: typeof en = {
+  title: '键盘快捷键',
+  close: '关闭',
+  help: '焦点不在输入框内时，打开键盘快捷键说明。',
+  search: '列表可用时，聚焦到记录搜索框。',
+  escape: '关闭此弹窗或取消行内编辑，焦点自动返回原触发控件。',
+  arrows: '焦点在记录列表内时，上下切换匹配记录并刷新预览。',
+  characterKeys: '在此页面启用单字符快捷键',
+};
+
 type ShortcutsDialogProps = {
   arabic: boolean;
   characterKeys: boolean;
@@ -28,7 +38,8 @@ type ShortcutsDialogProps = {
 };
 
 export default function ShortcutsDialog({ arabic, characterKeys, onChangeCharacterKeys, onClose }: ShortcutsDialogProps) {
-  const copy = arabic ? ar : en;
+  const isZh = !arabic && typeof document !== 'undefined' && document.documentElement.lang === 'zh-CN';
+  const copy = arabic ? ar : isZh ? zh : en;
   const dialog = useRef<HTMLDialogElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   const setting = useRef<HTMLInputElement>(null);

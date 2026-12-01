@@ -47,8 +47,25 @@ const ar: typeof en = {
   redacted: 'يحدّد البيان ملفات PDF هذه على أنها نسخ محجوبة للمراجعة.',
 };
 
+const zh: typeof en = {
+  template: '模板 SHA-256',
+  roster: '表格 SHA-256',
+  lookup: '查找表 SHA-256',
+  copy: '复制完整指纹',
+  copied: '指纹已复制。',
+  copyFailed: '请手动选中完整指纹并复制。',
+  sources: '导出 ZIP 或合并 PDF 后，即可将各份 PDF 校验和写入交付清单。',
+  zip: '交付清单已包含所导出 ZIP 内各份 PDF 的校验和。',
+  merged: '交付清单已包含所导出合并 PDF 的校验和。',
+  both: '交付清单已包含 ZIP 内各份 PDF 及合并 PDF 的校验和。',
+  split: '交付清单已包含按组导出的合并 PDF 校验和。',
+  qr: '交付清单已包含打印的交付核验二维码记录。',
+  redacted: '交付清单已将这些 PDF 标记为脱敏审阅副本。',
+};
+
 export default function CustodyPanel({ sources, outputs, archivePaths, scope, disabled, label, arabic }: CustodyPanelProps) {
-  const copy = arabic ? ar : en;
+  const isZh = !arabic && typeof document !== 'undefined' && document.documentElement.lang === 'zh-CN';
+  const copy = arabic ? ar : isZh ? zh : en;
   const [copyStatus, setCopyStatus] = useState<'copied' | 'copyFailed'>();
   const fingerprints = [['template', sources.templateSha256], ['roster', sources.rosterSha256]] as const;
   const coverage = outputs?.entries ? outputs.mergedPdfSha256 ? copy.both : copy.zip

@@ -70,7 +70,9 @@ export default function WorkbenchSettings({ desk, language }: {
       <WatermarkControls settings={desk.watermark} change={desk.changeWatermark} disabled={desk.exporting}
         invalid={desk.watermarkBlocked} arabic={arabic} />
       <details className="qr-stamp" open={desk.qrOpen} onToggle={(event) => desk.setQrOpen(event.currentTarget.open)}>
-        <summary data-testid="qr-stamp-toggle">{arabic ? 'رمز QR للطباعة (اختياري)' : 'Print QR stamp (optional)'}</summary>
+        <summary data-testid="qr-stamp-toggle">
+          {arabic ? 'رمز QR للطباعة (اختياري)' : language.locale === 'zh-CN' ? '打印二维码印章（可选）' : 'Print QR stamp (optional)'}
+        </summary>
         {desk.qrOpen && (
           <Suspense fallback={<p className="quiet" role="status">{labels.loading}</p>}>
             <DeferredFillView view="QrStampOptions" desk={desk} arabic={arabic} />

@@ -59,3 +59,17 @@ All 4 real Microsoft Edge screenshots in `test-results/p2-redesign-screenshots/`
 4. **`P2-S4-mobile-ar-custom-modal.png` (`390×844`, `/?lang=ar`)**: Collapsed `[🌐 ▾]` mobile header, crisp AR RTL `قالب مخصص جديد` Path A / Path B modal with dropzone, numbered steps, demo links, and `0 px` horizontal overflow.
 
 *(Visual self-audit caught and fixed a global `styles.css:811` `table { min-width: 38rem; table-layout: fixed; }` leak that had clipped the A4 amount column before re-shooting and passing 10/10 visual verification.)*
+
+---
+
+## 5. Round-3B Closure Addendum (`BUG-P2-I18N-01`, `BUG-P2-02`/`PM-P2-01`, `PM-P2-02`)
+
+- **`BUG-P2-I18N-01` (CLOSED)**: Added full lazy `zh-CN` translations across all inner `/?mode=advanced` panels and dialogs (`prepress-copy.ts` + `PrepressCheck.tsx`, `LookupJoinDrawer.tsx`, `ConditionalRules.tsx`, `DataValidation.tsx` + `schema-labels.ts`, `ApprovalSealControl.tsx`, `LocalCliCommand.tsx`, `ArchivePathStudio.tsx`, `WorkbenchSettings.tsx`, `WatermarkControls.tsx`, `WatermarkOptions.tsx`, `QrStampOptions.tsx`, `BatchDraftControls.tsx`, `CustodyPanel.tsx`, `ShortcutsDialog.tsx`, `MonochromeOutput.tsx`, `ReviewAndDispatchOptions.tsx`, `SourcePrintControls.tsx`, plus font selector labels in `src/web/i18n/zh-CN.ts`). Upgraded `tests/e2e/i18n-deep-sweep.spec.ts` to click open EVERY collapsed `<details>` drawer, `starter-cli-recipe`, Pre-Export Health Check dialog, and Keyboard Shortcuts dialog in BOTH `zh-CN` & `ar` (desktop + mobile) — **`0` untranslated English leaks**.
+- **`BUG-P2-02` / `PM-P2-01` (CLOSED)**: `SimpleHomeShell.tsx` now writes short code `'zh'` (`locale === 'zh-CN' ? 'zh' : locale`) to shared `localStorage('smart-tools-language')` for 100% parity with `/tools/tools.js` and `ImportMedic`, while accepting both `'zh'` and `'zh-CN'` on read.
+- **`PM-P2-02` (CLOSED)**: `simple-i18n.ts` pins `stampSlotLabelEn: 'Company stamp'` and `stampSlotLabelZh: '公司盖章处'` across all 3 UI dictionaries so document-language stamp slot labels stay strictly isolated from UI language (covered in `p2-simple-default.spec.ts`).
+- **Round-3B Verification**:
+  - **3-Mount Cold Entry JS (`+0 B` cold JS regression!)**: `/` **`6,125 B` / `2,442 B` gz**, `/arabiform/` **`6,135 B` / `2,447 B` gz**, `/tools/arabiform/` **`6,141 B` / `2,451 B` gz** (`6` static landings `0 B` JS; default `'/'` `dist/` restored).
+  - **`npm run typecheck`**: PASS (`0` errors).
+  - **Vitest (`npm test`)**: **`54/54` files, `559/559` PASS** (`m32-archive-paths.test.ts` re-verified `5/5` in `1.25s`).
+  - **Real Microsoft Edge Serial E2E**: **`76/76` targeted drawer/overlay + P2 + deep `GATE-I18N-DEEP` PASS** (`i18n-deep-sweep`, `p2-simple-default`, `m10-keyboard`, `m18-cli-helper`, `m20-typography-seal`, `m22-conditional-rules`, `m26-validation`, `m28-seal-gallery`, `m30-lookup-join`, `m32-archive-paths`, `m34-prepress` `8/8` PASS; `0` console/page/hydration/outbound/overflow).
+  - **Protected Invariants**: `src/core/` diff = `0`, `HEAD:fixtures/.gitattributes` SHA-1 = `16687c743d52cd6832cb834023e0b8160b38bf1e`.

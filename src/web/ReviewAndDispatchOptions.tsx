@@ -6,10 +6,11 @@ import './review-dispatch.css';
 const EmailDrafts = lazy(() => import('./EmailDrafts'));
 const RedactedReview = lazy(() => import('./RedactedReview'));
 
-export default function ReviewAndDispatchOptions({ desk, language: { arabic, labels } }: {
+export default function ReviewAndDispatchOptions({ desk, language: { arabic, labels, locale } }: {
   desk: ReturnType<typeof useWorkbench>;
   language: ReturnType<typeof translator>;
 }) {
+  const isZh = locale === 'zh-CN';
   const [draftsOpened, setDraftsOpened] = useState(false);
   const [reviewOpened, setReviewOpened] = useState(false);
   const loading = <p className="quiet" role="status">{labels.loading}</p>;
@@ -19,14 +20,14 @@ export default function ReviewAndDispatchOptions({ desk, language: { arabic, lab
       if (event.currentTarget.open) setDraftsOpened(true);
     }}>
       <summary data-testid="email-drafts-toggle">
-        {arabic ? 'مسودات البريد الإلكتروني' : 'Email drafts'} <bdi dir="ltr">(.eml)</bdi>
+        {arabic ? 'مسودات البريد الإلكتروني' : isZh ? '邮件草稿' : 'Email drafts'} <bdi dir="ltr">(.eml)</bdi>
       </summary>
       {draftsOpened && <Suspense fallback={loading}><EmailDrafts desk={desk} arabic={arabic} /></Suspense>}
     </details>
     <details className="review-dispatch" data-testid="redacted-review-panel" onToggle={(event) => {
       if (event.currentTarget.open) setReviewOpened(true);
     }}>
-      <summary data-testid="redacted-review-toggle">{arabic ? 'نسخ المراجعة المحجوبة' : 'Redacted review'}</summary>
+      <summary data-testid="redacted-review-toggle">{arabic ? 'نسخ المراجعة المحجوبة' : isZh ? '脱敏审阅副本' : 'Redacted review'}</summary>
       {reviewOpened && <Suspense fallback={loading}><RedactedReview desk={desk} arabic={arabic} /></Suspense>}
     </details>
   </>;

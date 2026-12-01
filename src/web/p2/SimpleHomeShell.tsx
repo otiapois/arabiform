@@ -70,7 +70,7 @@ function syncBrowserLocale(locale: SimpleLocale, pageTitle: string) {
   document.title = pageTitle;
   try {
     localStorage.setItem('arabiform.locale', locale);
-    localStorage.setItem('smart-tools-language', locale === 'zh-CN' ? 'zh-CN' : locale);
+    localStorage.setItem('smart-tools-language', locale === 'zh-CN' ? 'zh' : locale);
   } catch {
     // Ignore storage quota or private-mode errors
   }

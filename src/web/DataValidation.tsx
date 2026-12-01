@@ -42,6 +42,25 @@ const ar: typeof en = {
   invalid: 'اختر عمودًا موجودًا وأدخل إعدادات صالحة للقاعدة.',
 };
 
+const zh: typeof en = {
+  help: '对任意表格列应用校验规则，未通过生效规则的行不会被导出到 PDF。',
+  wait: '请先选择表格后再添加校验规则。',
+  replace: '载入该样例将替换当前文件和设置。',
+  add: '添加校验规则',
+  edit: '编辑规则',
+  remove: '删除规则',
+  column: '表格列',
+  kind: '校验规则类型',
+  digits: '数字位数（1–32）',
+  values: '允许的值',
+  valuesHelp: '每行输入一个允许值；保留空行表示允许为空。',
+  trimmed: '忽略首尾空格',
+  apply: '应用规则',
+  cancel: '取消',
+  missing: '当前表格缺少该列，请修改规则以选择现有列或删除该规则。',
+  invalid: '请选择现有列并填写有效的规则配置。',
+};
+
 type Editor = {
   source: RosterSchemaRule[];
   index?: number;
@@ -56,8 +75,9 @@ type Editor = {
 const kinds = Object.keys(schemaLabels.en) as RosterSchemaRule['kind'][];
 
 export default function DataValidation({ desk, arabic }: { desk: ReturnType<typeof useWorkbench>; arabic: boolean }) {
-  const copy = arabic ? ar : en;
-  const names = schemaLabels[arabic ? 'ar' : 'en'];
+  const isZh = !arabic && typeof document !== 'undefined' && document.documentElement.lang === 'zh-CN';
+  const copy = arabic ? ar : isZh ? zh : en;
+  const names = schemaLabels[arabic ? 'ar' : isZh ? 'zh-CN' : 'en'];
   const rules = desk.schemaRules;
   const columns = desk.sheet?.headers ?? [];
   const disabled = desk.exporting || desk.busy.pdf || desk.busy.roster;
@@ -110,7 +130,7 @@ export default function DataValidation({ desk, arabic }: { desk: ReturnType<type
           aria-describedby={desk.template || desk.roster ? id + '-replace' : undefined}
           onClick={() => void desk.loadSample('payroll')}>{arabic
             ? <span>جرّب مثال رواتب الخليج الاصطناعي للتحقق من <bdi dir="ltr">IBAN</bdi></span>
-            : 'Try Synthetic GCC Payroll / IBAN Demo'}</button>
+            : isZh ? '试用海湾薪资 / IBAN 校验样例' : 'Try Synthetic GCC Payroll / IBAN Demo'}</button>
       </div>
       {(desk.template || desk.roster) && <p className="quiet" id={id + '-replace'}>{copy.replace}</p>}
       {!columns.length && <p className="quiet">{copy.wait}</p>}

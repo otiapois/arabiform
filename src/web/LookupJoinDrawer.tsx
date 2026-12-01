@@ -32,10 +32,25 @@ const ar: typeof en = {
   row: 'الصف', rows: 'الصفوف', emptyKey: '(فارغ)',
 };
 
+const zh: typeof en = {
+  table: '查找表', choose: '选择查找表', empty: '未选择查找表',
+  worksheet: '查找工作表', primaryKey: '主表关联列', lookupKey: '查找表关联列', placeholder: '选择精确匹配列',
+  chooseKeys: '选择两侧关联列以执行精确匹配，保留前导零。',
+  choosePrimary: '请先选择主名单表以与查找表关联。',
+  policy: '未匹配主表键值处理', hold: '暂扣未匹配行', allow: '允许关联字段留空',
+  demo: '试用双语人事员工与部门查找表样例', remove: '移除查找表',
+  readError: '无法读取该查找表，请替换或移除后继续。',
+  blocked: '查找关联已阻断', ready: '查找关联已就绪', matches: '已匹配',
+  duplicate: '查找键重复', unmatched: '主表键值未匹配', blank: '查找键为空',
+  missing: '所选关联列缺失，请从当前工作表重新选择。',
+  row: '行', rows: '行号', emptyKey: '（空白）',
+};
+
 type Desk = ReturnType<typeof useWorkbench>;
 
 export default function LookupJoinDrawer({ desk, arabic, loading }: { desk: Desk; arabic: boolean; loading: string }) {
-  const copy = arabic ? ar : en;
+  const isZh = !arabic && typeof document !== 'undefined' && document.documentElement.lang === 'zh-CN';
+  const copy = arabic ? ar : isZh ? zh : en;
   const { lookup, lookupResult: result } = desk;
   const selected = lookup?.status === 'loaded' ? lookup : undefined;
   const source = selected?.source;

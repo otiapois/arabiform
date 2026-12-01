@@ -66,8 +66,40 @@ const ar: typeof en = {
   },
 };
 
+const zh: typeof en = {
+  enabled: '启用自定义归档路径',
+  grouped: '将「按列分组」设为无后才能启用自定义归档路径。',
+  folder: '文件夹路径规则',
+  help: '用 / 分隔最多四级子目录，在双大括号中填写准确的表格列名；留空则直接放入 ZIP 根目录。',
+  localDate: '没有日期列时，日期占位符默认采用打开表格当天的本地日期。',
+  mode: '文件名字符模式',
+  preserve: '保留阿拉伯语字符',
+  ascii: '仅限 ASCII 字符',
+  scope: '当前 ZIP 选中范围的前五条路径预览',
+  provisional: '前五条预计路径（导出 ZIP 时仅包含通过预检的记录）。',
+  addRoster: '请先添加表格以预览 ZIP 归档路径。',
+  noSelection: '请至少选择一条通过预检的记录以预览归档路径。',
+  adjustments: '已自动规范 {count} / {total} 条路径',
+  row: '行',
+  problems: {
+    loading: '正在加载归档路径规划器…',
+    unavailable: '未能加载归档路径规划器，请重新打开工作台后重试。',
+    invalid: '请检查文件夹规则：最多四级目录，移除空层级、绝对路径以及 . 或 .. 片段。',
+    missing: '文件夹规则引用了当前表格不存在的列，请使用现有列名。',
+    protected: '文件夹规则引用了受保护的隐藏列，请先移除该列再预览或导出审阅版。',
+  },
+  reasons: {
+    sanitized: '已移除非法字符',
+    'reserved-name': '已调整系统保留名称',
+    transliterated: '已转为 ASCII 字符',
+    truncated: '路径已缩短',
+    'collision-dedup': '已添加重名序号',
+  },
+};
+
 export default function ArchivePathStudio({ desk, arabic }: { desk: ReturnType<typeof useWorkbench>; arabic: boolean }) {
-  const copy = arabic ? ar : en;
+  const isZh = !arabic && typeof document !== 'undefined' && document.documentElement.lang === 'zh-CN';
+  const copy = arabic ? ar : isZh ? zh : en;
   const { archivePathSettings: settings, archivePathProblem: problem, changeArchivePathSettings: change, exporting } = desk;
   const headers = desk.sheet?.headers ?? [];
   const header = (english: string, localized: string) => headers.find(value => value.toLowerCase() === english) ?? headers.find(value => value === localized);
