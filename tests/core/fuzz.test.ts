@@ -89,6 +89,7 @@ import { chromaticOperator, monochromeFixture, pageOperators, pdfOperators, text
 import { lookupCsv, lookupWorkbook } from './m30-lookup-proof';
 import { archivePathProperty } from './m32-path-fuzz';
 import { statementArithmeticProperty, statementConflictProperty } from './m33-statement-fuzz';
+import { gosiHalalaProperty, portableTemplateProperty, savedSaudiPayslipProperty, wpsIdentityAndNetProperty } from './p3-payroll-template-fuzz';
 
 const seed = 0x4a216d32;
 const encoder = new TextEncoder();
@@ -230,7 +231,7 @@ async function verify<T extends unknown[]>(property: IAsyncProperty<T>, numRuns:
   const details = await fc.check(property, { seed, numRuns, examples });
   discardedCases += details.numSkips;
   if (details.failed) failedProperties++;
-  if (details.failed) throw new Error(`Replay seed ${details.seed}, path ${details.counterexamplePath}: ${JSON.stringify(details.counterexample)}`, { cause: details.errorInstance });
+  if (details.failed) throw new Error(`Replay seed ${details.seed}, path ${details.counterexamplePath}: ${fc.stringify(details.counterexample)}`, { cause: details.errorInstance });
   expect(details.numRuns).toBe(numRuns);
   expect(details.numSkips).toBe(0);
   acceptedCases += details.numRuns;
@@ -240,7 +241,25 @@ afterAll(() => {
   console.info(`fast-check seed ${seed}: ${acceptedCases} total accepted cases, ${discardedCases} discarded, ${failedProperties} failed properties.`);
   expect(discardedCases).toBe(0);
   expect(failedProperties).toBe(0);
-  expect(acceptedCases).toBeGreaterThanOrEqual(96_000);
+  expect(acceptedCases).toBeGreaterThanOrEqual(101_000);
+});
+
+describe('seeded P3 Saudi payroll and portable custom templates', () => {
+  it('checks 2,500 GOSI estimates with integer halala rounding and the contributory cap', async () => {
+    await verify(gosiHalalaProperty(), 2_500);
+  });
+
+  it('checks 1,500 offline WPS records with a separate IBAN checksum oracle', async () => {
+    await verify(wpsIdentityAndNetProperty(), 1_500);
+  });
+
+  it('checks 1,100 portable template roundtrips and rejects polluted, out-of-bounds and oversized records', async () => {
+    await verify(await portableTemplateProperty(), 1_100);
+  });
+
+  it('checks 24 generated Saudi payslips and their saved text and widget appearances', async () => {
+    await verify(await savedSaudiPayslipProperty(), 24);
+  });
 });
 
 const englishDigits = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine',
