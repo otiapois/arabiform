@@ -12,11 +12,12 @@ const { module: {
   SaudiEosbLandingShell, eosbLanding, HijriDateLandingShell, hijriLanding,
   NitaqatLandingShell, nitaqatLanding, ProcurementPayslipLandingShell, procurementPayrollLanding,
   AppreciationCertificateLandingShell, appreciationCertificateLanding, SaudiPayrollLandingShell, saudiPayrollLanding,
+  CustomPdfLandingShell, customPdfLanding,
   App, SimpleHomeShell, startupActions, commercialConfig, CompetitorProofCard, ExportPanelContent, PricingComparisonSlot, QueuePanelContent, EmptyPreview, SourceGlossary, GuidedProgress, QuickStart, SampleCards, ScopeChecklist, SiteHeaderCopy, HeroCopy, SiteFooterCopy, FillWorkbenchPane, translator,
 } } =
   await runnerImport('/src/web/prerender-content.ts', { root: project })
 const base = normalizeBasePath(process.env.VITE_BASE)
-const mountedPath = (path) => base === '/' || path === '/' ? base + path.slice(1) : base + path.slice(1) + '/'
+const mountedPath = (path) => base + path.slice(1) + (base !== '/' && !path.endsWith('/') ? '/' : '')
 const policy = "default-src 'self'; connect-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; worker-src 'self'; font-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'"
 const pagesPolicy = `<meta http-equiv="Content-Security-Policy" content="${policy}">`
 const languagePairs = [
@@ -99,6 +100,7 @@ const routes = [
       [procurementPayrollLanding.path, 'قوالب أمر شراء وكشف راتب PDF'],
       [appreciationCertificateLanding.path, 'نموذج شهادة شكر وتقدير PDF'],
       [saudiPayrollLanding.path, 'كشف راتب سعودي PDF مع تقدير التأمينات'],
+      [customPdfLanding.path, 'إنشاء نموذج PDF قابل للتعبئة بالعربية'],
     ],
   },
   ...Object.values(bidiPreflightLandings).map(landing => ({
@@ -117,6 +119,7 @@ const routes = [
   { ...procurementPayrollLanding, render: () => renderToStaticMarkup(createElement(ProcurementPayslipLandingShell, { href: mountedPath })) },
   { ...appreciationCertificateLanding, render: () => renderToStaticMarkup(createElement(AppreciationCertificateLandingShell, { href: mountedPath })) },
   { ...saudiPayrollLanding, render: () => renderToStaticMarkup(createElement(SaudiPayrollLandingShell, { href: mountedPath })) },
+  { ...customPdfLanding, render: () => renderToStaticMarkup(createElement(CustomPdfLandingShell, { href: mountedPath })) },
   ...[
     [eosbLanding, SaudiEosbLandingShell, 'saudi-eosb.ts'],
     [hijriLanding, HijriDateLandingShell, 'hijri-converter.ts'],
