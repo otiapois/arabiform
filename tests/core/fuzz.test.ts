@@ -13,7 +13,7 @@ import { calculateSaudiEosb } from '../../src/core/calculators/saudi-eosb';
 import { calculateSaudiNitaqat } from '../../src/core/calculators/saudi-nitaqat';
 import { numberToChineseRmb } from '../../src/core/commercial/chinese-rmb';
 import { numberToEnglishWords } from '../../src/core/commercial/english-words';
-import { planCommercialDocument } from '../../src/core/commercial/index';
+import { buildCommercialPdf, planCommercialDocument } from '../../src/core/commercial/index';
 import { auditBidiRows, cleanSafeBidiIssues } from '../../src/core/prepress/bidi-preflight';
 import { safeZoneDeficits } from '../../src/core/prepress/geometry';
 import { createFontIntegrityVerifier } from '../../src/core/pdf/tashkeel-integrity';
@@ -46,7 +46,9 @@ import { applyNumeralPolicy } from '../../src/core/shaping/numerals';
 import { maskText } from '../../src/core/shaping/redaction';
 import { stampImagePlacement } from '../../src/core/stamp/embed-stamp';
 import { removeWhiteBackgroundRgba } from '../../src/web/stamp/remove-white-bg';
-import { commercialSample, p2CommercialTemplates } from './p2-commercial-proof';
+import { BUILTIN_TEMPLATES, findBuiltinTemplate } from '../../src/web/p2/simple-templates';
+import { readTemplateQuery } from '../../src/web/p2/template-query';
+import { appreciationSamples, appreciationTemplateIds, commercialSample, p2CommercialTemplates } from './p2-commercial-proof';
 import { suggestBatchFontSize } from '../../src/core/pdf/batch-font-suggestion';
 import { CAPACITY_SAMPLE_LIMIT, inspectTemplateCapacities } from '../../src/core/pdf/capacity-inspector';
 import { createGeneratedZip, createSplitMergedZip } from '../../src/core/pdf/exports';
@@ -237,7 +239,8 @@ async function verify<T extends unknown[]>(property: IAsyncProperty<T>, numRuns:
 afterAll(() => {
   console.info(`fast-check seed ${seed}: ${acceptedCases} total accepted cases, ${discardedCases} discarded, ${failedProperties} failed properties.`);
   expect(discardedCases).toBe(0);
-  expect(acceptedCases).toBeGreaterThanOrEqual(91_000);
+  expect(failedProperties).toBe(0);
+  expect(acceptedCases).toBeGreaterThanOrEqual(96_000);
 });
 
 const englishDigits = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine',
@@ -390,6 +393,159 @@ describe('seeded P2 exact commercial documents and user marks', () => {
         expect(clean[ink + 3]).toBeLessThanOrEqual(alpha);
       }), 320);
   });
+});
+
+describe('seeded P2.5 certificates, compaction, and template deep links', () => {
+  const dateCases = fc.constantFrom('2024-03-11', '2025-12-01', '2026-03-01', '2028-02-29');
+  const serials = fc.nat(999).map((number) => 'ARF-00' + String(number).padStart(3, '0'));
+  const blankValues = fc.constantFrom('', ' ', '\t \r\n', '\u00a0');
+  const fieldValues = (fields: readonly { key: string; value: string }[]) =>
+    Object.fromEntries(fields.map(({ key, value }) => [key, value]));
+
+  it('checks 2,200 compact and populated certificate plans across the three locales', async () => {
+    await verify(fc.asyncProperty(fc.constantFrom(...appreciationTemplateIds), dateCases, serials, blankValues,
+      fc.integer({ min: 1, max: 900 }), fc.constantFrom('clientOrEmployee', 'companyName', 'description', 'date'),
+      async (id, date, docNo, blank, quantity, required) => {
+        const { title, clientOrEmployee, companyName, description, signerRight } = appreciationSamples[id];
+        const input = { clientOrEmployee, companyName, description, date };
+        const bare = planCommercialDocument(id, input);
+        const cleared = planCommercialDocument(id, { ...input, hours: blank, docNo: blank, signerRight: blank });
+        const hours = String(quantity) + '.5';
+        const full = planCommercialDocument(id, { ...input, hours: ` ${hours} `, docNo: ` ${docNo} `, signerRight: ` ${signerRight} ` });
+        const dates = { date, ...(id.startsWith('ar-') && { hijriDate: gregorianToHijri(date).hijriArabic }) };
+        expect(full).toMatchObject({ title, appreciation: { recipient: clientOrEmployee, issuer: companyName, citation: description },
+          rows: [], totals: [], stamp: { mode: 'blank-slot' } });
+        expect(full.currency).toBeUndefined();
+        expect(full.amountInWords).toBeUndefined();
+        expect(fieldValues(full.fields)).toEqual({ ...dates, hours, docNo });
+        expect(fieldValues(full.signatureFields)).toEqual({ signerRight });
+        expect(full.filename.endsWith(`-${docNo}.pdf`)).toBe(true);
+        expect(cleared).toEqual(bare);
+        expect(fieldValues(cleared.fields)).toEqual(dates);
+        expect(cleared.signatureFields).toEqual([]);
+        expect(() => planCommercialDocument(id, { ...input, [required]: blank }))
+          .toThrow(expect.objectContaining({ code: 'required-field', field: required }));
+      }), 2_200);
+  });
+
+  it('checks 1,400 legacy commercial plans for independent option removal and unchanged amounts', async () => {
+    await verify(fc.asyncProperty(fc.constantFrom(...p2CommercialTemplates), blankValues, serials,
+      fc.constantFrom('companyName', 'docNo', 'address', 'notes', 'signerRight'), async (id, blank, serial, option) => {
+        const input = commercialSample(id, true);
+        const value = option === 'docNo' ? serial : input[option]!;
+        const before = planCommercialDocument(id, { ...input, [option]: ` ${value} ` });
+        const after = planCommercialDocument(id, { ...input, [option]: blank });
+        const visible = (plan: typeof before): Record<string, string | undefined> => ({
+          ...(plan.companyName && { companyName: plan.companyName }), ...(plan.notes && { notes: plan.notes }),
+          ...fieldValues(plan.fields), ...fieldValues(plan.signatureFields),
+        });
+        const remaining = visible(before);
+        expect(remaining[option]).toBe(value);
+        delete remaining[option];
+        expect(visible(after)).toEqual(remaining);
+        expect(after.rows).toEqual(before.rows);
+        expect(after.totals).toEqual(before.totals);
+        expect(after.amountInWords).toBe(before.amountInWords);
+      }), 1_400);
+  });
+
+  it('checks 1,300 exact template queries including encoded names, duplicates, and lookalike IDs', async () => {
+    const ids = BUILTIN_TEMPLATES.map(({ id }) => id);
+    await verify(fc.asyncProperty(fc.constantFrom(...ids), fc.string({ maxLength: 24 }),
+      fc.constantFrom(' ', '%', '#', '/', '../', '\u0000', '–', 'ا', '中', 'Ａ'),
+      async (id, unrelated, suffix) => {
+        const encodedId = Array.from(id, (character) => '%' + character.charCodeAt(0).toString(16)).join('');
+        const extra = encodeURIComponent(unrelated);
+        const expected = findBuiltinTemplate(id);
+        expect(readTemplateQuery(`?lang=zh&unrelated=${extra}&tem%70late=${encodedId}`)).toBe(expected);
+        expect(readTemplateQuery(`?template=${id}&tem%70late=${encodedId}`)).toBeUndefined();
+        expect(readTemplateQuery(`?template=${id}&template=`)).toBeUndefined();
+        expect(readTemplateQuery(`?template=${encodeURIComponent(id + suffix)}`)).toBeUndefined();
+        expect(readTemplateQuery(`?template=${id.toUpperCase()}`)).toBeUndefined();
+        expect(readTemplateQuery(`?other=template%3D${encodedId}`)).toBeUndefined();
+        expect(readTemplateQuery(`?template=${id}#${extra}`)).toBeUndefined();
+      }), 1_300);
+  });
+
+  for (const id of appreciationTemplateIds) {
+    it(`checks 6 real ${id} PDFs for localized text, safe glyphs, and no fake stamp`, async () => {
+      const { title, signerRight, ...sample } = appreciationSamples[id];
+      const isArabic = id.startsWith('ar-');
+      const isChinese = id.startsWith('zh-');
+      const [arabic, latin, cjkFont] = await Promise.all([
+        readFile('public/fonts/NotoNaskhArabic-Regular.ttf'), readFile('public/fonts/NotoSans-Regular.ttf'),
+        readFile('public/fonts/NotoSansSC-Subset-Regular.ttf'),
+      ]);
+      await verify(fc.asyncProperty(dateCases, serials, fc.integer({ min: 1, max: 99 }), fc.boolean(),
+        async (date, docNo, quantity, full) => {
+          const input = { ...sample, date, ...(full && { docNo, hours: `${quantity}.5`, signerRight }) };
+          const result = await buildCommercialPdf(id, input, { fonts: { arabic, latin }, cjkFont });
+          const document = await PDFDocument.load(result.bytes);
+          expect(document.getTitle()).toBe(title);
+          expect(document.getPageCount()).toBe(1);
+          expect(document.getPage(0).getSize()).toEqual({ width: 595.28, height: 841.89 });
+          expect(document.context.enumerateIndirectObjects().some(([, object]) => object instanceof PDFRawStream &&
+            object.dict.get(key('Subtype')) === key('Image'))).toBe(false);
+          expect(result.layout.pages[0]!.elements.filter(({ key }) => key === 'stamp')).toHaveLength(1);
+          const program = pageOperators(document);
+          const pageFonts = document.getPage(0).node.Resources()!.lookup(key('Font'), PDFDict);
+          let glyphLength = 0;
+          let glyphCount = 0;
+          const compositeFonts = new Set<PDFDict>();
+          for (const line of program.split('\n')) {
+            const [, fontName] = /^\/(\S+) [\d.]+ Tf$/u.exec(line) ?? [];
+            if (fontName) {
+              const font = pageFonts.lookup(key(fontName), PDFDict);
+              const composite = font.get(key('Subtype')) === key('Type0');
+              glyphLength = composite ? 4 : 2;
+              if (composite) compositeFonts.add(font);
+            }
+            const [, hex] = /^<([0-9a-f]+)> Tj$/iu.exec(line) ?? [];
+            if (!hex) continue;
+            expect(glyphLength).toBeGreaterThan(0);
+            expect(hex.length % glyphLength).toBe(0);
+            for (let offset = 0; offset < hex.length; offset += glyphLength) {
+              if (parseInt(hex.slice(offset, offset + glyphLength), 16) === 0) throw new Error('PDF paints a .notdef glyph');
+              glyphCount++;
+            }
+          }
+          expect(glyphCount).toBeGreaterThan(25);
+          if (isArabic || isChinese) expect(compositeFonts.size).toBeGreaterThan(0);
+          for (const font of compositeFonts) {
+            const face = font.lookup(key('DescendantFonts'), PDFArray).lookup(0, PDFDict);
+            const descriptor = face.lookup(key('FontDescriptor'), PDFDict);
+            const embedded = descriptor.lookupMaybe(key('FontFile2'), PDFRawStream) ?? descriptor.lookup(key('FontFile3'), PDFRawStream);
+            expect(embedded.getContentsSize()).toBeGreaterThan(0);
+          }
+
+          let pdfText: string;
+          if (isArabic) {
+            pdfText = [...program.matchAll(/\/ActualText <([0-9a-f]+)>/giu)]
+              .map(([, hex]) => PDFHexString.of(hex!).decodeText()).join(' ');
+          } else {
+            const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+            const task = getDocument({ data: result.bytes.slice(), useSystemFonts: false,
+              standardFontDataUrl: resolve('node_modules/pdfjs-dist/standard_fonts') + '/' });
+            try {
+              const page = await (await task.promise).getPage(1);
+              pdfText = (await page.getTextContent()).items.flatMap((item) => 'str' in item ? [item.str] : []).join(' ');
+            } finally {
+              await task.destroy();
+            }
+          }
+          for (const text of [title, sample.clientOrEmployee, sample.companyName, sample.description, date]) {
+            expect(pdfText).toContain(text);
+          }
+          if (isArabic) expect(pdfText).toContain(gregorianToHijri(date).hijriArabic);
+          if (full) {
+            for (const text of [docNo, `${quantity}.5`, signerRight]) expect(pdfText).toContain(text);
+          } else {
+            for (const text of [docNo, signerRight]) expect(pdfText).not.toContain(text);
+          }
+          expect(pdfText).not.toMatch(/\bN\/A\b|\uFFFD/u);
+        }), 6, [['2024-03-11', 'ARF-00123', 8, false], ['2028-02-29', 'ARF-00007', 42, true]]);
+    }, 30_000);
+  }
 });
 
 describe('seeded A11 Saudization estimation, offline recipes and payroll', () => {
