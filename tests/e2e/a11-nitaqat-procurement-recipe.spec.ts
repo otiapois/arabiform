@@ -45,7 +45,7 @@ test('A11 both Arabic routes are two clicks from home, mount-local, and cold wit
   await page.locator('a.locale').click();
   await expect(page).toHaveURL(workbench);
   const sitemap = await (await request.get(base + 'sitemap.xml')).text();
-  expect([...sitemap.matchAll(/<loc>/g)]).toHaveLength(17);
+  expect([...sitemap.matchAll(/<loc>/g)]).toHaveLength(18);
   const scripts = scriptsRequested(page);
   for (const [path, idle] of [[nitaqat, ['calculator.js']], [procurement, []]] as const) {
     const previous = scripts.length;
