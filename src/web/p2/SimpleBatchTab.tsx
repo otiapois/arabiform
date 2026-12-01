@@ -1,7 +1,8 @@
 import { useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import type { P2PdfRequest } from '../../core/commercial/index';
 import type { RosterRow } from '../../core/roster/index';
-import { fmt, SIMPLE_STRINGS, type SimpleLocale, type SimpleUiStrings } from './simple-i18n';
+import { prepareSalaryPayslip } from '../../core/saudi-payroll/gosi-wps';
+import { fmt, payrollErrorMessage, payrollNotices, SIMPLE_STRINGS, type SimpleLocale, type SimpleUiStrings } from './simple-i18n';
 import { buildP2RequestForBuiltin, type SimpleTemplateSpec } from './simple-templates';
 
 interface BatchRowItem {
@@ -10,6 +11,7 @@ interface BatchRowItem {
   readonly detail: string;
   readonly ready: boolean;
   readonly request?: P2PdfRequest;
+  readonly payrollIssue?: { code: string } | 'sheet-cell';
 }
 
 interface BatchSession {
@@ -18,7 +20,7 @@ interface BatchSession {
   readonly rows: readonly BatchRowItem[];
   readonly readyCount: number;
   readonly skippedCount: number;
-  readonly certificateId?: string;
+  readonly builtinId?: string;
 }
 
 interface BatchSheet {
@@ -37,14 +39,66 @@ const certificateColumnAliases: Record<string, readonly string[]> = {
   signerRight: ['Signatory title'],
 };
 
+const payrollColumnAliases = {
+  employeeName: ['EmployeeName', 'Employee Name', 'Name'],
+  baseSalary: ['Basic', 'Basic Pay'],
+  housing: ['Housing', 'Housing Allowance'],
+  transport: ['Transport', 'Transport Allowance'],
+  gosi: ['GOSI'],
+  deductions: ['Deductions', 'Other Deductions'],
+  docNo: ['PaySlipNo', 'Payslip Number'],
+  employeeId: ['EmployeeID', 'Employee ID'],
+  date: ['GregorianDate', 'Gregorian Date'],
+  currency: ['Currency'],
+  payrollNationality: ['Nationality'],
+  payrollNationalId: ['NationalID', 'National ID', 'Iqama', 'Iqama Number'],
+  payrollIban: ['IBAN'],
+  payrollNetPay: ['NetPay', 'Net Pay'],
+} as const;
+
+function columnAliases(key: string, aliases: readonly string[], labelKey = key) {
+  return [key, ...aliases, ...Object.values(SIMPLE_STRINGS).map(copy => copy.fields[labelKey] ?? key)];
+}
+
+function payrollColumns(keys: readonly (keyof typeof payrollColumnAliases)[], template: SimpleTemplateSpec) {
+  return new Set(keys.flatMap((key) => columnAliases(key, payrollColumnAliases[key], template.fields.find(field => field.key === key)?.labelKey)));
+}
+
+function buildPayrollBatch(template: SimpleTemplateSpec, sheet: BatchSheet): BatchSession {
+  const columns = new Map<string, string>();
+  for (const [key, aliases] of Object.entries(payrollColumnAliases)) {
+    const field = template.fields.find(field => field.key === key);
+    const names = columnAliases(key, aliases, field?.labelKey).map(normalizeCol);
+    const matches = sheet.headers.filter(header => names.includes(normalizeCol(header)));
+    if (matches.length > 1 || (field?.required && matches.length !== 1)) throw new Error('payroll-columns');
+    if (matches[0]) columns.set(key, matches[0]);
+  }
+  const mappedHeaders = new Set(columns.values());
+  const validateWps = ['payrollNationalId', 'payrollIban', 'payrollNetPay'].some(key => columns.has(key));
+  const rows = sheet.rows.map(({ values, warnings, sourceRowNumber }, index): BatchRowItem => {
+    const fields = Object.fromEntries(Array.from(columns, ([key, header]) => [key, values[header] ?? '']));
+    const row = { rowNumber: sourceRowNumber ?? index + 2, name: fields.employeeName?.trim() || '—', detail: fields.docNo || fields.employeeId || '' };
+    if (warnings.some(warning => mappedHeaders.has(warning.column))) return { ...row, ready: false, payrollIssue: 'sheet-cell' };
+    const request = buildP2RequestForBuiltin(template, fields, { mode: 'hidden' });
+    if (request.kind !== 'mena') throw new Error('invalid-payroll-template');
+    if (validateWps) request.input.saudiPayroll = { ...request.input.saudiPayroll, validateWps };
+    try {
+      const { netPay } = prepareSalaryPayslip(request.input.values, request.input.saudiPayroll);
+      return { ...row, detail: `${netPay} ${request.input.values.Currency}${row.detail ? ` · ${row.detail}` : ''}`, ready: true, request };
+    } catch (error) {
+      if (!(error instanceof Error) || !('code' in error) || typeof error.code !== 'string') throw error;
+      return { ...row, ready: false, payrollIssue: { code: error.code } };
+    }
+  });
+  const readyCount = rows.filter(row => row.ready).length;
+  return { source: 'uploaded', title: sheet.name, rows, readyCount, skippedCount: rows.length - readyCount };
+}
+
 async function buildCertificateBatch(template: SimpleTemplateSpec, sheet: BatchSheet): Promise<BatchSession> {
   const { planCommercialDocument } = await import('../../core/commercial/plan');
   const columns = new Map<string, string>();
   for (const field of template.fields) {
-    const names = [
-      field.key, ...(certificateColumnAliases[field.key] ?? []),
-      ...Object.values(SIMPLE_STRINGS).map(copy => copy.fields[field.labelKey] ?? field.key),
-    ].map(normalizeCol);
+    const names = columnAliases(field.key, certificateColumnAliases[field.key] ?? [], field.labelKey).map(normalizeCol);
     const matches = sheet.headers.filter(header => names.includes(normalizeCol(header)));
     if (matches.length > 1 || (field.required && matches.length !== 1)) {
       throw new Error('certificate-columns');
@@ -86,8 +140,8 @@ function buildCertificateSample(template: SimpleTemplateSpec, locale: SimpleLoca
   return { source: 'sample', title: template.title[locale], rows, readyCount: rows.length, skippedCount: 0 };
 }
 
-function buildSampleBatch(locale: SimpleLocale): BatchSession {
-  if (locale === 'zh-CN') {
+function buildSampleBatch(locale: SimpleLocale, payroll?: SimpleTemplateSpec): BatchSession {
+  if (locale === 'zh-CN' && !payroll) {
     const sampleRows: Array<{ name: string; amount: string; desc: string; docNo: string }> = [
       { name: '星澜科技有限公司', amount: '28600.00', desc: '企业级单据自动化套件年费', docNo: 'QT-2026-001' },
       { name: '远帆数字工坊', amount: '16400.00', desc: '阿拉伯语双语表单定制与排版', docNo: 'QT-2026-002' },
@@ -120,7 +174,7 @@ function buildSampleBatch(locale: SimpleLocale): BatchSession {
     return { source: 'sample', title: '中文报价单示例批次', rows, readyCount: 4, skippedCount: 1 };
   }
 
-  if (locale === 'ar') {
+  if (locale === 'ar' || payroll) {
     const sampleRows: Array<{ name: string; amount: string; id: string }> = [
       { name: 'سلمى بنت ياسين العتيبي', amount: '12000.00', id: '00123' },
       { name: 'عبدالله بن فهد القحطاني', amount: '15500.00', id: '00124' },
@@ -152,7 +206,7 @@ function buildSampleBatch(locale: SimpleLocale): BatchSession {
         } : undefined,
       };
     });
-    return { source: 'sample', title: 'دفعة تجريبية لكشوف الرواتب', rows, readyCount: 4, skippedCount: 1 };
+    return { source: 'sample', title: payroll?.title[locale] ?? 'دفعة تجريبية لكشوف الرواتب', rows, readyCount: 4, skippedCount: 1 };
   }
 
   const sampleRows: Array<{ name: string; amount: string; desc: string; docNo: string }> = [
@@ -196,11 +250,13 @@ export function SimpleBatchTab({
   strings,
   onStatus,
   certificate,
+  payroll,
 }: {
   locale: SimpleLocale;
   strings: SimpleUiStrings;
   onStatus: (message: string) => void;
   certificate?: SimpleTemplateSpec;
+  payroll?: SimpleTemplateSpec;
 }) {
   const [pdfFile, setPdfFile] = useState<{ name: string; bytes: Uint8Array; fieldNames: string[] } | null>(null);
   const [sheetFile, setSheetFile] = useState<BatchSheet | null>(null);
@@ -209,7 +265,9 @@ export function SimpleBatchTab({
   const [error, setError] = useState('');
   const [runningStep, setRunningStep] = useState<number>(0); // 0 idle, 1..4 running, 5 done
   const [storedSession, setSession] = useState<BatchSession | null>(null);
-  const session = storedSession?.certificateId === certificate?.id ? storedSession : null;
+  const payrollRoster = pdfFile ? undefined : payroll;
+  const builtinId = certificate?.id ?? payroll?.id;
+  const session = storedSession?.builtinId === builtinId ? storedSession : null;
   const batchRevision = useRef(0);
   const [exportFormat, setExportFormat] = useState<'zip' | 'merged'>('zip');
   const [downloading, setDownloading] = useState(false);
@@ -285,7 +343,7 @@ export function SimpleBatchTab({
     window.setTimeout(() => {
       if (batchRevision.current !== revision) return;
       setRunningStep(5);
-      setSession({ ...nextSession, certificateId: certificate?.id });
+      setSession({ ...nextSession, builtinId });
     }, 75);
   }
 
@@ -295,10 +353,12 @@ export function SimpleBatchTab({
       setError(strings.batchBadPdf);
       return;
     }
+    const revision = ++batchRevision.current;
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const { inspectCustomTemplate } = await import('../../core/commercial/index');
       const inspected = await inspectCustomTemplate(bytes);
+      if (revision !== batchRevision.current) return;
       const fieldNames = inspected.kind === 'editable' ? inspected.metadata.fields.map((f) => f.name) : [];
       const nextPdf = { name: file.name, bytes, fieldNames };
       setPdfFile(nextPdf);
@@ -306,12 +366,15 @@ export function SimpleBatchTab({
         runProgressAndSet(buildUploadedSession(nextPdf, sheetFile));
       }
     } catch {
-      setError(strings.batchBadPdf);
+      if (revision === batchRevision.current) {
+        setRunningStep(0);
+        setError(strings.batchBadPdf);
+      }
     }
   }
 
   async function ingestSheet(file: File) {
-    const revision = certificate && !pdfFile ? ++batchRevision.current : undefined;
+    const revision = (certificate && !pdfFile) || payrollRoster ? ++batchRevision.current : undefined;
     if (revision !== undefined) {
       setSession(null);
       setRunningStep(0);
@@ -325,7 +388,7 @@ export function SimpleBatchTab({
       const buf = await file.arrayBuffer();
       let headers: string[] = [];
       let rows: RosterRow[] = [];
-      if (/\.tsv$/i.test(file.name)) {
+      if (/\.tsv$/i.test(file.name) && !payrollRoster) {
         const text = new TextDecoder('utf-8').decode(buf);
         const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
         if (lines.length >= 2) {
@@ -339,7 +402,10 @@ export function SimpleBatchTab({
         }
       } else {
         const { readRoster } = await import('../../core/roster/index');
-        const roster = await readRoster(buf, file.name);
+        const roster = await readRoster(buf, payrollRoster ? file.name.replace(/\.tsv$/iu, '.csv') : file.name, payrollRoster ? {
+          identifierColumns: payrollColumns(['employeeId', 'payrollNationalId', 'payrollIban', 'docNo'], payrollRoster),
+          decimalColumns: payrollColumns(['baseSalary', 'housing', 'transport', 'gosi', 'deductions', 'payrollNetPay'], payrollRoster),
+        } : undefined);
         const firstSheet = roster.sheets[0];
         if (firstSheet) {
           headers = firstSheet.headers;
@@ -359,11 +425,14 @@ export function SimpleBatchTab({
       } else if (certificate) {
         const nextSession = await buildCertificateBatch(certificate, nextSheet);
         if (revision === batchRevision.current) runProgressAndSet(nextSession);
+      } else if (payrollRoster) {
+        runProgressAndSet(buildPayrollBatch(payrollRoster, nextSheet));
       }
     } catch (error) {
       if (revision !== undefined && revision !== batchRevision.current) return;
-      setError(error instanceof Error && error.message === 'certificate-columns'
-        ? strings.batchCertificateColumns : strings.batchBadSheet);
+      const message = error instanceof Error ? error.message : '';
+      setError(message === 'certificate-columns' ? strings.batchCertificateColumns
+        : message === 'payroll-columns' ? strings.payrollBatchColumns : strings.batchBadSheet);
     }
   }
 
@@ -392,7 +461,7 @@ export function SimpleBatchTab({
   }
 
   function handleSampleBatch() {
-    const sample = certificate ? buildCertificateSample(certificate, locale) : buildSampleBatch(locale);
+    const sample = certificate ? buildCertificateSample(certificate, locale) : buildSampleBatch(locale, payrollRoster);
     runProgressAndSet(sample);
   }
 
@@ -409,8 +478,8 @@ export function SimpleBatchTab({
     if (!session || downloading) return;
     const readyRequests = session.rows.flatMap((r) => (r.ready && r.request ? [r.request] : []));
     if (!readyRequests.length) return;
-    if (certificate && readyRequests.length > 100) {
-      setError(strings.batchCertificateLimit);
+    if ((certificate || payrollRoster) && readyRequests.length > 100) {
+      setError(payrollRoster ? strings.payrollBatchLimit : strings.batchCertificateLimit);
       return;
     }
     setDownloading(true);
@@ -423,15 +492,26 @@ export function SimpleBatchTab({
         commercial.saveP2Download(artifact);
         onStatus(fmt(strings.batchDownloadedToast, { filename: artifact.filename }));
       } else {
-        const { PDFDocument } = await import('pdf-lib');
-        const merged = await PDFDocument.create();
-        for (const req of readyRequests) {
-          const single = await commercial.createP2PdfDownload(req);
-          const src = await PDFDocument.load(single.bytes, { ignoreEncryption: true });
-          const copied = await merged.copyPages(src, src.getPageIndices());
-          for (const page of copied) merged.addPage(page);
+        let mergedBytes: Uint8Array;
+        if (payrollRoster) {
+          const { createMergedPdf } = await import('../../core/pdf/exports');
+          const rows = [];
+          for (const request of readyRequests) {
+            const { filename, bytes } = await commercial.createP2PdfDownload(request);
+            rows.push({ filename, pdfBytes: bytes });
+          }
+          mergedBytes = await createMergedPdf(rows);
+        } else {
+          const { PDFDocument } = await import('pdf-lib');
+          const merged = await PDFDocument.create();
+          for (const req of readyRequests) {
+            const single = await commercial.createP2PdfDownload(req);
+            const src = await PDFDocument.load(single.bytes, { ignoreEncryption: true });
+            const copied = await merged.copyPages(src, src.getPageIndices());
+            for (const page of copied) merged.addPage(page);
+          }
+          mergedBytes = await merged.save();
         }
-        const mergedBytes = await merged.save();
         const mergedName = locale === 'zh-CN' ? 'arabiform-merged-zh.pdf' : locale === 'ar' ? 'arabiform-merged-ar.pdf' : 'arabiform-merged.pdf';
         commercial.saveP2Download({
           bytes: mergedBytes,
@@ -441,8 +521,8 @@ export function SimpleBatchTab({
         });
         onStatus(fmt(strings.batchDownloadedToast, { filename: mergedName }));
       }
-    } catch {
-      setError(strings.downloadError);
+    } catch (error) {
+      setError((payrollRoster && payrollErrorMessage(locale, error)) || strings.downloadError);
     } finally {
       setDownloading(false);
     }
@@ -458,6 +538,13 @@ export function SimpleBatchTab({
         <p className="p2-batch-meta">
           <strong>{certificate.title[locale]}</strong>{' '}{strings.batchCertificateRoster}
         </p>
+      ) : null}
+      {payrollRoster ? (
+        <div className="p2-batch-meta" data-testid="p3-payroll-batch-notices">
+          <p>{strings.payrollBatchColumns}</p>
+          <p>{payrollNotices[locale].gosi}</p>
+          <p>{payrollNotices[locale].wps}</p>
+        </div>
       ) : null}
       <div className="p2-batch-uploads">
         <label
@@ -605,7 +692,9 @@ export function SimpleBatchTab({
                   <tr key={row.rowNumber} className={row.ready ? '' : 'is-skipped'}>
                     <td><bdi dir="ltr">{row.rowNumber}</bdi></td>
                     <td>{row.name}</td>
-                    <td><bdi dir="ltr">{row.detail}</bdi></td>
+                    <td>{row.payrollIssue ? <bdi>{row.payrollIssue === 'sheet-cell'
+                      ? strings.payrollSheetCell : payrollErrorMessage(locale, row.payrollIssue) ?? strings.batchBadSheet}</bdi>
+                      : <bdi dir="ltr">{row.detail}</bdi>}</td>
                     <td>
                       <span className={`p2-pill ${row.ready ? 'is-ok' : 'is-warn'}`}>
                         {row.ready ? strings.batchStatusReady : strings.batchStatusSkipped}

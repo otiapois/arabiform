@@ -10,6 +10,7 @@ import type {
   StampInput,
 } from '../../core/commercial/index';
 import type { MenaStarterId } from '../../core/templates/mena-starter-ids';
+import { prepareSalaryPayslip } from '../../core/saudi-payroll/gosi-wps';
 import type { DocLanguage, SimpleLocale } from './simple-i18n';
 
 export function isAppreciationCertificate(id: string): id is AppreciationCertificateId {
@@ -162,6 +163,14 @@ export const BUILTIN_TEMPLATES: readonly SimpleTemplateSpec[] = [
       { key: 'department', labelKey: 'department', layer: 2 },
       { key: 'position', labelKey: 'position', layer: 2 },
       { key: 'deductions', labelKey: 'deductions', layer: 2, kind: 'number', dir: 'ltr' },
+      { key: 'payrollNationality', labelKey: 'payrollNationality', layer: 2, kind: 'select', options: [
+        { value: '', labelKey: 'payrollUseEnteredGosi' },
+        { value: 'saudi', labelKey: 'payrollSaudi' },
+        { value: 'non-saudi', labelKey: 'payrollNonSaudi' },
+      ] },
+      { key: 'payrollNationalId', labelKey: 'payrollNationalId', layer: 2, dir: 'ltr' },
+      { key: 'payrollIban', labelKey: 'payrollIban', layer: 2, dir: 'ltr' },
+      { key: 'payrollNetPay', labelKey: 'payrollNetPay', layer: 2, kind: 'number', dir: 'ltr' },
       { key: 'signerRight', labelKey: 'signerRight', layer: 2 },
     ],
     defaults: {
@@ -889,7 +898,7 @@ export function formatHijriPreview(isoDate: string | undefined): string {
 export function computeTemplateSummary(
   template: SimpleTemplateSpec,
   values: Record<string, string>,
-): { total: number; subtotal: number; taxAmount: number; currency: string; eosb?: ReturnType<typeof computeLiveEosb> } {
+): { total: number; subtotal: number; taxAmount: number; currency: string; estimatedGosi?: number; eosb?: ReturnType<typeof computeLiveEosb> } {
   if (isAppreciationCertificate(template.id)) {
     return { total: 0, subtotal: 0, taxAmount: 0, currency: '' };
   }
@@ -899,13 +908,14 @@ export function computeTemplateSummary(
     return { total: eosb.amount, subtotal: eosb.gross ?? eosb.amount, taxAmount: 0, currency: 'SAR', eosb };
   }
   if (template.id === 'salary-payslip') {
-    const basic = parseDecimal(values.baseSalary);
-    const housing = parseDecimal(values.housing);
-    const transport = parseDecimal(values.transport);
-    const gosi = parseDecimal(values.gosi);
-    const ded = parseDecimal(values.deductions);
-    const total = Math.max(0, Math.round((basic + housing + transport - gosi - ded) * 100) / 100);
-    return { total, subtotal: basic + housing + transport, taxAmount: 0, currency: 'SAR' };
+    try {
+      const slip = prepareSalaryPayslip(salaryPayslipFields(values), { nationality: values.payrollNationality });
+      return { total: Number(slip.netPay), subtotal: Number(slip.grossMinorUnits) / 100, taxAmount: 0, currency: 'SAR',
+        estimatedGosi: slip.estimated ? Number(slip.values.GOSI) : undefined };
+    } catch {
+      // The user can enter a partial amount before export reveals its validation error.
+      return { total: 0, subtotal: 0, taxAmount: 0, currency: 'SAR' };
+    }
   }
   if (template.id === 'en-payslip' || template.id === 'zh-payslip') {
     const basic = parseDecimal(values.baseSalary);
@@ -933,6 +943,18 @@ export function computeTemplateSummary(
 function optStr(v: string | undefined): string | undefined {
   const trimmed = v?.trim();
   return trimmed ? trimmed : undefined;
+}
+
+function salaryPayslipFields(values: Record<string, string>): Record<string, string> {
+  const fields = { PaySlipNo: values.docNo, EmployeeName: values.employeeName, GregorianDate: values.date, Basic: values.baseSalary,
+    Housing: values.housing, Transport: values.transport, GOSI: values.gosi, Deductions: values.deductions };
+  const output = Object.fromEntries(Object.entries(fields).flatMap(([key, value]) => {
+    const clean = optStr(value);
+    return clean ? [[key, clean]] : [];
+  }));
+  if (values.employeeId !== undefined && values.employeeId !== '') output.EmployeeID = values.employeeId;
+  output.Currency = values.currency || 'SAR';
+  return output;
 }
 
 /** Build the exact P2PdfRequest for P2-Core, omitting ALL blank optional fields (AF-08). */
@@ -971,17 +993,10 @@ export function buildP2RequestForBuiltin(
       return { kind: 'mena', templateId: menaId, input };
     }
     if (menaId === 'salary-payslip') {
-      put('PaySlipNo', values.docNo);
-      put('EmployeeID', values.employeeId);
-      put('EmployeeName', values.employeeName);
-      put('GregorianDate', values.date);
-      put('Basic', values.baseSalary);
-      if (parseDecimal(values.housing) > 0) put('Housing', values.housing);
-      if (parseDecimal(values.transport) > 0) put('Transport', values.transport);
-      if (parseDecimal(values.gosi) > 0) put('GOSI', values.gosi);
-      if (parseDecimal(values.deductions) > 0) put('Deductions', values.deductions);
-      menaValues.Currency = 'SAR';
-      return { kind: 'mena', templateId: menaId, input: { values: menaValues, stamp } };
+      const { payrollNationality: nationality, payrollNationalId: nationalId, payrollIban: iban, payrollNetPay: netPay } = values;
+      return { kind: 'mena', templateId: menaId, input: { values: salaryPayslipFields(values), stamp,
+        ...((nationality || nationalId || iban || netPay) && { saudiPayroll: { nationality, nationalId, iban, netPay } }),
+      } };
     }
     if (menaId === 'receipt-voucher') {
       put('VoucherNo', values.docNo);

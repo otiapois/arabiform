@@ -11,12 +11,15 @@ import { createMergedPdf, createZip } from '../pdf/exports';
 import { createShaper, type FontBytes } from '../pdf/shaping';
 import { key, loadPdf, number, PdfIntakeError, rotationOf, type FieldMetadata } from '../pdf/template';
 import { isSafePathStem, makeFilenames } from '../roster/filenames';
+import { prepareSalaryPayslip, type SaudiPayslipOptions } from '../saudi-payroll/gosi-wps';
+import { renderStarterTemplate } from '../studio/templates';
 import { defaultStampModeForTemplate, embedStamp, stampLabelForTemplate, visibleStampMode,
   type StampAnchor, type StampInput, type StampWarning } from '../stamp/embed-stamp';
 import { prepareTafqeetBatch } from '../tafqeet/batch-values';
 import { parseTafqeetAmount } from '../tafqeet/engine';
 import { isTafqeetTarget, type TafqeetSourceRow } from '../tafqeet/fields';
 import { generateMenaStarterTemplate, MENA_STARTER_IDS, type MenaStarterId } from '../templates/mena-starters';
+import { estimatedSaudiPayslip } from '../templates/mena-procurement-payroll';
 import { CommercialError } from './decimal';
 import { buildCommercialPdf, type CommercialFontOptions, type PdfDownload } from './render';
 import { COMMERCIAL_TEMPLATE_IDS, COMMERCIAL_TEMPLATES, type CommercialPdfInput, type CommercialTemplateId } from './templates';
@@ -47,6 +50,8 @@ export interface MenaPdfInput {
   stampAnchor?: PdfStampAnchor;
   /** When present, all dates and amounts are calculated by the existing Saudi calculator. */
   settlementReason?: 'termination' | 'resignation';
+  /** For the built-in SAR payslip only. WPS inputs are discarded after local validation. */
+  saudiPayroll?: SaudiPayslipOptions;
 }
 
 export interface CustomPdfInput {
@@ -153,16 +158,21 @@ async function applyStamp(bytes: Uint8Array, stamp: StampInput, anchor: PdfStamp
 
 export async function buildMenaPdf(templateId: MenaStarterId, input: MenaPdfInput, options: P2ControllerOptions): Promise<PdfDownload> {
   if (!MENA_STARTER_IDS.includes(templateId)) throw new CommercialError('invalid-template');
+  if (templateId !== 'salary-payslip' && input.saudiPayroll !== undefined) throw new CommercialError('invalid-request', 'saudiPayroll');
   const fonts = await requireFonts(options);
-  const starter = await generateMenaStarterTemplate(templateId, fonts);
+  const starter = templateId === 'salary-payslip' && input.saudiPayroll?.nationality
+    ? await renderStarterTemplate(templateId, estimatedSaudiPayslip, fonts)
+    : await generateMenaStarterTemplate(templateId, fonts);
   const { fields, subject } = await prepareTemplatePreflight(starter.pdfBytes, { fonts });
   const definition: MenaBilingualDefinition | undefined = Object.hasOwn(menaDefinitions, templateId)
     ? menaDefinitions[templateId as P2MenaTemplateId] : undefined;
-  let values = validateFieldValues(input.values, new Set(fields.map(({ name }) => name)));
+  let values = validateFieldValues(input.values, new Set(fields.map(({ name }) => name)
+    .filter((name) => name !== 'GosiWage' && name !== 'GosiEmployer')));
   for (const field of definition?.requiredFields ?? []) {
     if (!values[field]?.trim()) throw new CommercialError('required-field', field);
   }
   if (definition) values.Currency ||= 'SAR';
+  if (templateId === 'salary-payslip') values = prepareSalaryPayslip(values, input.saudiPayroll).values;
   if (templateId === 'eosb-settlement') {
     parseTafqeetAmount(values.MonthlyWage!, 'SAR');
     if (input.settlementReason !== undefined) {
