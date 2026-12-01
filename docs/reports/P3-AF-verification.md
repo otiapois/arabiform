@@ -50,3 +50,9 @@ QA 最后重建默认挂载，与正式 Edge 输入的 **268 个 dist 文件 SHA
 TypeScript 类型检查、41 份合成 fixture 和核心 AST 边界检查（`CORE_SCAN = 0`）均通过。Vitest 57 个文件、588 项测试全部通过，耗时 723.19 秒。完整运行日志中的 fast-check 种子为 `1243704626`，接受 101,139 例，丢弃和失败均为 0。独立 WPS 遍历的 9,700 项另计。[完整 Vitest 日志](../../test-results/p3-af-evidence/qa-vitest.log) · [固定种子回执](../../test-results/p3-af-evidence/qa-fuzz-ledger.json)
 
 比较基线为 `15406ac59abe0e51e05bc955bfaecf0d57b70d6b`。初次候选冻结 `10eb879c` 的旧 A11 断言仍期待 16 条 sitemap 路由，QA 保留了该轮 47 项通过和 1 项失败的记录。最终冻结修正 A11 数量与发布诊断文字，复验覆盖该场景。最初沙箱对 D 盘临时目录的 EPERM 出现在 AST 收集前，同一检查在原生 Windows 重跑通过。原始证据位于 `D:\workspace\vibe_coding\sites\arabiform\test-results\p3-af-evidence\`。[初次候选中止回执](../../test-results/p3-af-evidence/qa-earlier-attempts/aborted-10eb879/stopped.json) · [基线浏览器表现](../../test-results/p3-af-evidence/baseline-browser-gap.json)
+
+## 本地收尾
+
+独立验收报告与三张原始 Edge 截图已并入本地 `main`。主工作区 268 个默认挂载产物逐项匹配冻结流程保留的指纹，`npm run verify:release` 再次通过。[默认构建与截图凭据](../../test-results/p3-af-evidence/lead-ready-cleanup.json)
+
+四个已合入的工作树、相应分支和专用临时目录已清理。此前使用的验收端口均无监听。[工作树和端口凭据](../../test-results/p3-af-evidence/lead-worktree-cleanup.json)
